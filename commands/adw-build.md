@@ -441,6 +441,26 @@ evidence block reports is exactly these stamps; one stamp at PR start cannot pro
 Any one fires → finish the phase in flight, then abort →
 `failed` if the PR is not terminal:**
 
+**`adw-state.py boundary` evaluates them, never a reading of this list.** At each boundary, one Bash
+call, every value written out (the gate vector from the gates that ran: `green`, `red` or `not-run`
+for each; `--red` the first red's gate command, test id or `TSxxxx`, and assertion message, raw:
+the script normalises it; `--repeat` when the boundary closes a fix cycle or a review pass that
+pushed; `--env-fault` when §3.3 called the red an environment fault; `--smoke-restart` at a §3.8
+smoke fix cycle's first boundary; `--pr 0` before the PR opens):
+
+```bash
+R="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"; S="$R/.claude/adw/cache/scripts/adw-state.py"; test -f "$S" || S="$R/scripts/adw-state.py"
+python3 "$S" boundary --slug <slug> --pr <N> --phase <gates|verify|pr-open|review|reverify> --gates <name=state,...> --wt "<worktree>" --branch <unit-branch> --base <BASE> --review-cycle <r> [--smoke-cycle <k>] [--repeat] [--red "<cmd>|<test id>|<message>"] [--env-fault] [--smoke-restart]
+```
+
+It reads the fix cycle from the branch's `fix-attempt-N` commits itself, keeps its rows in
+`<git-common-dir>/adw-runs/<slug>/pr<N>.jsonl` (adw-core §1), and prints one line. `ok boundary
+<b>/16 · …` → go on. `fire <n> failed — <why>` → finish the phase in flight, then `failed`.
+`fire <n> blocked — <why>` → `blocked`. `fire 1 stop — <why>` → the review cycle does not start,
+and cycle 2's verdict stands (§3.4). The `<why>` is the evidence block's `progress-conditions`
+value. `boundary error — <why>` (exit 2) → the boundary is unchecked: print it as a `note` line,
+and evaluate the list below by hand at this one boundary. The list is what the script checks:
+
 1. **No cycle beyond the caps.** Fix cycle **4 never starts** — cycle 3 runs, and its
    exhaustion is `failed` (§3.2). Review cycle **3 never starts** — cycle 2 runs, and its
    verdict stands as `/pr-ready` §3 returns it: `ready` when its report-only closure check
@@ -1245,6 +1265,11 @@ against the base (step 2 and 3 of the merge gate).
   ```bash
   gh pr view <N> --json body --jq .body | grep -cE '^[[:space:]]*contract +[0-9a-f]{7}' || true   # must print 1
   ```
+  Every later edit of one row of the block is one call, which rewrites the row and runs this check
+  on the body it reads back: `python3 "$S" evidence --pr <N> --row <name> --value "<the row's
+  text after its name>"` must print `evidence <name> written` (`$S` as in §3's boundary call).
+  `evidence error — <why>` → the row is not written: write the body by hand once, then run the
+  check above.
   `0` → write the block now, before any other step. 13 of 28 final PRs had no block, and 36 blocks
   still read `review 0/2` on PRs that carry `fix(review):` commits (2026-09-20 to 10-01).
 - **Every adw PR body whose change a user can see or trigger carries a `## Smoke` section:** at least
@@ -1498,8 +1523,10 @@ consent — and adds:
 | **blocked** | label `adw:blocked`, PR body, and the `verified` row (§3.4) when the driver returned `verified <sha7>`. Independent/final PR: leave open. Sub-PR → **carried**: merge it by the procedure below and build the next unit on its recommended default; the final PR answers for it (Phase 4). Sub-PR that cannot be carried (below) → chain halts; the halting PR's body lists every unbuilt unit of its chain |
 | **failed** | label `adw:failed`, PR body with the last red gate output, non-draft. Sub-PR → chain halts, same bookkeeping |
 
-**A `blocked` or `failed` PR wears its label, checked.** After `gh pr edit <n> --add-label`,
-`gh pr view <n> --json labels --jq '[.labels[].name] | join(" ")'` must print the label. Five PRs
+**A `blocked` or `failed` PR wears its label, checked.** One call adds and reads it back:
+`python3 "$S" label --pr <n> --label adw:<blocked|failed>` (`$S` as in §3's boundary call) must
+print `label adw:<…> on #<n>`; `label error — <why>` → retry once, then put the line on the run
+report. Five PRs
 were reported `blocked` with no label (2026-09-20 to 10-01), and Phase 4 finds a carried block by
 that label alone.
 
@@ -1710,7 +1737,7 @@ its next unit. No label is added for a hold.
    the row as step 1 says and stop. `hold call — <the gh error>` → write `merge      hold call —
    <the gh error> · at <head sha7>` and stop. A `hold call` whose read-back failed may have merged:
    never call `merge` again before `gh pr view <N> --json state` shows the PR still open.
-5. **After `merged`**: `gh pr edit <N> --add-label adw:auto-merged`, and write `merge      merged
+5. **After `merged`**: `python3 "$S" label --pr <N> --label adw:auto-merged` (§3.5), and write `merge      merged
    <merge sha7> · base unmoved`, `· base trial ok at <base sha7>` or `· registry overlap ok at <base
    sha7>`, as step 2 or 3 said. The run-report line is `merged` (adw-core §7).
 
