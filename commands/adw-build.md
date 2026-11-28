@@ -1846,7 +1846,7 @@ prints → dispatch no relay: the walk's return is `smoke not run — screens: '
 this walk runs`, recorded as below.
 
 **Dispatch one `model: sonnet` smoke relay** (adw-core §8's Re-execute and relay row,
-`subagent_type: general-purpose`), and never two smokes at once: a runner owns its devices. Its
+`subagent_type: adw-reader`), and never two smokes at once: a runner owns its devices. Its
 brief carries the PR number `<N>`, `$VSHA` written out in full, the walk's devices from the check
 above, `repo-profile §21` pasted whole,
 steps 1 to 5 below pasted, and `review-core.md` §11's brief floor. The relay and its runner edit no
@@ -1922,7 +1922,7 @@ directory, and `<D>/screens.md` holds a `- SCREEN-` row; otherwise its line is `
 condition that failed>`. **Images leave the machine only from a scratch database:** unless §21's
 Data row says the walk runs on a scratch database, never on a copy of real data, no screenshot relay
 runs, and its line is `screens none — §21 Data names no scratch database`. Otherwise dispatch one `model: sonnet` relay
-(adw-core §8's Re-execute and relay row, `subagent_type: general-purpose`). Its brief carries `<N>`,
+(adw-core §8's Re-execute and relay row, `subagent_type: adw-reader`: the script pushes, the relay does not). Its brief carries `<N>`,
 `$VSHA` in full, the walk number `<k>`, the command below with every value written in, and
 `review-core.md` §11's brief floor. It runs the command once, in one Bash call, and returns the line
 the command printed and its exit code. This relay alone pushes to the screens ref; the smoke relay
@@ -1968,7 +1968,7 @@ condition 8 holds. A `G` row is never checked or fixed, so neither row reaches t
 verdict is a model reading a simulator screen, and no run has measured how often its `blocking` rows
 hold up. A second walk by the same runner is the same reading again. So when a walk has rows to
 check, dispatch a refuter: `model: opus` (adw-core §8's Clear a `Blocking` row),
-`subagent_type: general-purpose`, one agent, or two with the rows split evenly when there are more
+`subagent_type: adw-reader`, one agent, or two with the rows split evenly when there are more
 than 4. Its brief is §9's quoted prompt block, not §9's dispatch rules, with four changes:
 
 - The sentence "Your cwd is the review worktree at the PR head" becomes: "Read-only: edit, push

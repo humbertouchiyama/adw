@@ -266,7 +266,7 @@ this single lane. `light` and `full` both run this lane. **Under `since:` this l
 the tier says**: a delta is small by construction, and three lanes over it is three agents reading
 the same small thing.
 
-Launch 1 Agent (`subagent_type: general-purpose`, `model:` the `Lane tier` that `repo-profile §15`
+Launch 1 Agent (`subagent_type: adw-reader` (adw-core §8), `model:` the `Lane tier` that `repo-profile §15`
 names, else `sonnet` — adw-core §8); wait by `review-core.md` §10
 (its step 2 write line goes at the end of the brief below; under `since:` the 5.3 agent shares this
 wave, so `<N>` is 2):
@@ -329,7 +329,7 @@ because Y" returns Y and reads as confirmation, while the lane's independent wor
 
 #### Step 3 — Dispatch
 
-**Launch 3 Agents in ONE message** (`subagent_type: general-purpose`, `model:` the `Lane tier`
+**Launch 3 Agents in ONE message** (`subagent_type: adw-reader`, `model:` the `Lane tier`
 that `repo-profile §15` names, else `sonnet` — adw-core §8) so they run
 in parallel, then wait for all three by `review-core.md` §10 (one blocking call, re-issued per its step 4) — each brief
 ends with "write your final report to `<OUT>/<lane>.md`", and the wait is one Bash call with
@@ -465,7 +465,7 @@ gate that does not exist.
 
 ### 5.2 — Convention checks (single sub-agent)
 
-Spawn 1 Haiku agent (`subagent_type: general-purpose`, `model: haiku`; wait by `review-core.md` §10). Hand it: worktree path, `changedFiles[]`, and **`repo-profile §16.1`–`§16.3`
+Spawn 1 Haiku agent (`subagent_type: adw-reader`, `model: haiku`; wait by `review-core.md` §10). Hand it: worktree path, `changedFiles[]`, and **`repo-profile §16.1`–`§16.3`
 verbatim** — the repo's rule tables. The agent runs each check against changed files only and
 returns findings `{file, line, description, severity}` where severity ∈ `Blocking|Warning`.
 
@@ -481,7 +481,7 @@ finding you grade on the spot.
 
 ### 5.3 — Structural checks (sub-agent verification, not grep)
 
-Spawn 1 Sonnet agent (`subagent_type: general-purpose`, `model: sonnet`; wait by `review-core.md` §10) to verify cross-file and syntactic rules that a
+Spawn 1 Sonnet agent (`subagent_type: adw-reader`, `model: sonnet`; wait by `review-core.md` §10) to verify cross-file and syntactic rules that a
 grep cannot express. **Under `since:`, dispatch it in the same message as the 4a lane** — the two
 are independent, so the driver waits once, not twice.
 

@@ -939,6 +939,19 @@ that has not loaded `review-core.md` reads that one section once per run
 (`grep -n '^## §11' <cache>/commands/review-core.md`, then Read from that line) and pastes it into
 every brief it writes. Those rules lived only in files the dispatched agent never reads.
 
+**A role that changes nothing is dispatched as `subagent_type: adw-reader`** (install/agents/
+`adw-reader.md`, copied to the consuming repo's `.claude/agents/`): a review lane, a refuter, a
+grader, a relay that runs one fixed command. Its definition allows only Read, Grep, Glob, Bash and
+Write (no Edit, no Agent, no web tools), and where the `adw-guard` hook is installed it also denies
+that role `git commit`, `git push` and every `gh` write. Read-only becomes a property of the agent
+type, not a line in its brief, which still carries the brief floor. An agent that writes code, edits
+a PR body or dispatches agents of its own (an implementer, a driver, a fix agent) stays
+`general-purpose`. Where the Agent call fails because the repo has no `adw-reader` definition,
+dispatch the same brief as `general-purpose` once and print `⚠ agent type adw-reader missing — copy
+install/agents/ (README)` on the run report. An agent that only reads and returns text, with no
+report file to write (adw-init's triage and decide passes, its spec refuters), is `subagent_type:
+Explore`.
+
 **Every dispatch declares `model:`. An omitted `model:` is a defect, not a default.** An
 unpinned dispatch inherits the session's tier — so the omission is invisible in the prompt and
 in the result, and whatever the session happens to run on becomes that agent's tier by

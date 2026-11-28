@@ -46,12 +46,19 @@ loader_drift() {
     grep -qs "hooks/$n" "$DIR/../settings.json" "$DIR/../settings.local.json" \
       || drift="$drift hooks/$n(not-in-settings.json)"
   done
+  # The agent definitions are copies too (.claude/agents/): the contract dispatches them by name.
+  for g in "$up"/agents/*.md; do
+    [ -f "$g" ] || continue
+    n=$(basename "$g")
+    [ -f "$DIR/../agents/$n" ] || { missing="$missing agents/$n(missing)"; continue; }
+    cmp -s "$DIR/../agents/$n" "$g" 2>/dev/null || drift="$drift agents/$n"
+  done
   # A repo with no stub at all is mid-install (the README runs this before the cp): say nothing.
   [ -z "$have" ] || drift="$drift$missing"
   [ -n "$drift" ] || return 0
   echo "adw: the LOADER is behind $REPO —$drift" >&2
   echo "adw: these are copies, not fetched, so nothing else reports this. Diff before overwriting:" >&2
-  echo "adw:   cp '$up/fetch.sh' '$DIR/fetch.sh' && cp '$up'/stubs/*.md '$cmds'/ && mkdir -p '$DIR/hooks' && cp '$up'/hooks/* '$DIR/hooks'/" >&2
+  echo "adw:   cp '$up/fetch.sh' '$DIR/fetch.sh' && cp '$up'/stubs/*.md '$cmds'/ && mkdir -p '$DIR/hooks' '$DIR/../agents' && cp '$up'/hooks/* '$DIR/hooks'/ && cp '$up'/agents/*.md '$DIR/../agents'/" >&2
 }
 
 # Serialize concurrent runs in the same repo: two sessions resetting one cache can
