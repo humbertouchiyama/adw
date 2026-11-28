@@ -21,6 +21,7 @@ to no product. Repositories that run ADW fetch it; they do not copy it.
 | `commands/cleanup.md` | Clear stale worktrees, branches and disposable state. |
 | `commands/adw-dispatch.md` | Hand an intent to a new herdr pane beside the caller, with a brief, a ledger row and an optional one-line reply. |
 | `scripts/adw-dispatch.py` | The mechanics of `adw-dispatch`: pane placement, the reply, the ledger. Run from the fetch cache. |
+| `scripts/adw-cleanup.py` | `/cleanup`'s worktree and branch buckets (its Phase 2 table) and their removal. It prints the plan, and deletes only with `--execute`, after classifying again. §18's disposable state stays in `/cleanup`'s prose: its commands are repo-specific. |
 | `scripts/adw-run-clean.py` | Removes what one `/adw-build` run left on disk (its worktrees, and the Xcode DerivedData they left) and nothing else. Run from the fetch cache at `adw-build` Phase 5. |
 | `scripts/adw-merge-gate.py` | The auto-merge gate: `check` reads every merge condition fresh from GitHub and the profile and prints `pass` or `hold <n> <reason>`; `trial` merges a moved base into the head in a throwaway worktree; `discard` removes it. Run from the fetch cache at `adw-build` §3.7. |
 | `scripts/adw-visual-pack.py` | Builds the design sign-off pack: one HTML page with before, after and goal images for every visual row of a run. Run from the fetch cache at `adw-build` Phase 5. |
