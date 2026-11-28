@@ -107,7 +107,7 @@ For each worktree under `.claude/worktrees/` (and each **branchless** local bran
   the `v1` pass runs *before* the PR exists (so during that window it would reap a live one).
   The 2h mtime guard is what separates a dead session's leftover from a running one; a wrong
   removal costs a re-run, never work, and the dry-run gate still shows it first.
-- `<mergedHead>` = the MERGED PR's `headRefOid` (from the PR map). For a squash merge the capture check is `<mergedHead>..<branch>`, **not** base ancestry — squash rewrites, so base ancestry always flags a merged branch (Rows 3/3b check the merged head instead). If `gh` is unreachable so `headRefOid` is unknown, a MERGED branch with **any** commit ahead of base falls to *Skip — needs you* (fail safe — never blind-`branch -D`).
+- `<mergedHead>` = the MERGED PR's `headRefOid` (from the PR map). For a squash merge the capture check is `<mergedHead>..<branch>`, **not** base ancestry — squash rewrites, so base ancestry always flags a merged branch (Rows 3/3b check the merged head instead). If `gh` is unreachable, no PR state is known: a branch (not `[gone]`) with **any** commit ahead of base falls to *Skip — needs you* (fail safe — never blind-`branch -D`).
 - Ancestry-empty check: `[ -z "$(git -C "$MAIN" rev-list origin/<base>..<branch> 2>/dev/null)" ]`, or `git merge-base --is-ancestor <branch> origin/<base>`.
 - A branch checked out in a worktree being **Removed** becomes deletable *after* the worktree is gone (order below).
 
