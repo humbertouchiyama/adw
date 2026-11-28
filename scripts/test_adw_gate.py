@@ -130,6 +130,15 @@ class Skip(unittest.TestCase):
         s = SURFACE + "```\n# u2 — copy fix\n⚠ no trustworthy gate sees u2\nbase: develop\n```\n"
         self.assertEqual(self.run_skip(surface=s), (0, "skip"))
 
+    def test_drifted_lines_are_still_read(self):
+        self.assertWait(2, self.run_skip(surface=SURFACE + "  ⚠ orchestrator on opus — x\n"))
+        self.assertWait(2, self.run_skip(surface=SURFACE + "- ⚠ no trustworthy gate sees u1\n"))
+        self.assertWait(3, self.run_skip(surface=SURFACE.replace("merge   auto", "base:   feature/x — y\nmerge   auto")))
+        self.assertWait(4, self.run_skip(surface=SURFACE + " extends foo · u1\n"))
+
+    def test_a_fenced_decided_line_is_not_a_decision(self):
+        self.assertWait(1, self.run_skip(decide="```\nQ1 | decided: y\nQ2 | decided: z\n```\n"))
+
     def test_first_failure_wins(self):
         s = SURFACE + "⚠ no trustworthy gate sees u2\n"
         self.assertWait(1, self.run_skip(surface=s, decide="Q1 | ask\n"))

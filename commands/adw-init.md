@@ -326,8 +326,9 @@ The orchestrator composes the pass's prompt from this text:
 > `<Q<N> — question — triage's default>`, one per line
 
 **Skip test — after the decide pass, before the first render.** It applies to every intent, a
-`--followup` or not, at any unit count and any depth. **A script runs it, never this session's
-judgement**: the session that would skip the gate is the session that then builds. Make one
+`--followup` or not, at any unit count and any depth. **A script judges the four conditions, not this
+session**: the session that would skip the gate is the session that then builds. The script is only
+as honest as the files it is given, so they are the surface and the reply as they are, not a summary. Make one
 directory, `D="$(mktemp -d)"; echo "$D"`, and write two files in it with the Write tool:
 `decide.txt`, the decide pass's reply verbatim (empty when triage asked no question), and
 `surface.txt`, the approval surface exactly as it would print (adw-core §7), every line above the
@@ -358,8 +359,8 @@ in this order:
 
 When the script prints `skip`, the gate is skipped:
 
-- Render the approval surface exactly (adw-core §7) as for any intent, with the skipped-gate line in
-  place of the verb menu. Print it as the text of the message whose tool call starts Phase 3: the
+- Render the approval surface exactly (adw-core §7) as for any intent: `surface.txt` as written,
+  with the skipped-gate line in place of the verb menu. Print it as the text of the message whose tool call starts Phase 3: the
   first unit agent's dispatch, or, for a D0 unit, the write of its spec. A message that holds the
   surface and no tool call ends the turn, and the run with it.
 - Nothing waits. Go on exactly as `approve` does: freeze the proposal, Phase 3, Phase 4, then

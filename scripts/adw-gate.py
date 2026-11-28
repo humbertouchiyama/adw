@@ -68,13 +68,15 @@ def default_base(profile: str) -> str:
 
 
 def surface_lines(text: str) -> list[str]:
+    """Lines outside fenced blocks, with indentation and list or quote marks stripped, so a line
+    that drifted from the template's column 0 is still read."""
     out, fenced = [], False
     for line in text.splitlines():
         if line.lstrip().startswith("```"):
             fenced = not fenced
             continue
         if not fenced:
-            out.append(line.rstrip())
+            out.append(re.sub(r"^[\s>*•·-]+", "", line).rstrip())
     return out
 
 
@@ -91,7 +93,7 @@ def questions(arg: str) -> list[str]:
 def decided(reply: str) -> tuple[set[str], set[str]]:
     """The ids the reply settles, and the ids it sends to the owner. Anything else is unparseable."""
     done, ask = set(), set()
-    for line in reply.splitlines():
+    for line in surface_lines(reply):
         m = re.match(r"^\W*(Q\d+)\W*\|\s*(decided:\s*\S.*|ask)\s*$", line.strip().strip("`").strip())
         if not m:
             continue
@@ -133,13 +135,13 @@ def skip(a) -> None:
         if l.startswith("⚠ no trustworthy gate sees "):
             raise Wait(2, l[:80])
 
-    based = [l for l in lines if re.match(r"^base\s", l)]
+    based = [l for l in lines if re.match(r"^base\b", l)]
     if based:
         raise Wait(3, "the surface prints %r" % based[0][:60])
     if a.base != base:
         raise Wait(3, "the intent's base %s is not the default base %s" % (a.base, base))
 
-    extends = [l for l in lines if re.match(r"^extends\s", l)]
+    extends = [l for l in lines if re.match(r"^extends\b", l)]
     if extends:
         raise Wait(4, "the surface prints %r" % extends[0][:60])
 
