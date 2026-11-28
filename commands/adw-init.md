@@ -177,7 +177,17 @@ scope, what "done" means — and the repo cannot settle it; (b) a reasonable own
 default. **Also `ask`, whatever (a) and (b) say:** the answer changes money, data or a public
 contract, is hard to reverse, or is the `base:` branch. Everything else is decided, with a reason.
 A question about how to build it is never `ask`: which approach, which file, which library, whether
-a refactor is in scope. Owner-reported, not measured: about 30% of gate questions went back because the run could
+a refactor is in scope. Three worked pairs, examples of the rule (not measured cases), pasted with it
+wherever the rule is pasted:
+
+- `Refund the unused days when a seat is removed mid-month? default: no` → `ask` — it changes money,
+  whatever (a) and (b) say.
+- `Put the new export behind the existing CSV button, or a new menu item? default: the CSV button` →
+  `decided: the CSV button — how to build it; the repo already routes exports there`.
+- `Show the new error banner in the same red as the other banners? default: yes` → `decided: yes —
+  no reasonable owner rejects matching the existing banners`.
+
+Owner-reported, not measured: about 30% of gate questions went back because the run could
 decide them better, and about 12% because the default was obvious — (a) catches the first, (b) the second.
 
 There is no question round before triage. Triage lists the questions that pass this rule (Phase 1, item 6),
@@ -570,14 +580,29 @@ critical passes of the `team-active-seat-model` run were unpinned and so inherit
 costing 13% of that whole run's subagent spend for the same job the same run handed to 33
 sonnet agents on code. The prompt:
 
-> Refute this <artifact> at `<path>`. Attack: wrong premises, missing units of work,
-> acceptance criteria no command can check, a `verify` that passes vacuously, a `verify`
-> blind to production files the plan touches (narrow ≠ vacuous — run-2's verify covered
-> 1 of 7 files and passed every check), redundancy past the artifact budget (plan
-> restating spec; full-code transcription), packaging that hides a cross-unit
-> dependency. Also name every trap domain this change touches that no acceptance
-> criterion mentions — every domain `.claude/repo-profile.md` §11 declares, plus the
+> Refute this <artifact> at `<path>`. Intent: `<intent verbatim>`. The owner already settled
+> these; do not attack them: `<the approved QN answers, one per line>`, and the cut itself.
+> Attack: wrong premises (`premise`), missing units of work (`missing unit`), acceptance
+> criteria no command can check (`uncheckable AC`), a `verify` that passes vacuously
+> (`vacuous verify`), a `verify` blind to production files the plan touches (`blind verify`;
+> narrow ≠ vacuous — run-2's verify covered 1 of 7 files and passed every check), redundancy
+> past the artifact budget (`redundancy`: plan restating spec; full-code transcription). Also
+> name every trap domain this change touches that no acceptance criterion mentions
+> (`trap domain`) — every domain `.claude/repo-profile.md` §11 declares, plus the
 > date-only-vs-timestamp distinction inside the date/TZ one. Report findings only — do not edit.
+> Return one line per finding and nothing else: `<category> | <artifact path:line> | <evidence:
+> the file:line, command or AC that shows it> | <fix, one sentence>`, with the category from the
+> words in brackets above. No finding → the single line `none`.
+
+**The bar.** Accept a finding only when it cites an artifact line and shows one of: a wrong premise
+(with the `file:line` that contradicts it), a missed unit of work, an `AC` no command can check, a
+`verify` that is vacuous or blind to a production file the artifact names, redundancy that puts the
+artifact past its guard rail, or a trap domain no `AC` covers. Reject wording, style, a preference
+that names no failing check, a line with no artifact `path:line`, and anything that reopens an
+approved `QN` answer or the cut (that is the owner's, through `reopen` or `re-cut` only). A reply
+that is not in the line format is read for findings once, and each kept one must still clear the bar.
+Cross-unit packaging is not this pass's job: one artifact cannot show it, and Phase 4 checks it
+across the written specs.
 
 Send accepted findings to the unit's authoring agent (SendMessage) to revise in place.
 A finding only the owner can settle gets ONE plain-language question with a recommended
@@ -663,7 +688,14 @@ Fix in place on any failure, except where a bullet says it only reports:
   to the handoff `needs you` — never a silent pass; unresolved **paths** are reported only, per the
   bullet above;
 - `grep -l 'superpowers:'` is fine; a reference to any repo-local symlinked skill name is
-  a failure.
+  a failure;
+- **the cut still holds once the files are known** (adw-core §4.1 "after the fan-out"). For every
+  pair of units that share no PR or sub-PR, run §4.1's three steps over their written file lists:
+  the paths in each spec's `## Implementation` table, or in the plan; a spec with neither counts the
+  repo paths its body cites. A **semantic** overlap the cut did not have is one `needs you` question
+  (Phase 5), its default the §4.1 cut: one unit, or a producer and its consumers with `after:`. A
+  **registry** overlap between two independent PRs is one `⚠ shared-file hazard: uA uB — <paths>`
+  line, its default one chain level for the two. This bullet reports; it never re-cuts on its own.
 
 ## Phase 5 — handoff, then build
 
