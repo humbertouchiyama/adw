@@ -229,7 +229,7 @@ session's most expensive tier (run-1 spent 10.5 min of top-tier triage on a one-
 >    A **question** is anything the owner must ANSWER (each becomes a numbered `QN` at the
 >    approval surface, adw-core §7) and ships with a recommended default and its consequence in one
 >    clause; check the repo before you list one — a question the code answers is not one, and
->    a question about how to build it is never one. The ask rule: <Phase 0.7's ask rule, pasted>; a
+>    a question about how to build it is never one. The ask rule: <Phase 0.7's ask rule and its three worked pairs, pasted>; a
 >    "confirm X before …" item is a question, never a hazard and never fyi. A **hazard**
 >    is anything the owner might act on without being asked: files shared between units (a
 >    registry overlap is fyi, not a hazard: it is settled at the merge),
@@ -332,7 +332,7 @@ The orchestrator composes the pass's prompt from this text:
 
 > Read-only: do not write. Intent `<slug>`. First read the proposal, the D0 draft spec if any, and
 > `.claude/repo-profile.md`. For each question below return one line: `Q<N> | decided: <answer>` or
-> `Q<N> | ask`. It is `ask` only when <Phase 0.7's ask rule, pasted>; a question you cannot judge is `ask`.
+> `Q<N> | ask`. It is `ask` only when <Phase 0.7's ask rule and its three worked pairs, pasted>; a question you cannot judge is `ask`.
 > `<Q<N> — question — triage's default>`, one per line
 
 **Skip test — after the decide pass, before the first render.** It applies to every intent, a
@@ -598,7 +598,8 @@ sonnet agents on code. The prompt:
 (with the `file:line` that contradicts it), a missed unit of work, an `AC` no command can check, a
 `verify` that is vacuous or blind to a production file the artifact names, redundancy that puts the
 artifact past its guard rail, or a trap domain no `AC` covers. Reject wording, style, a preference
-that names no failing check, a line with no artifact `path:line`, and anything that reopens an
+that names no failing check, a line with no artifact `path:line` (for a `trap domain`, the line of the
+acceptance criteria section it is missing from), and anything that reopens an
 approved `QN` answer or the cut (that is the owner's, through `reopen` or `re-cut` only). A reply
 that is not in the line format is read for findings once, and each kept one must still clear the bar.
 Cross-unit packaging is not this pass's job: one artifact cannot show it, and Phase 4 checks it
@@ -695,7 +696,8 @@ Fix in place on any failure, except where a bullet says it only reports:
   repo paths its body cites. A **semantic** overlap the cut did not have is one `needs you` question
   (Phase 5), its default the §4.1 cut: one unit, or a producer and its consumers with `after:`. A
   **registry** overlap between two independent PRs is one `⚠ shared-file hazard: uA uB — <paths>`
-  line, its default one chain level for the two. This bullet reports; it never re-cuts on its own.
+  line, its default one chain level for the two. The question takes the next free `QN` id and prints
+  in Phase 5's `needs you`. This bullet reports; it never re-cuts on its own.
 
 ## Phase 5 — handoff, then build
 

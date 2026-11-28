@@ -214,10 +214,12 @@ contract's, not the profile's — a profile tunes which signals score and by how
 the bars sit.
 
 **Size floor: more than 15 changed source files → `panel`, whatever the score.** A source file is a
-file of `changedFiles[]` that maps to a `layers[]` layer (Phase 2). The profile's size rows add at
+file of `changedFiles[]` that maps to a `layers[]` layer (Phase 2). `/pr-ready` §2 applies the same
+floor when it computes the tier it passes in. A `since:` pass is exempt: it takes the single 4a lane
+whatever the path (4a). The profile's size rows add at
 most a few points, so without this floor a large diff in an area the profile does not score gets
 one lane reading the whole diff. A forced `mode` still wins. Log it as
-`Triage: score=<N>, <M> source files → panel (size floor)`.
+`Triage: score=<N>, <M> source files → panel (size floor)` in place of the decision line below.
 `panel` is a *strict superset* of `full`: everything `full` does still runs, and Phase 4a is the one
 thing that changes shape.
 
@@ -578,11 +580,14 @@ Findings array is now complete. **Read `.agent/review-calibration.md` from the m
 
 **Under `since:`, match every finding against cycle 1's review** before it is posted. The lanes
 stay blind to it (`/pr-ready` §3: earlier findings never enter a lane prompt); the match happens
-here, after the lanes return. Cycle 1's findings are its posted `### Code review` comment, read
-fresh: `gh pr view <N> --json comments`, the newest such comment whose body names the `since:` sha.
-A finding whose `(file, rule-class)` matches one of that comment's lines (rule-class as Phase 5.2
-infers it) is not posted again: print it on its report line as `seen in cycle 1 — <how cycle 1
-settled it: fixed, rejected, escalated>`. No such comment → match nothing and say so in Coverage.
+here, after the lanes return. Cycle 1's findings are the finding lines of every `### Code review`
+comment on the PR, read fresh (`gh pr view <N> --json comments`), the `— remediation` ones included:
+the comment template names no sha, so the comments themselves are the record. A finding whose
+`(file, rule-class)` matches one of those lines (rule-class as Phase 5.2 infers it, for both sides)
+is not posted again: print it on its report line as `seen in cycle 1 — <how cycle 1 settled it:
+fixed, rejected, escalated>`. When unsure whether two lines are the same finding, they are not: a
+missed match costs a repeated line, a false one hides a defect. No such comment → match nothing and
+say so in Coverage.
 A match never drops a `Blocking` that cycle 1 marked fixed: a Blocking that is back is posted, as
 `back after cycle 1's fix`.
 
