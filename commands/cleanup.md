@@ -171,7 +171,7 @@ with none prints neither, and says `no disposable state beyond worktrees (§18)`
 
 Per **Remove** worktree, in this order (so `branch -D` doesn't hit "checked out at worktree"):
 1. If it owns live or stale §18 state → tear it down (Phase 3).
-2. Then steps 2–4 and 7 below are one call: the Phase 2 command with `--execute`, plus one
+2. Then steps 2–4 and step 7's `worktree prune` are one call: the Phase 2 command with `--execute`, plus one
    `--exclude <name>` per item the owner named. It classifies again before it deletes (state can
    change after the plan), removes each `remove` item, and prints `removed <what>` or
    `kept <what> — <git's error>` per step. Never run these steps by hand. What it does:
