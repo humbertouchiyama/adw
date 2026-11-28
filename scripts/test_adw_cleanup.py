@@ -150,7 +150,7 @@ class Cleanup(unittest.TestCase):
         path, _ = self.worktree("w1", "feat/a")
         rc, out = self.run_it("--execute", FAKE_GH_FAIL="1")
         self.assertIn("note: gh unreachable", out)
-        self.assertEqual(self.bucket(out, "w1"), "skip", out)
+        self.assertEqual(self.bucket(out, "w1"), "needs-you", out)
         self.assertTrue(os.path.isdir(path))
 
     def test_a_profile_with_no_default_base_exits_2(self):

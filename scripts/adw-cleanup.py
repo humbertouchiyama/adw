@@ -149,6 +149,10 @@ def classify(main, item, prs, bases, current, gone, now):
             return "remove", "PR #%d CLOSED, nothing that is not on %s" % (p["number"], base)
         return "needs-you", "closed PR #%d, %s commits not on %s would be lost" % (p["number"], n if n is not None else "unknown", base)
     base = resolve_base(main, None, bases)
+    if mine is None and not gone.get(branch):
+        n = ahead(main, base, ref) if base else None
+        if n:
+            return "needs-you", "gh unreachable, %d commits ahead of %s: the PR state is unknown" % (n, base)
     if branch and gone.get(branch):
         if mine is None:
             n = ahead(main, base, ref) if base else None

@@ -68,12 +68,13 @@ Enumerate: `git -C "$MAIN" worktree list --porcelain` (worktrees), `git -C "$MAI
 **The script decides these buckets, never a reading of the table.** Run it once, in one Bash call:
 
 ```bash
-R="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"   # the main checkout
+R="$(dirname "$(/usr/bin/git rev-parse --path-format=absolute --git-common-dir)")"   # the main checkout
 S="$R/.claude/adw/cache/scripts/adw-cleanup.py"; test -f "$S" || S="$R/scripts/adw-cleanup.py"   # the adw repo itself
-python3 "$S" --repo "$R" --profile "$R/.claude/repo-profile.md" --current "$(git rev-parse --show-toplevel)"
+python3 "$S" --repo "$R" --profile "$R/.claude/repo-profile.md" --current "$(/usr/bin/git rev-parse --show-toplevel)"
 ```
 
-It fetches, reads the PR map, and prints one line per worktree and branchless branch: `remove`,
+It fetches, reads the PR map, and enumerates worktrees and branches itself, so Phase 1's fetch, PR
+map and enumeration are needed only for §18's state (Phase 3). It prints one line per worktree and branchless branch: `remove`,
 `needs-you` or `skip`, with the reason. Those lines are the worktree and branch rows of Phase 4's
 plan, verbatim. Any exit but `0` (`2`: not a checkout, no profile, no §3 default base; python's
 `can't open file`: the cache is behind, run `.claude/adw/fetch.sh`) → print what it printed and
@@ -172,7 +173,8 @@ with none prints neither, and says `no disposable state beyond worktrees (§18)`
 ## Phase 5 — Execute (order matters)
 
 Per **Remove** worktree, in this order (so `branch -D` doesn't hit "checked out at worktree"):
-1. If it owns live or stale §18 state → tear it down (Phase 3).
+1. Run the Phase 2 command once more, without `--execute`. Tear down §18 state (Phase 3) only for a
+   worktree that is still `remove` there: an item that changed bucket keeps its state.
 2. Then steps 2–4 and step 7's `worktree prune` are one call: the Phase 2 command with `--execute`, plus one
    `--exclude <name>` per item the owner named. It classifies again before it deletes (state can
    change after the plan), removes each `remove` item, and prints `removed <what>` or
