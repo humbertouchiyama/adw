@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HOOKS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "install", "hooks")
@@ -76,14 +77,26 @@ class Compact(unittest.TestCase):
         self.assertIn("billing-freeze", ctx["additionalContext"])
         self.assertIn(f, ctx["additionalContext"])
 
+    def test_a_stale_run_folder_is_not_a_run(self):
+        d = os.path.join(self.repo, ".git", "adw-runs", "old")
+        os.makedirs(d)
+        f = os.path.join(d, "proposal.md")
+        open(f, "w").close()
+        old = time.time() - 3 * 24 * 3600
+        os.utime(f, (old, old))
+        os.utime(d, (old, old))
+        self.assertIsNone(run(COMPACT, {"source": "compact", "cwd": self.repo}))
+
     def test_an_adw_worktree_alone_is_a_run(self):
         os.makedirs(os.path.join(self.repo, ".claude", "worktrees", "adw-billing-freeze-u02"))
+        os.makedirs(os.path.join(self.repo, ".git", "worktrees", "adw-billing-freeze-u02", "logs"))
+        open(os.path.join(self.repo, ".git", "worktrees", "adw-billing-freeze-u02", "logs", "HEAD"), "w").close()
         ctx = run(COMPACT, {"source": "compact", "cwd": self.repo})["hookSpecificOutput"]["additionalContext"]
         self.assertIn("(billing-freeze)", ctx)
         self.assertIn("adw-build.md", ctx)
 
     def test_other_sources_are_ignored(self):
-        os.makedirs(os.path.join(self.repo, ".claude", "worktrees", "adw-x-u01"))
+        os.makedirs(os.path.join(self.repo, ".git", "adw-runs", "x"))
         self.assertIsNone(run(COMPACT, {"source": "startup", "cwd": self.repo}))
 
 

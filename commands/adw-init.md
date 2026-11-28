@@ -702,7 +702,10 @@ Three ordered steps, no discretion:
    — building <units>` for the building exit, `Next: /adw-build <slug>` for the stopping
    one. **On the building exit the handoff is not a message of its own:** print it as the text
    of the message whose tool call invokes `/adw-build <slug>` (step 3). A message that holds the
-   handoff and no tool call ends the turn, and the run with it. Rest of the surface is identical: specs line · plans line · `⏱ run` · `asks` (adw-core §7) · `needs you`
+   handoff and no tool call ends the turn, and the run with it. **On the stopping exit**, delete the
+   run's state folder first, in one Bash call: `rm -rf "<the folder Phase 2 printed>"`. A later
+   `/adw-build` reads the specs, not the proposal, and a folder left behind would tell every later
+   compaction in this repo that a run is in progress. Rest of the surface is identical: specs line · plans line · `⏱ run` · `asks` (adw-core §7) · `needs you`
    items aggregated from Phase 3 (or `none`). The report is the whole text of the message: **no text
    follows the last line — no summary of what the critical passes found, no explanation of
    a question already printed, no announcement of what you are about to do.** A run that

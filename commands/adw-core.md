@@ -716,6 +716,7 @@ note     orchestrator <tier> — restart the next run with claude --model sonnet
 note     level <uNN>+<uNN> built concurrently              ← only when a DAG level ran >1 unit
 note     card <ref> — <what was not kept up to date, and why>   ← only when the tracker was off or a call failed (§10)
 note     run-clean: 3 worktrees, 2 DerivedData dirs, freed 7.9 GB; kept 1   ← unconditional (adw-build Phase 5)
+note     kept run state <path>                           ← only when run-clean could not delete adw-runs/<slug>/ (§1)
 note     kept     adw-<slug>-u2  uncommitted: <paths>      ← one per item run-clean kept
 note     <further run-level caveats — one line each, only when present>
 

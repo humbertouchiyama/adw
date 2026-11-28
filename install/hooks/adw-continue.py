@@ -68,6 +68,8 @@ def decide(event):
     if event.get("stop_hook_active"):
         return None
     text, tool = None, False
+    # Stop fires when a turn ends, so its last message called no tool: a tool call would have
+    # continued the turn. The transcript path is the fallback for a harness without the field.
     if isinstance(event.get("last_assistant_message"), str):
         text = event["last_assistant_message"]
     elif event.get("transcript_path"):

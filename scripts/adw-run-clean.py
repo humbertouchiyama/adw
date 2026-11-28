@@ -343,7 +343,10 @@ def main():
     if os.path.isdir(state):
         if not a.dry_run:
             shutil.rmtree(state, ignore_errors=True)
-        print(f"{'would remove' if a.dry_run else 'removed'} run state {state}")
+        if a.dry_run:
+            print(f"would remove run state {state}")
+        else:
+            print(f"{'kept run state' if os.path.exists(state) else 'removed run state'} {state}")
     verb = "would free" if a.dry_run else "freed"
     print(f"run-clean{' (dry run)' if a.dry_run else ''}: {len(wt)} worktrees, {len(dd)} DerivedData dirs, "
           f"{verb} {gb(wt_kb + dd_kb)}; kept {len(kept) + len(dd_kept)}")

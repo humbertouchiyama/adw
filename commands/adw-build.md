@@ -84,6 +84,11 @@ summary keeps what the run did and drops what the contract told it to do next. O
 after a compaction, 15 of 45 had no evidence block (§3.4); before one, 6 of 160. Four of the seven
 runs that compacted mid-run never read this file again (2026-09-20 to 10-01).
 
+**After a compaction, re-read before the next action**, as adw-init's hard rule says: this file's
+section you are in and the ones it cites, from the contract cache, and adw-core §7. Run state is in
+the PR bodies (Phase 0 step 7), never in the summary. The `adw-compact` hook names the files
+(README, "Install"); without it, this rule still binds.
+
 **Never:** `git stash` (repo-global, shared across worktrees) · draft PRs (permanently
 review-ineligible) · merge into the production branch (`repo-profile §3`), or into the default
 base without §3.7's merge gate · resolve a sync conflict unattended (one confined to registry
