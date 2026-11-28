@@ -16,6 +16,8 @@ It denies:
   `pane send-keys`, `pane run`): a line for a child goes through `adw-dispatch.py prompt`, which
   refuses an answer to the child's approval surface (adw-dispatch §7).
 - EnterWorktree from a subagent: the orchestrator gives each subagent its worktree (adw-build "Never").
+- For an `adw-reader` agent (install/agents/adw-reader.md, named in the hook input's `agent_type`):
+  also `git commit`, `git push`, and the `gh` calls that write to a PR, an issue or a release.
 
 It reads the command the way an agent writes it. It is a guard against a slip, not a sandbox. A
 command it cannot split into words (an unclosed quote) is checked with a plain pattern instead.
@@ -35,6 +37,8 @@ MERGE = ("adw-guard: a typed `gh pr merge` is denied. Merge with the contract ca
 HERDR = ("adw-guard: typing into a pane with herdr is denied. Send the owner's line with "
          "`python3 \"$DISPATCH\" prompt <pane> \"<line>\"` (adw-dispatch §7), which refuses a line "
          "that could answer a child's approval surface.")
+READER = ("adw-guard: an adw-reader agent changes nothing outside its report file: no commit, no push, no "
+          "PR or issue write (install/agents/adw-reader.md). Return what you found to your caller instead.")
 WORKTREE = ("adw-guard: a subagent does not create its own worktree (adw-build \"Never\"). Work in the "
             "worktree your brief names. If it names none, say so in your result.")
 
@@ -263,6 +267,29 @@ def positional(args, takes_value):
     return out
 
 
+GH_WRITES = {("pr", "comment"), ("pr", "edit"), ("pr", "review"), ("pr", "merge"), ("pr", "create"),
+             ("pr", "close"), ("pr", "ready"), ("pr", "reopen"), ("issue", "create"), ("issue", "comment"),
+             ("issue", "edit"), ("issue", "close"), ("release", "create")}
+
+
+def reader_verdict(argv):
+    """The extra denials for the read-only adw-reader role."""
+    name = os.path.basename(argv[0])
+    if name == "git":
+        rest = argv[1:]
+        while rest and rest[0].startswith("-"):
+            rest = rest[2:] if rest[0] in GIT_VALUE else rest[1:]
+        if rest and rest[0] in ("commit", "push"):
+            return READER
+    elif name == "gh":
+        pos = positional(argv[1:], GH_VALUE | {"-X", "--method", "-f", "-F", "--field", "--raw-field", "-H"})
+        if tuple(pos[:2]) in GH_WRITES:
+            return READER
+        if pos[:1] == ["api"] and any(a.upper() in ("POST", "PATCH", "PUT", "DELETE") for a in argv[1:]):
+            return READER
+    return None
+
+
 def verdict(argv):
     name = os.path.basename(argv[0])
     if name == "git":
@@ -292,8 +319,8 @@ FALLBACK = [
 ]
 
 
-def check_command(cmd):
-    """The deny reason for a Bash command line, or None."""
+def check_command(cmd, reader=False):
+    """The deny reason for a Bash command line, or None. `reader`: the caller is an adw-reader agent."""
     try:
         found = collect(cmd, [])
     except (Unparsed, RecursionError):
@@ -302,7 +329,7 @@ def check_command(cmd):
                 return why
         return None
     for argv in found:
-        why = verdict(argv)
+        why = verdict(argv) or (reader_verdict(argv) if reader else None)
         if why:
             return why
     return None
@@ -315,7 +342,7 @@ def decide(event):
     if tool == "Bash":
         cmd = (event.get("tool_input") or {}).get("command")
         if isinstance(cmd, str):
-            return check_command(cmd)
+            return check_command(cmd, reader=event.get("agent_type") == "adw-reader")
     return None
 
 
