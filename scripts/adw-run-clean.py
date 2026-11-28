@@ -339,6 +339,11 @@ def main():
     wt, kept, wt_kb = clean_worktrees(main_dir, kinds, set(a.provisioned), a.dry_run, procs, here)
     gone = set(wt) if a.dry_run else set()
     dd, dd_kept, dd_kb = clean_derived_data(main_dir, kinds, a.derived_data, a.dry_run, procs, gone)
+    state = os.path.join(common.strip(), "adw-runs", a.slug)  # adw-core §1's disposable run state
+    if os.path.isdir(state):
+        if not a.dry_run:
+            shutil.rmtree(state, ignore_errors=True)
+        print(f"{'would remove' if a.dry_run else 'removed'} run state {state}")
     verb = "would free" if a.dry_run else "freed"
     print(f"run-clean{' (dry run)' if a.dry_run else ''}: {len(wt)} worktrees, {len(dd)} DerivedData dirs, "
           f"{verb} {gb(wt_kb + dd_kb)}; kept {len(kept) + len(dd_kept)}")

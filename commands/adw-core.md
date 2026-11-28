@@ -42,7 +42,11 @@ finds it.
   step 3 — checks **both roots**, the current one first, and remembers which one answered: that
   answer is where the unit's own artifacts get written. A repo that declares no legacy root has
   one root and drops the second path everywhere.
-- Nothing else. No manifest, no run-state file, no new directories. The durable record is
+- Nothing else, with one disposable exception. No manifest, no new directories in the tree. The
+  exception is `<git-common-dir>/adw-runs/<slug>/` (`git rev-parse --path-format=absolute
+  --git-common-dir`): run state that must outlive a compaction, outside every worktree, which no
+  human maintains, no later run reads as a record, and `/adw-build` Phase 5 deletes (adw-init
+  Phase 2, "Freeze the proposal"). The durable record is
   the specs plus the merged PRs — made true by `/adw-build`: each unit PR commits its
   spec (and its plan file, D3 only) alongside the code, and the main-tree originals are deleted once the
   unit's first commit carries them (adw-build §3.1). Until a unit builds, its documents

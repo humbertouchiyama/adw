@@ -69,6 +69,13 @@ the file already has; do not replace the file:
     "PreToolUse": [
       { "matcher": "Bash|EnterWorktree",
         "hooks": [{ "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/adw/hooks/adw-guard.py\"" }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/adw/hooks/adw-continue.py\"" }] }
+    ],
+    "SessionStart": [
+      { "matcher": "compact",
+        "hooks": [{ "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/adw/hooks/adw-compact.py\"" }] }
     ]
   }
 }
@@ -77,7 +84,10 @@ the file already has; do not replace the file:
 The hook enforces with code the Never rules that prompts broke: `git stash` (the stash is shared by
 every worktree), a `gh pr merge` the model types (every run merge goes through `adw-merge-gate.py
 merge`, which checks first), typing into a herdr pane (a line for a child goes through
-`adw-dispatch.py prompt`), and EnterWorktree from a subagent. It binds the main session and every
+`adw-dispatch.py prompt`), and EnterWorktree from a subagent. `adw-continue.py` blocks a stop, once,
+when the last message prints `Next: nothing — building` or `gate skipped —` and calls no tool: the
+run says it goes on, so it must. `adw-compact.py` runs after a compaction inside a run (an
+`adw-runs/<slug>/` folder or an `adw-*` worktree) and names the contract files to read again. It binds the main session and every
 subagent. The owner's own `! <command>` lines never reach it. `/adw-dispatch` often runs from a
 global command (`~/.claude/commands/`), in a session that has no repo settings: to cover those
 sessions, register the same entry in `~/.claude/settings.json`, with the absolute path of a copy

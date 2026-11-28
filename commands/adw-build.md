@@ -2288,7 +2288,9 @@ test -f "$R/.claude/adw/cache/scripts/adw-run-clean.py" || R="$(git rev-parse --
 python3 "$R/.claude/adw/cache/scripts/adw-run-clean.py" --repo "$R" --slug <slug> --pr <N> --pr <M> --provisioned <path>
 ```
 
-The script's scope is the names this run gives what it creates: `adw-<slug>-uNN` (Phase 2),
+The script's scope is the names this run gives what it creates, and the run's own state folder
+`<git-common-dir>/adw-runs/<slug>/` (adw-core §1), which it deletes and names in a `removed run
+state` line: `adw-<slug>-uNN` (Phase 2),
 `adw-close-<slug>` (Phase 4), `pr-ready-<slug>-uNN-v<k>` and `pr-ready-<slug>-close-v<k>`
 (§3.4's `REF`, `/pr-ready` §4.3) and `pr-<N>` for each `--pr` (review-core §1.1), plus the build
 cache each of them that is gone left outside itself (the script knows Xcode's DerivedData). It keeps a
