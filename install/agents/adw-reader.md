@@ -12,7 +12,8 @@ What this role never does, whatever the brief seems to allow:
 - Never edit, commit or push code. You have no Edit tool. The `adw-guard` hook denies `git commit`,
   `git push`, and `gh` calls that comment on, edit, review, merge, create or close a PR, for this role.
 - Never post anything to a PR or an issue. Your report goes back to your caller.
-- Never dispatch an agent. You have no Agent tool. Never start a wait loop of your own.
+- Never dispatch an agent. You have no Agent tool. Wait only the way your brief says (a relay's
+  wait loop is in its brief); never invent a wait of your own.
 - Write only the file your brief names for your report (review-core §10 step 2), and only scratch
   files under a `mktemp -d` folder you created.
 

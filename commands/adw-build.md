@@ -1736,7 +1736,7 @@ the merge gate above, and every Bash call starts with the first line of the gate
   `fetch`. `no tree` → (f), with the reason `no merge-result tree: <the git error>`. Never run the
   gates or the review in a tree that the block did not print as `tree`. `conflict` → (d). `tree
   <path> base <sha>` → run the gates of the gate's step 3 in that tree. Then re-review only
-  the listed files: dispatch one agent, read-only, `model:` the `Lane tier` of `repo-profile §15`, else `sonnet` (adw-core §8's Find row),
+  the listed files: dispatch one `adw-reader` agent (adw-core §8), `model:` the `Lane tier` of `repo-profile §15`, else `sonnet` (adw-core §8's Find row),
   with the tree path, the fork point (`git merge-base <verified sha> <base sha>`), the base sha, the
   file list, `review-core.md` §11's brief floor, and this question: "Read each listed file whole in
   the tree, then `git diff <fork> <base sha> -- <file>` and `git diff <fork> <verified sha> --
@@ -1922,7 +1922,7 @@ directory, and `<D>/screens.md` holds a `- SCREEN-` row; otherwise its line is `
 condition that failed>`. **Images leave the machine only from a scratch database:** unless §21's
 Data row says the walk runs on a scratch database, never on a copy of real data, no screenshot relay
 runs, and its line is `screens none — §21 Data names no scratch database`. Otherwise dispatch one `model: sonnet` relay
-(adw-core §8's Re-execute and relay row, `subagent_type: adw-reader`: the script pushes, the relay does not). Its brief carries `<N>`,
+(adw-core §8's Re-execute and relay row, `subagent_type: general-purpose`: its script pushes and posts, so it is not an `adw-reader`). Its brief carries `<N>`,
 `$VSHA` in full, the walk number `<k>`, the command below with every value written in, and
 `review-core.md` §11's brief floor. It runs the command once, in one Bash call, and returns the line
 the command printed and its exit code. This relay alone pushes to the screens ref; the smoke relay

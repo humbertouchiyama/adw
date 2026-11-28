@@ -708,6 +708,7 @@ note     contract <short-sha>               ← unconditional, always the first 
 note     review #NNN — <what ran instead of /code-review>   ← only when a PR skipped it
 note     window <N>k — compact before resuming             ← only when ≥400k
 note     tier <uNN> <word> author=<tier> impl=<tier>       ← only for units built below opus (§8)
+⚠ agent type adw-reader missing — copy install/agents/ (README)   ← only when a dispatch fell back (§8)
 note     orchestrator <tier> — restart the next run with claude --model sonnet   ← only when the session ran above sonnet (§8)
 note     level <uNN>+<uNN> built concurrently              ← only when a DAG level ran >1 unit
 note     card <ref> — <what was not kept up to date, and why>   ← only when the tracker was off or a call failed (§10)

@@ -93,7 +93,9 @@ class Hook(unittest.TestCase):
     def test_an_adw_reader_cannot_commit_push_or_write_to_github(self):
         for cmd in ("git commit -m x", "git -C /w push origin HEAD", "gh pr comment 3 --body x", "gh pr edit 3 --add-label y",
                     "gh pr review 3 --approve", "gh issue create --title t", "gh api -X POST repos/o/r/issues/3/comments",
-                    "gh api --method PATCH repos/o/r/pulls/3"):
+                    "gh api --method PATCH repos/o/r/pulls/3", "gh api repos/o/r/issues/3/comments -f body=x",
+                    "gh api graphql -f query='mutation { addComment(input: {}) { clientMutationId } }'",
+                    "gh label create x", "gh release upload v1 f", "gh workflow run ci", "git commit -m \"unclosed"):
             with self.subTest(cmd=cmd):
                 out = self.run_hook({"tool_name": "Bash", "agent_id": "a1", "agent_type": "adw-reader",
                                      "tool_input": {"command": cmd}})
@@ -101,7 +103,9 @@ class Hook(unittest.TestCase):
                 self.assertIsNone(self.run_hook({"tool_name": "Bash", "agent_id": "a1", "agent_type": "general-purpose",
                                                  "tool_input": {"command": cmd}}) if "merge" not in cmd else None)
         for cmd in ("git diff origin/main...HEAD", "git log --oneline", "gh pr view 3 --json body", "gh pr checks 3",
-                    "gh api repos/o/r/pulls/3", "gh run view 9 --json jobs"):
+                    "gh api repos/o/r/pulls/3", "gh run view 9 --json jobs", "gh api -X GET repos/o/r/pulls -f state=all",
+                    "gh api graphql -f query='query { viewer { login } }'", "gh repo view --json nameWithOwner",
+                    "gh release list"):
             with self.subTest(cmd=cmd):
                 self.assertIsNone(self.run_hook({"tool_name": "Bash", "agent_id": "a1", "agent_type": "adw-reader",
                                                  "tool_input": {"command": cmd}}))

@@ -342,7 +342,7 @@ and "that check does not apply here" are claims like any other, and the same thr
 A lane returning `unsafe` / `should not ship as is` / `should be better` **with an empty findings
 array** is an internal contradiction and is always attacked first.
 
-**How it runs.** Dispatch **one** agent on the **top tier in `adw-core §8`'s tier table** (two when
+**How it runs.** Dispatch **one** `adw-reader` agent (adw-core §8) on the **top tier in `adw-core §8`'s tier table** (two when
 `Blocking` > 4, splitting the claims between them), and wait for it by §10 — it runs
 inside a driver, which must not poll. Name that tier explicitly in the dispatch —
 **never "the strongest available", and never inherit the caller's.** A cheap driver reads

@@ -30,7 +30,7 @@ to no product. Repositories that run ADW fetch it; they do not copy it.
 | `.claude/skills/adw-analyze/` | Runs the weekly analysis by hand. Used in this repo only; it has no loader stub. |
 | `docs/00-design.md` | The design, and a frozen archive of every contract change up to the extraction. |
 | `docs/repo-profile-EXAMPLE.md` | A filled-in `repo-profile.md` from a real repository, to copy and edit. |
-| `install/` | The loader stubs, the fetch script, the hooks and the agent definitions a consuming repo drops in. `install/agents/adw-reader.md` is the read-only role the contract dispatches its lanes, refuters and relays as. `install/hooks/adw-guard.py` denies `git stash`, a typed `gh pr merge`, typing into a herdr pane, and a subagent's EnterWorktree. |
+| `install/` | The loader stubs, the fetch script, the hooks and the agent definitions a consuming repo drops in. `install/agents/adw-reader.md` is the read-only role the contract dispatches its lanes, refuters and relays as. `install/hooks/adw-guard.py` denies `git stash`, a typed `gh pr merge`, typing into a herdr pane, and a subagent's EnterWorktree, and for an `adw-reader` agent also commits, pushes and `gh` writes. |
 | `.claude/skills/reviewing-contract-prs/` | The skill that reviews a PR to this repo: an anchor checker, three review lanes and one refuter on the first review, then one delta lane, one report. |
 
 ## The split

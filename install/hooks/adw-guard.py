@@ -268,8 +268,11 @@ def positional(args, takes_value):
 
 
 GH_WRITES = {("pr", "comment"), ("pr", "edit"), ("pr", "review"), ("pr", "merge"), ("pr", "create"),
-             ("pr", "close"), ("pr", "ready"), ("pr", "reopen"), ("issue", "create"), ("issue", "comment"),
-             ("issue", "edit"), ("issue", "close"), ("release", "create")}
+             ("pr", "close"), ("pr", "ready"), ("pr", "reopen"), ("pr", "lock"), ("issue", "create"),
+             ("issue", "comment"), ("issue", "edit"), ("issue", "close"), ("issue", "delete")}
+GH_WRITE_GROUPS = {"release", "label", "repo", "workflow", "secret", "variable", "gist"}
+GH_READS = {("repo", "view"), ("release", "view"), ("release", "list"), ("label", "list"),
+            ("workflow", "list"), ("workflow", "view"), ("variable", "list"), ("secret", "list")}
 
 
 def reader_verdict(argv):
@@ -285,8 +288,18 @@ def reader_verdict(argv):
         pos = positional(argv[1:], GH_VALUE | {"-X", "--method", "-f", "-F", "--field", "--raw-field", "-H"})
         if tuple(pos[:2]) in GH_WRITES:
             return READER
-        if pos[:1] == ["api"] and any(a.upper() in ("POST", "PATCH", "PUT", "DELETE") for a in argv[1:]):
+        if pos[:1] and pos[0] in GH_WRITE_GROUPS and tuple(pos[:2]) not in GH_READS:
             return READER
+        if pos[:1] == ["api"]:
+            method = next((argv[i + 1].upper() for i, x in enumerate(argv[:-1]) if x in ("-X", "--method")), None)
+            fields = any(x in ("-f", "-F", "--field", "--raw-field", "--input") or x.startswith(("--field=", "--raw-field="))
+                         for x in argv[1:])
+            # gh api sends POST when it has fields and no method
+            if pos[1:2] == ["graphql"]:
+                if any(re.search(r"\bmutation\b", x) for x in argv[1:]):
+                    return READER
+            elif (method or ("POST" if fields else "GET")) != "GET":
+                return READER
     return None
 
 
@@ -319,12 +332,18 @@ FALLBACK = [
 ]
 
 
+READER_FALLBACK = [
+    (re.compile(r"\bgit\b[^;&|\n]*\b(?:commit|push)\b"), READER),
+    (re.compile(r"\bgh\b[^;&|\n]*\b(?:pr|issue)\b[^;&|\n]*\b(?:comment|edit|review|create|close)\b"), READER),
+]
+
+
 def check_command(cmd, reader=False):
     """The deny reason for a Bash command line, or None. `reader`: the caller is an adw-reader agent."""
     try:
         found = collect(cmd, [])
     except (Unparsed, RecursionError):
-        for rx, why in FALLBACK:
+        for rx, why in FALLBACK + (READER_FALLBACK if reader else []):
             if rx.search(cmd):
                 return why
         return None

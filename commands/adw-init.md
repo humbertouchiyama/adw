@@ -295,7 +295,7 @@ passes, the surface ends on the skipped-gate line instead and the run goes on (P
 **Decide pass — runs at the end of Phase 1, before the first render, not at the gate.** Measured
 over 96 gates in 30 days (Plantoes-app, AXCMedApp): 42% came back as "critically decide" or "didn't
 understand", 20% as bare `approve`, and only ~23% carried an owner decision. Every candidate question
-from triage therefore goes through ONE read-only dispatch (`subagent_type: Explore`: it has no Edit or Write tool) on `model: opus`
+from triage therefore goes through ONE read-only dispatch (`subagent_type: Explore`: it has no Edit or Write tool, though it keeps Bash) on `model: opus`
 (`model: sonnet` when every unit is D0–D1) that gets the question list, the proposal (with the D0
 draft spec when there is one) and the repo profile, and returns one line per question id:
 `decided: <answer>` or `ask`. An id it omits, or a reply it cannot parse, is `ask`.
@@ -322,7 +322,7 @@ row left blank at the gate takes its default when the owner types `approve` (adw
 
 The orchestrator composes the pass's prompt from this text:
 
-> Read-only: do not write. Intent `<slug>`. First read the proposal, the D0 draft spec if any, and
+> Read-only: do not write (you are dispatched as `subagent_type: Explore`). Intent `<slug>`. First read the proposal, the D0 draft spec if any, and
 > `.claude/repo-profile.md`. For each question below return one line: `Q<N> | decided: <answer>` or
 > `Q<N> | ask`. It is `ask` only when <Phase 0.7's ask rule, pasted>; a question you cannot judge is `ask`.
 > `<Q<N> — question — triage's default>`, one per line
@@ -371,7 +371,7 @@ verb below works.
   in twelve days).
 - `decide` → the owner hands the open questions back. Any answer that tells the run to choose is
   this verb for the questions it covers: "you decide", "critically decide", "use your judgment".
-  ONE read-only dispatch, the decide pass's tier, with its brief below changed in one place: the
+  ONE read-only dispatch (`subagent_type: Explore`), the decide pass's tier, with its brief below changed in one place: the
   `ask` sentence becomes "The owner delegated these to you. Decide every one:
   `Q<N> | decided: <answer> — <reason, one clause>`. Keep the default unless the code gives a
   reason to leave it." A question it omits takes its default. Then do what `approve` does. The
@@ -441,7 +441,7 @@ with the most to discover), so blocking on it is a pure loss every time.
 
 > You are producing the contract for unit `uNN` of intent `<slug>`.
 > Intent: `<intent verbatim>`.
-> This unit, from triage, verbatim: `<its title · scope · expected files · evidence (file:line) · hazards>`.
+> This unit, from triage's proposal, verbatim: `<its row of the cut, its expected files, and any file:line evidence and hazards triage gave for it, or none>`.
 > `⚠` lines that name this unit: `<each one, verbatim, or none>`.
 > Start from that evidence: re-check it, do not re-derive it from nothing. When the intent has `designs:`, cite the ones this unit covers in the spec; a port unit takes them as its visual reference. Write documents only —
 > never code, never a branch. Spec path: `<exact path per adw-core §1>`. The spec MUST
@@ -570,7 +570,7 @@ restatement of problem, ACs and context. Retune from run evidence, and until the
 guard-rail breach as one `⚠ over-guard-rail` line and nothing else.
 
 **Critical passes** (D2: spec; D3: design + spec + plan; none for a port unit) — for each artifact, dispatch a
-FRESH subagent, `subagent_type: Explore` (no Edit or Write tool: it cannot change the artifact it attacks), **pinned `model: sonnet`**. A refute pass finds and reports; the orchestrator
+FRESH subagent, `subagent_type: Explore` (it has no Edit or Write tool to change the artifact it attacks), **pinned `model: sonnet`**. A refute pass finds and reports; the orchestrator
 adjudicates. That makes it a finder, not an author, which is adw-core §8's line. All 12
 critical passes of the `team-active-seat-model` run were unpinned and so inherited Opus,
 costing 13% of that whole run's subagent spend for the same job the same run handed to 33

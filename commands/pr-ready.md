@@ -477,7 +477,7 @@ each distinct line once, whatever its date and whether or not a later comment sa
 a `✅ Done` line cannot be matched to a finding by `file:line`, because lines shift when a fix
 lands. The grader decides, not a match.
 
-Dispatch `general-purpose` subagents, report-only, never inline, pinned `model: opus`, written
+Dispatch `adw-reader` subagents (adw-core §8), report-only, never inline, pinned `model: opus`, written
 out (adw-core §8's row for clearing a `Blocking`: it is the refutation step's job, and
 `review-core.md` §9 puts that step on the top tier). One agent for up to 4 findings; more than 4,
 two agents with the findings split evenly, as `review-core.md` §9 splits. Wait for them by
