@@ -106,16 +106,40 @@ class Boundary(Base):
 
     def test_a_repeated_normalised_signature_fires_condition_2(self):
         self.commit("fix-attempt-1: y", "a.txt", "1")
-        self.assertTrue(self.boundary("unit=red", "--red", "npm test|spec/a.ts:3|expected 3 to be 4")[1].startswith("ok"))
+        self.assertTrue(self.boundary("unit=red", "--red-cmd", "npm test", "--red-test", "spec/a.ts:3", "--red-message", "expected 3 to be 4")[1].startswith("ok"))
         self.commit("fix-attempt-2: y", "a.txt", "2")
-        rc, out = self.boundary("unit=red", "--red", "npm test|spec/a.ts:3|expected 3 to be 5")
+        rc, out = self.boundary("unit=red", "--red-cmd", "npm test", "--red-test", "spec/a.ts:3", "--red-message", "expected 3 to be 5")
         self.assertTrue(out.startswith("fire 2 failed"), out)
 
     def test_a_different_test_id_is_progress(self):
         self.commit("fix-attempt-1: y", "a.txt", "1")
-        self.boundary("unit=red", "--red", "npm test|spec/a.ts:3|expected 3 to be 4")
+        self.boundary("unit=red", "--red-cmd", "npm test | tee x", "--red-test", "spec/a.ts:3", "--red-message", "a | b")
         self.commit("fix-attempt-2: y", "a.txt", "2")
-        self.assertTrue(self.boundary("unit=red", "--red", "npm test|spec/b.ts:9|expected 3 to be 4")[1].startswith("ok"))
+        self.assertTrue(self.boundary("unit=red", "--red-cmd", "npm test | tee x", "--red-test", "spec/b.ts:9", "--red-message", "a | b")[1].startswith("ok"))
+
+    def test_a_retried_call_is_not_a_new_boundary(self):
+        self.commit("feat: x", "a.txt", "1")
+        self.boundary("unit=green")
+        self.commit("fix-attempt-1: y", "a.txt", "2")
+        self.assertEqual(self.boundary("unit=green", "--repeat")[1].split(" · ")[0], "ok boundary 2/16")
+        self.assertEqual(self.boundary("unit=green", "--repeat")[1].split(" · ")[0], "ok boundary 2/16")
+
+    def test_two_units_before_their_prs_do_not_share_rows(self):
+        git("switch", "-q", "-c", "adw/x-u2", "develop", cwd=self.repo)
+        for _ in range(17):
+            rc, out = self.run_it("boundary", "--slug", "x", "--pr", "0", "--phase", "gates", "--gates", "u=green",
+                                  "--wt", self.repo, "--branch", "adw/x-u2", "--base", "develop",
+                                  "--review-cycle", str(_))  # a distinct row each time
+        git("switch", "-q", "adw/x-u1", cwd=self.repo)
+        rc, out = self.run_it("boundary", "--slug", "x", "--pr", "0", "--phase", "gates", "--gates", "u=green",
+                              "--wt", self.repo, "--branch", "adw/x-u1", "--base", "develop")
+        self.assertEqual(out.split(" · ")[0], "ok boundary 1/16")
+
+    def test_rows_before_the_pr_opened_carry_over(self):
+        self.run_it("boundary", "--slug", "x", "--pr", "0", "--phase", "gates", "--gates", "unit=green",
+                    "--wt", self.repo, "--branch", "adw/x-u1", "--base", "develop")
+        self.commit("feat: x", "a.txt", "1")
+        self.assertEqual(self.boundary("unit=green")[1].split(" · ")[0], "ok boundary 2/16")
 
     def test_two_consecutive_regressions_fire_condition_3_and_an_env_fault_does_not(self):
         self.commit("feat: x", "a.txt", "1")

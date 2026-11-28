@@ -44,7 +44,8 @@ finds it.
   one root and drops the second path everywhere.
 - Nothing else, with one disposable exception. No manifest, no new directories in the tree. The
   exception is `<git-common-dir>/adw-runs/<slug>/` (`git rev-parse --path-format=absolute
-  --git-common-dir`): run state that must outlive a compaction, outside every worktree, which no
+  --git-common-dir`): run state that must outlive a compaction (the frozen proposal, adw-build §3's boundary rows),
+outside every worktree, which no
   human maintains, no later run reads as a record, and `/adw-build` Phase 5 deletes (adw-init
   Phase 2, "Freeze the proposal"). The durable record is
   the specs plus the merged PRs — made true by `/adw-build`: each unit PR commits its

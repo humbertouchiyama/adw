@@ -7,7 +7,7 @@ PRs with no evidence block, five `blocked` PRs with no label. Each subcommand pr
 orchestrator acts on.
 
   boundary --slug S --pr N --phase <name> --gates <name=green|red|not-run,...> --wt <worktree>
-           --branch <unit branch> --base <BASE> [--repeat] [--red "<gate cmd>|<test id>|<message>"]
+           --branch <unit branch> --base <BASE> [--repeat] [--red-cmd C --red-test T --red-message M]
            [--env-fault] [--review-cycle R] [--smoke-cycle K] [--smoke-restart] [--pr-state STATE]
       Appends one row to <git-common-dir>/adw-runs/S/prN.jsonl and evaluates §3's six progress
       conditions on the rows so far. Prints
@@ -86,7 +86,8 @@ def oscillation(wt, base, branch):
     seen = {}
     for line in out.splitlines():
         sha, tree, subject = line.split("\t", 2)
-        if tree in seen and re.search(r"fix-attempt-\d+", subject) and not subject.startswith("Revert"):
+        exempt = subject.startswith("Revert") or re.search(r"\bmutation\b.*\brestore|\brestore\b.*\bmutation\b", subject, re.I)
+        if tree in seen and re.search(r"fix-attempt-\d+", subject) and not exempt:
             return "%s has the tree of %s" % (sha[:7], seen[tree][:7])
         seen.setdefault(tree, sha)
     return None
@@ -147,13 +148,15 @@ def boundary(a):
         else:
             state = "none"
     sig = None
-    if a.red:
-        cmd, _, rest = a.red.partition("|")
-        test, _, msg = rest.partition("|")
-        sig = "%s | %s | %s" % (cmd.strip(), test.strip(), normalise(msg))
+    if a.red_cmd or a.red_test or a.red_message:
+        sig = "%s | %s | %s" % ((a.red_cmd or "").strip(), (a.red_test or "").strip(), normalise(a.red_message or ""))
     folder = os.path.join(common, "adw-runs", a.slug)
     os.makedirs(folder, exist_ok=True)
-    path = os.path.join(folder, "pr%d.jsonl" % a.pr)
+    # before the PR opens, the rows are keyed by the unit branch, so two units never share them
+    early = os.path.join(folder, "pre-%s.jsonl" % re.sub(r"[^A-Za-z0-9._-]", "_", a.branch))
+    path = os.path.join(folder, "pr%d.jsonl" % a.pr) if a.pr else early
+    if a.pr and not os.path.exists(path) and os.path.exists(early):
+        os.replace(early, path)  # the boundaries before the PR opened are this PR's history
     rows = []
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
@@ -166,13 +169,17 @@ def boundary(a):
            "pr_state": state, "sig": sig, "env": a.env_fault, "repeat": a.repeat,
            "fix": fix_cycle(a.wt, a.base, a.branch), "review": a.review_cycle, "smoke": a.smoke_cycle,
            "restart": a.smoke_restart, "count": count}
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(json.dumps(cur) + "\n")
+    key = ("phase", "head", "gates", "pr_state", "sig", "env", "repeat", "fix", "review", "smoke", "restart")
+    if rows and all(rows[-1].get(k) == cur.get(k) for k in key):
+        cur, rows = rows[-1], rows[:-1]  # the same call again (a retry): no new boundary
+    else:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(cur) + "\n")
     fired = evaluate(rows + [cur], cur, oscillation(a.wt, a.base, a.branch))
     if fired:
         print("fire %d %s — %s" % fired)
     else:
-        print("ok boundary %d/%d · fix %d/%d · review %d/%d" % (count, CAP_BOUNDARIES, cur["fix"], CAP_FIX,
+        print("ok boundary %d/%d · fix %d/%d · review %d/%d" % (cur["count"], CAP_BOUNDARIES, cur["fix"], CAP_FIX,
                                                                a.review_cycle, CAP_REVIEW))
     return 0
 
@@ -253,7 +260,9 @@ def main(argv):
     b.add_argument("--branch", required=True)
     b.add_argument("--base", required=True)
     b.add_argument("--repeat", action="store_true")
-    b.add_argument("--red")
+    b.add_argument("--red-cmd")
+    b.add_argument("--red-test")
+    b.add_argument("--red-message")
     b.add_argument("--env-fault", action="store_true")
     b.add_argument("--review-cycle", type=int, default=0)
     b.add_argument("--smoke-cycle", type=int, default=0)

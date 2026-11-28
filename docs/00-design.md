@@ -847,7 +847,8 @@ its unbuilt units in the halting sub-PR's body (§4.1).
 
 Nothing else is stored. No run database, and no per-run artifacts — the prohibition is on
 run state, not on design docs (one disposable exception since 2026-11: `<git-common-dir>/adw-runs/<slug>/`
-holds the frozen proposal so it outlives a compaction, outside every worktree, and the run deletes
+holds the frozen proposal and adw-build §3's boundary rows (`scripts/adw-state.py` evaluates the
+progress conditions on them) so they outlive a compaction, outside every worktree, and the run deletes
 it at its end; adw-core §1); the specs and plans §3.4 produces are the latter. The two
 rows added in v2.10 keep that property: both are computed inside the run from `date` and
 `git` output already in the transcript, and neither writes a file. A timing or ratio
