@@ -69,13 +69,15 @@ Enumerate: `git -C "$MAIN" worktree list --porcelain` (worktrees), `git -C "$MAI
 
 ```bash
 R="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"   # the main checkout
-python3 "$R/.claude/adw/cache/scripts/adw-cleanup.py" --repo "$R" --profile "$R/.claude/repo-profile.md" --current "$(git rev-parse --show-toplevel)"
+S="$R/.claude/adw/cache/scripts/adw-cleanup.py"; test -f "$S" || S="$R/scripts/adw-cleanup.py"   # the adw repo itself
+python3 "$S" --repo "$R" --profile "$R/.claude/repo-profile.md" --current "$(git rev-parse --show-toplevel)"
 ```
 
 It fetches, reads the PR map, and prints one line per worktree and branchless branch: `remove`,
 `needs-you` or `skip`, with the reason. Those lines are the worktree and branch rows of Phase 4's
-plan, verbatim. An exit of `2` (not a checkout, no profile, no §3 default base) → print what it
-printed and stop: no worktree or branch is removed. The table below is what the script does; it is
+plan, verbatim. Any exit but `0` (`2`: not a checkout, no profile, no §3 default base; python's
+`can't open file`: the cache is behind, run `.claude/adw/fetch.sh`) → print what it printed and
+stop: no worktree or branch is removed, and the table below is never read in its place. The table below is what the script does; it is
 here so the owner can read the rule.
 
 For each worktree under `.claude/worktrees/` (and each **branchless** local branch), decide its bucket. **Precedence matters** — evaluate top-down, first match wins:
@@ -174,7 +176,10 @@ Per **Remove** worktree, in this order (so `branch -D` doesn't hit "checked out 
 2. Then steps 2–4 and step 7's `worktree prune` are one call: the Phase 2 command with `--execute`, plus one
    `--exclude <name>` per item the owner named. It classifies again before it deletes (state can
    change after the plan), removes each `remove` item, and prints `removed <what>` or
-   `kept <what> — <git's error>` per step. Never run these steps by hand. What it does:
+   `kept <what> — <git's error>` per step (exit `1` when any step was kept). An item the plan showed
+   as `remove` that this call printed under another bucket, and every `kept` line, go under
+   Phase 6's *Left for you*, with the line. Steps 2–4 below say what the call does: do not run
+   them by hand. Step 7's `rm -rf` of untracked `.claude/worktrees/*` dirs is still yours, after it.
    `git -C "$MAIN" worktree remove "<path>"` (no `--force`; on error, report + skip this item).
 3. If it had a branch and the branch is now free → `git -C "$MAIN" branch -D "<branch>"` (force `-D` is correct: squash-merged branches aren't base ancestors, but capture was confirmed in Phase 2 via `<mergedHead>..<branch>` empty).
 

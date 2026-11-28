@@ -153,6 +153,12 @@ class Cleanup(unittest.TestCase):
         self.assertEqual(self.bucket(out, "w1"), "skip", out)
         self.assertTrue(os.path.isdir(path))
 
+    def test_a_profile_with_no_default_base_exits_2(self):
+        with open(self.profile, "w") as f:
+            f.write("## §3\n\n| Role | Value |\n|---|---|\n| **default base** | develop |\n")
+        rc, _ = self.run_it()
+        self.assertEqual(rc, 2)
+
     def test_bad_inputs_exit_2(self):
         p = subprocess.run([sys.executable, SCRIPT, "--repo", self.tmp, "--profile", self.profile], capture_output=True, text=True)
         self.assertEqual(p.returncode, 2)

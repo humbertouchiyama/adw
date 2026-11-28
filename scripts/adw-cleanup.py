@@ -57,7 +57,7 @@ def bases_from(profile_text):
                 rows[cells[1].replace("**", "").replace("`", "").strip().lower()] = cells[2]
     names = [(ticks(rows.get(k, "")) or [None])[0] for k in ("default base", "production branch")]
     if not names[0]:
-        raise SystemExit("adw-cleanup: repo-profile §3 has no default base row with a branch in backticks")
+        raise ValueError("repo-profile §3 has no default base row with a branch in backticks")
     return [n for n in names if n] + ["master"]
 
 
@@ -181,7 +181,7 @@ def plan(main, bases, current, now):
     wts = worktrees(main)
     under = os.path.join(main, ".claude", "worktrees") + os.sep
     checked = {w.get("branch") for w in wts if w.get("branch")}
-    items = [w for w in wts if w.get("path", "").startswith(under)]
+    items = [w for w in wts if os.path.realpath(w.get("path", "")).startswith(under)]
     _, local, _ = git("for-each-ref", "--format=%(refname:short)", "refs/heads", cwd=main)
     items += [{"branch": b} for b in local.splitlines() if b and b not in checked]
     prs, gone = pr_map(main), gone_branches(main)
@@ -201,12 +201,15 @@ def main(argv):
     if rc:
         print("adw-cleanup: %s is not a git checkout: %s" % (a.repo, err), file=sys.stderr)
         return 2
-    main_dir = os.path.dirname(common)
+    main_dir = os.path.realpath(os.path.dirname(common))
     try:
         with open(a.profile, encoding="utf-8") as f:
             bases = bases_from(f.read())
     except OSError as e:
         print("adw-cleanup: cannot read %s: %s" % (a.profile, e.strerror), file=sys.stderr)
+        return 2
+    except ValueError as e:
+        print("adw-cleanup: %s" % e, file=sys.stderr)
         return 2
     git("fetch", "--prune", "-q", "origin", cwd=main_dir)
     rows, no_gh = plan(main_dir, bases, os.path.abspath(a.current), time.time())
