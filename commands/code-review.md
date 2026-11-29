@@ -1,5 +1,6 @@
 ---
-description: "Code review PR against project conventions. Usage: /code-review <PR_NUMBER> [light|full|panel] [apply] [interactive]"
+description: "Code review PR against project conventions. Usage: /code-review <PR_NUMBER> [light|full|panel] [apply] [interactive] [merge] [since:<sha>]"
+argument-hint: "<PR> [light|full|panel] [apply] [interactive] [merge] [since:<sha>]"
 ---
 
 # Code Review
@@ -107,7 +108,7 @@ Phases 1–8 in this window.
 **The merge gate belongs to the caller, always.** Under a dispatch the driver ends at its report.
 The report's `Next:` line invites "merge", and the user replies to the **caller**, which by then has
 no driver, no worktree and no state. So the caller owns 7a steps 6–7 — CI check, merge convention,
-mergeability, `gh pr merge` — which need none of that state, and the report says so:
+mergeability, the merge — which need none of that state, and the report says so:
 `merge gate is mine, not the driver's`.
 
 **Two properties hold whatever the caller is.**
@@ -212,6 +213,14 @@ If `mode` was forced (`light`, `full` or `panel`), use it. Otherwise score the d
 order and stop at the first match; every score lands in exactly one. The thresholds are the
 contract's, not the profile's — a profile tunes which signals score and by how much, never where
 the bars sit.
+
+**Size floor: more than 15 changed source files → `panel`, whatever the score.** A source file is a
+file of `changedFiles[]` that maps to a `layers[]` layer (Phase 2). `/pr-ready` §2 applies the same
+floor when it computes the tier it passes in. A `since:` pass is exempt: it takes the single 4a lane
+whatever the path (4a). The profile's size rows add at
+most a few points, so without this floor a large diff in an area the profile does not score gets
+one lane reading the whole diff. A forced `mode` still wins. Log it as
+`Triage: score=<N>, <M> source files → panel (size floor)` in place of the decision line below.
 `panel` is a *strict superset* of `full`: everything `full` does still runs, and Phase 4a is the one
 thing that changes shape.
 
@@ -266,7 +275,7 @@ this single lane. `light` and `full` both run this lane. **Under `since:` this l
 the tier says**: a delta is small by construction, and three lanes over it is three agents reading
 the same small thing.
 
-Launch 1 Agent (`subagent_type: general-purpose`, `model:` the `Lane tier` that `repo-profile §15`
+Launch 1 Agent (`subagent_type: adw-reader` (adw-core §8), `model:` the `Lane tier` that `repo-profile §15`
 names, else `sonnet` — adw-core §8); wait by `review-core.md` §10
 (its step 2 write line goes at the end of the brief below; under `since:` the 5.3 agent shares this
 wave, so `<N>` is 2):
@@ -287,6 +296,16 @@ wave, so `<N>` is 2):
 > 6. Empty list → return `` ```json\n[]\n``` ``.
 
 The parent skill extracts the fenced JSON block via `awk '/^```json$/,/^```$/'` (or equivalent) and parses it into `findings[]`.
+
+**A findings block that does not parse is a failed lane, never zero findings.** The lane is told to
+return `[]` when it finds nothing, so a missing block is not an empty result. No fenced ```` ```json ````
+block, two of them, or JSON that is not an array of objects each with `file`, `line`,
+`description` and `severity` (`Blocking` or `Warning`) → dispatch that lane once more, as its own
+wave (review-core §10), with its brief unchanged and this line added at the end: `Your last return
+had no parseable findings block: <the parse error, one line>. End with exactly one fenced json
+block, [] when you found nothing.` A second failure is `NOT RUN — findings block unparseable`, and
+review-core §10 step 5 applies: the review stops `REVIEW NOT COMPLETE`. 4a-panel Step 4 and 5.2 apply
+this rule to each lane they parse.
 
 The lane **does not post a PR comment**. Comment (if any) is posted by Phase 7.
 
@@ -329,7 +348,7 @@ because Y" returns Y and reads as confirmation, while the lane's independent wor
 
 #### Step 3 — Dispatch
 
-**Launch 3 Agents in ONE message** (`subagent_type: general-purpose`, `model:` the `Lane tier`
+**Launch 3 Agents in ONE message** (`subagent_type: adw-reader`, `model:` the `Lane tier`
 that `repo-profile §15` names, else `sonnet` — adw-core §8) so they run
 in parallel, then wait for all three by `review-core.md` §10 (one blocking call, re-issued per its step 4) — each brief
 ends with "write your final report to `<OUT>/<lane>.md`", and the wait is one Bash call with
@@ -404,7 +423,8 @@ bounded` / `should not ship as is`. B — `sound` / `has a gap` / `unsafe`. C �
 
 #### Step 4 — Parse
 
-- Extract each lane's fenced JSON and concatenate into `findings[]`. **Dedupe on `(file, line,
+- Extract each lane's fenced JSON from its `FINDINGS:` block (4a's rule for a block that does not
+  parse: one re-dispatch with the parse error, then `NOT RUN`) and concatenate into `findings[]`. **Dedupe on `(file, line,
   rule-class)` with the HIGHER severity winning** — the same rule Phase 5.2 states for its own
   dedupe. The lanes overlap at the edges by design, so this is exactly the case it exists for: in
   concatenation order, angle A's `Warning` on a line would otherwise silently drop angle B's
@@ -465,9 +485,10 @@ gate that does not exist.
 
 ### 5.2 — Convention checks (single sub-agent)
 
-Spawn 1 Haiku agent (`subagent_type: general-purpose`, `model: haiku`; wait by `review-core.md` §10). Hand it: worktree path, `changedFiles[]`, and **`repo-profile §16.1`–`§16.3`
+Spawn 1 Haiku agent (`subagent_type: adw-reader`, `model: haiku`; wait by `review-core.md` §10). Hand it: worktree path, `changedFiles[]`, and **`repo-profile §16.1`–`§16.3`
 verbatim** — the repo's rule tables. The agent runs each check against changed files only and
-returns findings `{file, line, description, severity}` where severity ∈ `Blocking|Warning`.
+returns findings `{file, line, description, severity}` where severity ∈ `Blocking|Warning`, as one
+fenced ```` ```json ```` block (`[]` when none). A block that does not parse → 4a's rule.
 
 Append to `findings[]`. **Dedupe across all sources** (audit first, then the Phase 4 lanes + this phase): drop later entries where `(file, line, rule-class)` collides with an earlier entry.
 **Audit goes first, and on a collision the HIGHER severity wins** — audit findings are always
@@ -481,7 +502,7 @@ finding you grade on the spot.
 
 ### 5.3 — Structural checks (sub-agent verification, not grep)
 
-Spawn 1 Sonnet agent (`subagent_type: general-purpose`, `model: sonnet`; wait by `review-core.md` §10) to verify cross-file and syntactic rules that a
+Spawn 1 Sonnet agent (`subagent_type: adw-reader`, `model: sonnet`; wait by `review-core.md` §10) to verify cross-file and syntactic rules that a
 grep cannot express. **Under `since:`, dispatch it in the same message as the 4a lane** — the two
 are independent, so the driver waits once, not twice.
 
@@ -569,6 +590,19 @@ Findings array is now complete. **Read `.agent/review-calibration.md` from the m
 | **reject** (§3 *reject*) | Not worth it / already covered — terse reason |
 
 **The decide-or-escalate pass IS review-core §3, applied over the triage output** (not a separate step): before any finding stays an escalation, run it through the **§3.1 bar** — fail either gate, or fall to either resolution rule, and it is a `toFix` (applied in `apply` mode subject to the §7 stops; surfaced as a recommended fix in review-only mode) or a `reject`. Most "your call" items resolve to `toFix`.
+
+**Under `since:`, match every finding against cycle 1's review** before it is posted. The lanes
+stay blind to it (`/pr-ready` §3: earlier findings never enter a lane prompt); the match happens
+here, after the lanes return. Cycle 1's findings are the finding lines of every `### Code review`
+comment on the PR, read fresh (`gh pr view <N> --json comments`), the `— remediation` ones included:
+the comment template names no sha, so the comments themselves are the record. A finding whose
+`(file, rule-class)` matches one of those lines (rule-class as Phase 5.2 infers it, for both sides)
+is not posted again: print it on its report line as `seen in cycle 1 — <how cycle 1 settled it:
+fixed, rejected, escalated>`. When unsure whether two lines are the same finding, they are not: a
+missed match costs a repeated line, a false one hides a defect. No such comment → match nothing and
+say so in Coverage.
+A match never drops a `Blocking` that cycle 1 marked fixed: a Blocking that is back is posted, as
+`back after cycle 1's fix`.
 
 **Under `since:`, mark every finding `on delta line` or not**, before Phase 8 removes `$WT`: a
 finding is on a delta line when its `line` falls in the `+` side of
@@ -710,7 +744,12 @@ Phase 7 always runs.
 7. **Confirm + merge → escalation surface per review-core §5.** The merge confirmation is an escalation of the "ship it?" decision — and **it is the report's `Next:` line, not a second block.** Do not print a separate "Ready to merge" panel restating what the buckets already show; that duplication is the verbosity the Output contract exists to kill.
    - **Default (no `interactive`)** → the `Next:` line carries the whole gate, in one sentence, naming any caveat: `Next: nothing — <N> fixes pushed, gates green. Say "merge" to squash into <base>.` / `Next: say "merge" to ship (visual QA not run — no browser; eyeball <flow> first).`
    - **`interactive` set** → surface via `AskUserQuestion` (recommended default first-listed).
-   On confirm: `gh pr merge <PR_NUMBER> $MERGE_FLAG --delete-branch`. Never force-merge, never bypass branch protection.
+   On confirm, one Bash call, the reviewed head's full sha written out as a literal (the head this report reviewed; `$MERGE_FLAG`'s word from step 6):
+   ```bash
+   R="$(git rev-parse --show-toplevel)"; C="$R/.claude/adw/cache/scripts/adw-merge-gate.py"; test -f "$C" || C="$R/scripts/adw-merge-gate.py"
+   python3 "$C" merge --owner --repo "$(gh repo view --json nameWithOwner --jq .nameWithOwner)" --pr <PR_NUMBER> --head <reviewed head sha> --base <baseRefName> --profile "$R/.claude/repo-profile.md" --flag <squash|merge|rebase> --delete-branch
+   ```
+   The script refuses the production branch (`repo-profile §3`), a moved base and a head that moved since the review, then runs `gh pr merge --match-head-commit` and reads the PR back. `merged <sha7>` is the merge. Any `hold …` line is no merge: print it as the `Next:` line with its default (a moved head → re-run the review). Never type `gh pr merge` in its place: where the repo installed the `adw-guard` hook (README, "Installing it in a repo") it is denied, and an owner who wants it anyway types `! gh pr merge …` at the prompt. Never force-merge, never bypass branch protection.
 
 **Safety stops (apply branch) → review-core §7.** Two tiers:
 - **Stops the push** (fall back to "post review comment + leave PR open", nothing committed): unfixable Blocking, failed §4 verification, undeclared skipped browser check, blast-radius path touched, `--force-with-lease` rejected.
