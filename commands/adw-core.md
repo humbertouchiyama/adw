@@ -942,7 +942,9 @@ every brief it writes. Those rules lived only in files the dispatched agent neve
 
 **A role that changes nothing is dispatched as `subagent_type: adw-reader`** (install/agents/
 `adw-reader.md`, copied to the consuming repo's `.claude/agents/`): a review lane, a refuter, a
-grader, a relay that runs one fixed command that changes nothing (adw-build's screenshot relay runs a script that pushes and posts, so it is `general-purpose`). Its definition allows only Read, Grep, Glob, Bash and
+grader, a relay that runs one fixed command that changes nothing. adw-build's smoke relay (§21's Launch takes
+locks, writes run folders and can dispatch a runner) and its screenshot relay (its script pushes and
+posts) are `general-purpose`. Its definition allows only Read, Grep, Glob, Bash and
 Write (no Edit, no Agent, no web tools), and where the `adw-guard` hook is installed it also denies
 that role `git commit`, `git push` and every `gh` write. Read-only becomes a property of the agent
 type, not a line in its brief, which still carries the brief floor. An agent that writes code, edits

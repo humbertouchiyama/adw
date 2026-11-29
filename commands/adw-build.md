@@ -1846,7 +1846,8 @@ prints → dispatch no relay: the walk's return is `smoke not run — screens: '
 this walk runs`, recorded as below.
 
 **Dispatch one `model: sonnet` smoke relay** (adw-core §8's Re-execute and relay row,
-`subagent_type: adw-reader`), and never two smokes at once: a runner owns its devices. Its
+`subagent_type: general-purpose`: §21's Launch can invoke a skill, dispatch its own runner and write
+run folders, which `adw-reader` forbids), and never two smokes at once: a runner owns its devices. Its
 brief carries the PR number `<N>`, `$VSHA` written out in full, the walk's devices from the check
 above, `repo-profile §21` pasted whole,
 steps 1 to 5 below pasted, and `review-core.md` §11's brief floor. The relay and its runner edit no

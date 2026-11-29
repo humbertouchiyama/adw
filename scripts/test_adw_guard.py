@@ -95,7 +95,11 @@ class Hook(unittest.TestCase):
                     "gh pr review 3 --approve", "gh issue create --title t", "gh api -X POST repos/o/r/issues/3/comments",
                     "gh api --method PATCH repos/o/r/pulls/3", "gh api repos/o/r/issues/3/comments -f body=x",
                     "gh api graphql -f query='mutation { addComment(input: {}) { clientMutationId } }'",
-                    "gh label create x", "gh release upload v1 f", "gh workflow run ci", "git commit -m \"unclosed"):
+                    "gh label create x", "gh release upload v1 f", "gh workflow run ci", "git commit -m \"unclosed",
+                    "gh api --method=DELETE repos/o/r/issues/comments/1", "gh api -XDELETE repos/o/r/issues/comments/1",
+                    "gh api -fbody=x repos/o/r/issues/3/comments", "gh pr update-branch 3", "gh issue reopen 3",
+                    "gh issue lock 3", "gh api graphql --input q.json", "gh api graphql -F query=@m.graphql",
+                    "gh run rerun 9", "gh run cancel 9"):
             with self.subTest(cmd=cmd):
                 out = self.run_hook({"tool_name": "Bash", "agent_id": "a1", "agent_type": "adw-reader",
                                      "tool_input": {"command": cmd}})

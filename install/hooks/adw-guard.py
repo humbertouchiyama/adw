@@ -269,7 +269,11 @@ def positional(args, takes_value):
 
 GH_WRITES = {("pr", "comment"), ("pr", "edit"), ("pr", "review"), ("pr", "merge"), ("pr", "create"),
              ("pr", "close"), ("pr", "ready"), ("pr", "reopen"), ("pr", "lock"), ("issue", "create"),
-             ("issue", "comment"), ("issue", "edit"), ("issue", "close"), ("issue", "delete")}
+             ("pr", "update-branch"), ("issue", "comment"), ("issue", "edit"), ("issue", "close"),
+             ("issue", "delete"), ("issue", "reopen"), ("issue", "lock"), ("issue", "unlock"),
+             ("issue", "pin"), ("issue", "unpin"), ("issue", "transfer"), ("issue", "develop"),
+             ("pr", "unlock"), ("run", "rerun"), ("run", "cancel"), ("run", "delete"),
+             ("cache", "delete")}
 GH_WRITE_GROUPS = {"release", "label", "repo", "workflow", "secret", "variable", "gist"}
 GH_READS = {("repo", "view"), ("release", "view"), ("release", "list"), ("label", "list"),
             ("workflow", "list"), ("workflow", "view"), ("variable", "list"), ("secret", "list")}
@@ -292,11 +296,19 @@ def reader_verdict(argv):
             return READER
         if pos[:1] == ["api"]:
             method = next((argv[i + 1].upper() for i, x in enumerate(argv[:-1]) if x in ("-X", "--method")), None)
-            fields = any(x in ("-f", "-F", "--field", "--raw-field", "--input") or x.startswith(("--field=", "--raw-field="))
+            for x in argv[1:]:
+                if x.startswith("--method="):
+                    method = x[len("--method="):].upper()
+                elif x.startswith("-X") and len(x) > 2:
+                    method = x[2:].upper()
+            fields = any(x in ("-f", "-F", "--field", "--raw-field", "--input")
+                         or x.startswith(("--field=", "--raw-field=", "--input="))
+                         or (x[:2] in ("-f", "-F") and len(x) > 2)
                          for x in argv[1:])
             # gh api sends POST when it has fields and no method
             if pos[1:2] == ["graphql"]:
-                if any(re.search(r"\bmutation\b", x) for x in argv[1:]):
+                # a query read from a file or stdin cannot be checked, so it is not allowed
+                if any(re.search(r"\bmutation\b", x) or "=@" in x or x.startswith("--input") for x in argv[1:]):
                     return READER
             elif (method or ("POST" if fields else "GET")) != "GET":
                 return READER
