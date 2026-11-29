@@ -66,6 +66,22 @@ Enumerate: `git -C "$MAIN" worktree list --porcelain` (worktrees), `git -C "$MAI
 
 ## Phase 2 — Classify each worktree / branch
 
+**The script decides these buckets, never a reading of the table.** Run it once, in one Bash call:
+
+```bash
+R="$(dirname "$(/usr/bin/git rev-parse --path-format=absolute --git-common-dir)")"   # the main checkout
+S="$R/.claude/adw/cache/scripts/adw-cleanup.py"; test -f "$S" || S="$R/scripts/adw-cleanup.py"   # the adw repo itself
+python3 "$S" --repo "$R" --profile "$R/.claude/repo-profile.md" --current "$(/usr/bin/git rev-parse --show-toplevel)" --save-plan
+```
+
+It fetches, reads the PR map, and enumerates worktrees and branches itself, so Phase 1's fetch, PR
+map and enumeration are needed only for §18's state (Phase 3). It prints one line per worktree and branchless branch: `remove`,
+`needs-you` or `skip`, with the reason. Those lines are the worktree and branch rows of Phase 4's
+plan, verbatim. Any exit but `0` (`2`: not a checkout, no profile, no §3 default base; python's
+`can't open file`: the cache is behind, run `.claude/adw/fetch.sh`) → print what it printed and
+stop: no worktree or branch is removed, and the table below is never read in its place. The table below is what the script does; it is
+here so the owner can read the rule.
+
 For each worktree under `.claude/worktrees/` (and each **branchless** local branch), decide its bucket. **Precedence matters** — evaluate top-down, first match wins:
 
 | # | Condition | Bucket |
@@ -79,7 +95,7 @@ For each worktree under `.claude/worktrees/` (and each **branchless** local bran
 | 5 | Branch's PR is **CLOSED** with commits not on base | **Skip — needs you** ("closed PR, N commits would be lost") |
 | 6 | **No PR**, upstream `[gone]`, AND `rev-list <base>..<branch>` empty | **Remove** |
 | 7 | **No PR**, upstream `[gone]`, commits not on base | **Skip — needs you** ("remote gone, N local-only commits") |
-| 8 | **Detached HEAD** worktree (e.g. `pr-<N>`), clean, AND (HEAD is ancestor of `origin/<base>` OR PR #`<N>` from the dir name is MERGED/CLOSED) | **Remove** (no branch to delete) |
+| 8 | **Detached HEAD** worktree (e.g. `pr-<N>`), clean, AND (HEAD is ancestor of `origin/<base>` OR PR #`<N>` from the dir name is MERGED/CLOSED with `git rev-list <its headRefOid>..HEAD` empty) | **Remove** (no branch to delete); MERGED/CLOSED with commits past its head → **Skip — needs you** (those commits are on no branch) |
 | 8b | **Detached HEAD** `pr-ready-*` worktree, clean, AND last modified > 2h ago (`[ -n "$(find <wt> -maxdepth 0 -mmin +120)" ]`) | **Remove** (no branch to delete) |
 | 9 | Anything else (ahead of base, no merge signal, unknown) | **Skip — not stale** |
 
@@ -92,7 +108,7 @@ For each worktree under `.claude/worktrees/` (and each **branchless** local bran
   the `v1` pass runs *before* the PR exists (so during that window it would reap a live one).
   The 2h mtime guard is what separates a dead session's leftover from a running one; a wrong
   removal costs a re-run, never work, and the dry-run gate still shows it first.
-- `<mergedHead>` = the MERGED PR's `headRefOid` (from the PR map). For a squash merge the capture check is `<mergedHead>..<branch>`, **not** base ancestry — squash rewrites, so base ancestry always flags a merged branch (Rows 3/3b check the merged head instead). If `gh` is unreachable so `headRefOid` is unknown, a MERGED branch with **any** commit ahead of base falls to *Skip — needs you* (fail safe — never blind-`branch -D`).
+- `<mergedHead>` = the MERGED PR's `headRefOid` (from the PR map). For a squash merge the capture check is `<mergedHead>..<branch>`, **not** base ancestry — squash rewrites, so base ancestry always flags a merged branch (Rows 3/3b check the merged head instead). If `gh` is unreachable, no PR state is known: a branch (not `[gone]`) with **any** commit ahead of base falls to *Skip — needs you* (fail safe — never blind-`branch -D`).
 - Ancestry-empty check: `[ -z "$(git -C "$MAIN" rev-list origin/<base>..<branch> 2>/dev/null)" ]`, or `git merge-base --is-ancestor <branch> origin/<base>`.
 - A branch checked out in a worktree being **Removed** becomes deletable *after* the worktree is gone (order below).
 
@@ -158,8 +174,18 @@ with none prints neither, and says `no disposable state beyond worktrees (§18)`
 ## Phase 5 — Execute (order matters)
 
 Per **Remove** worktree, in this order (so `branch -D` doesn't hit "checked out at worktree"):
-1. If it owns live or stale §18 state → tear it down (Phase 3).
-2. `git -C "$MAIN" worktree remove "<path>"` (no `--force`; on error, report + skip this item).
+1. Run the Phase 2 command once more, without `--save-plan` (that flag would overwrite the plan the
+   owner approved). Tear down §18 state (Phase 3) only for a
+   worktree that is still `remove` there: an item that changed bucket keeps its state.
+2. Then steps 2–4 and step 7's `worktree prune` are one call: the Phase 2 command with `--execute` in place of
+   `--save-plan`, plus one `--exclude <name>` per item the owner named. It classifies again before it
+   deletes (state can change after the plan), removes each item that is `remove` now and was `remove`
+   in the saved plan (an item that became `remove` since prints `kept <name> — ...`), and prints `removed <what>` or
+   `kept <what> — <git's error>` per step (exit `1` when any step was kept). An item the plan showed
+   as `remove` that this call printed under another bucket, and every `kept` line, go under
+   Phase 6's *Left for you*, with the line. Steps 2–4 below say what the call does: do not run
+   them by hand. Step 7's `rm -rf` of untracked `.claude/worktrees/*` dirs is still yours, after it.
+   `git -C "$MAIN" worktree remove "<path>"` (no `--force`; on error, report + skip this item).
 3. If it had a branch and the branch is now free → `git -C "$MAIN" branch -D "<branch>"` (force `-D` is correct: squash-merged branches aren't base ancestors, but capture was confirmed in Phase 2 via `<mergedHead>..<branch>` empty).
 
 > Anything a worktree keeps **inside its own directory** — build output, caches — is reclaimed by
