@@ -212,6 +212,14 @@ If `mode` was forced (`light`, `full` or `panel`), use it. Otherwise score the d
 order and stop at the first match; every score lands in exactly one. The thresholds are the
 contract's, not the profile's — a profile tunes which signals score and by how much, never where
 the bars sit.
+
+**Size floor: more than 15 changed source files → `panel`, whatever the score.** A source file is a
+file of `changedFiles[]` that maps to a `layers[]` layer (Phase 2). `/pr-ready` §2 applies the same
+floor when it computes the tier it passes in. A `since:` pass is exempt: it takes the single 4a lane
+whatever the path (4a). The profile's size rows add at
+most a few points, so without this floor a large diff in an area the profile does not score gets
+one lane reading the whole diff. A forced `mode` still wins. Log it as
+`Triage: score=<N>, <M> source files → panel (size floor)` in place of the decision line below.
 `panel` is a *strict superset* of `full`: everything `full` does still runs, and Phase 4a is the one
 thing that changes shape.
 
@@ -581,6 +589,19 @@ Findings array is now complete. **Read `.agent/review-calibration.md` from the m
 | **reject** (§3 *reject*) | Not worth it / already covered — terse reason |
 
 **The decide-or-escalate pass IS review-core §3, applied over the triage output** (not a separate step): before any finding stays an escalation, run it through the **§3.1 bar** — fail either gate, or fall to either resolution rule, and it is a `toFix` (applied in `apply` mode subject to the §7 stops; surfaced as a recommended fix in review-only mode) or a `reject`. Most "your call" items resolve to `toFix`.
+
+**Under `since:`, match every finding against cycle 1's review** before it is posted. The lanes
+stay blind to it (`/pr-ready` §3: earlier findings never enter a lane prompt); the match happens
+here, after the lanes return. Cycle 1's findings are the finding lines of every `### Code review`
+comment on the PR, read fresh (`gh pr view <N> --json comments`), the `— remediation` ones included:
+the comment template names no sha, so the comments themselves are the record. A finding whose
+`(file, rule-class)` matches one of those lines (rule-class as Phase 5.2 infers it, for both sides)
+is not posted again: print it on its report line as `seen in cycle 1 — <how cycle 1 settled it:
+fixed, rejected, escalated>`. When unsure whether two lines are the same finding, they are not: a
+missed match costs a repeated line, a false one hides a defect. No such comment → match nothing and
+say so in Coverage.
+A match never drops a `Blocking` that cycle 1 marked fixed: a Blocking that is back is posted, as
+`back after cycle 1's fix`.
 
 **Under `since:`, mark every finding `on delta line` or not**, before Phase 8 removes `$WT`: a
 finding is on a delta line when its `line` falls in the `+` side of
