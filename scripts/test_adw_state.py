@@ -203,6 +203,14 @@ class Evidence(Base):
         self.assertIn("cycles     fix 1/3 · review 1/2", body)
         self.assertEqual(body.count("cycles "), 1)
 
+    def test_progress_conditions_is_written_on_the_cycles_line(self):
+        self.run_it("evidence", "--pr", "7", "--row", "cycles", "--value", "fix 1/3 · review 1/2      progress-conditions none fired")
+        rc, out = self.run_it("evidence", "--pr", "7", "--row", "progress-conditions", "--value", "2 failed — repeat")
+        self.assertEqual(rc, 0, out)
+        body = self.load()["body"]
+        self.assertIn("cycles     fix 1/3 · review 1/2      progress-conditions 2 failed — repeat", body)
+        self.assertEqual(body.count("progress-conditions"), 1)
+
     def test_adds_a_missing_row_before_the_fence(self):
         self.run_it("evidence", "--pr", "7", "--row", "smoke", "--value", "walk 1 · 0 defects")
         body = self.load()["body"]

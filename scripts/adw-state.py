@@ -197,6 +197,13 @@ def set_row(body, name, value):
     if end is None:
         raise ValueError("the evidence block has no closing fence")
     indent = re.match(r"^(\s*)", lines[start]).group(1)
+    if name == "progress-conditions":
+        # a field on the `cycles` line (adw-build §3.5's template), not a row of its own
+        for i in range(start, end):
+            m = re.match(r"^(.*?\bprogress-conditions\s+).*$", lines[i])
+            if m and re.match(r"^\s*cycles\b", lines[i]):
+                lines[i] = m.group(1) + value
+                return "\n".join(lines), lines[i]
     new = "%s%-10s %s" % (indent, name, value)
     rx = re.compile(r"^\s*%s(?:\s|$)" % re.escape(name))
     for i in range(start, end):
