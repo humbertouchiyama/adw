@@ -62,7 +62,9 @@ class Cleanup(unittest.TestCase):
             sh("git", "push", "-q", "-u", "origin", branch, cwd=path)
         return path, sh("git", "rev-parse", "HEAD", cwd=path)
 
-    def run_it(self, *extra, **env):
+    def run_it(self, *extra, plan=True, **env):
+        if plan and "--execute" in extra:
+            self.run_it("--save-plan", **env)
         e = child_env(PATH=self.bin + os.pathsep + os.environ.get("PATH", ""), FAKE_PRS=self.prs, **env)
         p = subprocess.run([sys.executable, SCRIPT, "--repo", self.main, "--profile", self.profile,
                             "--current", self.main, *extra], capture_output=True, text=True, env=e)
@@ -164,6 +166,28 @@ class Cleanup(unittest.TestCase):
         self.assertEqual(p.returncode, 2)
         p = subprocess.run([sys.executable, SCRIPT, "--repo", self.main, "--profile", "/nope"], capture_output=True, text=True)
         self.assertEqual(p.returncode, 2)
+
+    def test_execute_with_no_saved_plan_exits_2(self):
+        path, _ = self.worktree("pr-9", commits=0)
+        rc, _ = self.run_it("--execute", plan=False)
+        self.assertEqual(rc, 2)
+        self.assertTrue(os.path.isdir(path))
+
+    def test_an_item_that_became_remove_after_the_plan_is_kept(self):
+        path, head = self.worktree("w1", "feat/a")
+        self.run_it("--save-plan")
+        self.set_prs([{"number": 7, "state": "MERGED", "headRefName": "feat/a", "baseRefName": "develop", "headRefOid": head}])
+        rc, out = self.run_it("--execute", plan=False)
+        self.assertIn("kept w1 — it became remove after the plan was shown", out)
+        self.assertTrue(os.path.isdir(path))
+
+    def test_detached_pr_worktree_with_commits_past_the_merged_head_needs_you(self):
+        path, head = self.worktree("pr-12")
+        sh("git", "commit", "-q", "--allow-empty", "-m", "local", cwd=path)
+        self.set_prs([{"number": 12, "state": "MERGED", "headRefName": "feat/x", "baseRefName": "develop", "headRefOid": head}])
+        rc, out = self.run_it("--execute")
+        self.assertEqual(self.bucket(out, "pr-12"), "needs-you", out)
+        self.assertTrue(os.path.isdir(path))
 
 
 if __name__ == "__main__":

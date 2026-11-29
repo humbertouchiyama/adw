@@ -4,7 +4,7 @@ removal (Phase 5 steps 2-4 and 7), done by code. The model never decides by itse
 safe to delete.
 
   python3 adw-cleanup.py --repo <any checkout> --profile <repo-profile.md> [--current <path>]
-      [--exclude <worktree dir name or branch> ...] [--execute]
+      [--save-plan] [--exclude <worktree dir name or branch> ...] [--execute]
 
 Without --execute it only prints the plan, one line per item:
 
@@ -12,14 +12,17 @@ Without --execute it only prints the plan, one line per item:
   needs-you <name> [<branch>] — <why>             never removed, by any flag
   skip     <name> [<branch>] — <bucket>: <why>    protected, dirty, open PR, not stale
 
-With --execute it classifies again (state can change between the plan and the go-ahead), then
-removes each `remove` item that is not excluded: `git worktree remove` without --force, then
+--save-plan writes the `remove` names to <git-common-dir>/adw-cleanup-plan.json: the set the owner
+is shown. With --execute it reads that file (none → exit 2), classifies again (state can change
+between the plan and the go-ahead), then removes each item that is `remove` now, was in the saved
+plan and is not excluded. An item that became `remove` after the plan prints `kept <name> — ...`
+and is never touched. The removal: `git worktree remove` without --force, then
 `git branch -D` for its branch, then a branch with no worktree, then `git worktree prune`. Each step
 prints `removed <what>` or `kept <what> — <git's error>`; one failure never stops the rest.
 `repo-profile §18`'s disposable state is not touched here: /cleanup Phase 3 and 5 handle it.
 
 Exit codes: 0 the plan printed (and, with --execute, every step ran) · 1 a step failed · 2 a bad
-input (not a git checkout, no profile).
+input (not a git checkout, no profile, --execute with no saved plan).
 """
 from __future__ import annotations
 
@@ -171,7 +174,11 @@ def classify(main, item, prs, bases, current, gone, now):
         if m and prs:
             p = next((p for p in prs if p["number"] == int(m.group(1))), None)
             if p and p["state"] in ("MERGED", "CLOSED"):
-                return "remove", "detached, PR #%d %s" % (p["number"], p["state"])
+                n = ahead(main, p["headRefOid"], ref)
+                if n == 0:
+                    return "remove", "detached, PR #%d %s, nothing past its head" % (p["number"], p["state"])
+                return "needs-you", "detached, PR #%d %s, %s commits past its head are on no branch" % (
+                    p["number"], p["state"], n if n is not None else "unknown")
         if name.startswith("pr-ready-") and now - os.path.getmtime(path) > PR_READY_AGE:
             return "remove", "a /pr-ready verify checkout, untouched for over 2 h"
     return "skip", "not stale: no merge signal"
@@ -199,6 +206,7 @@ def main(argv):
     ap.add_argument("--profile", required=True)
     ap.add_argument("--current", default=os.getcwd())
     ap.add_argument("--exclude", action="append", default=[])
+    ap.add_argument("--save-plan", action="store_true")
     ap.add_argument("--execute", action="store_true")
     a = ap.parse_args(argv)
     rc, common, err = git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=os.path.abspath(a.repo))
@@ -206,6 +214,15 @@ def main(argv):
         print("adw-cleanup: %s is not a git checkout: %s" % (a.repo, err), file=sys.stderr)
         return 2
     main_dir = os.path.realpath(os.path.dirname(common))
+    plan_file = os.path.join(common, "adw-cleanup-plan.json")
+    approved = None
+    if a.execute:
+        try:
+            with open(plan_file, encoding="utf-8") as f:
+                approved = set(json.load(f))
+        except (OSError, ValueError):
+            print("adw-cleanup: no saved plan at %s: run with --save-plan, show the plan, then --execute" % plan_file, file=sys.stderr)
+            return 2
     try:
         with open(a.profile, encoding="utf-8") as f:
             bases = bases_from(f.read())
@@ -223,10 +240,20 @@ def main(argv):
     for item, bucket, why in sorted(rows, key=lambda r: (order[r[1]], label(r[0]))):
         tag = " [%s]" % item["branch"] if item.get("branch") else (" detached" if item.get("path") else "")
         print("%-9s %s%s — %s" % (bucket, label(item), tag, why))
+    if a.save_plan and not a.execute:
+        with open(plan_file, "w", encoding="utf-8") as f:
+            json.dump(sorted(label(r[0]) for r in rows if r[1] == "remove"), f)
     if not a.execute:
         return 0
     failed = False
-    todo = [r for r in rows if r[1] == "remove" and label(r[0]) not in a.exclude and r[0].get("branch") not in a.exclude]
+    todo = []
+    for r in rows:
+        if r[1] != "remove" or label(r[0]) in a.exclude or r[0].get("branch") in a.exclude:
+            continue
+        if label(r[0]) not in approved:
+            print("kept %s — it became remove after the plan was shown; run /cleanup again" % label(r[0]))
+            continue
+        todo.append(r)
     for item, _, _ in sorted(todo, key=lambda r: 0 if r[0].get("path") else 1):
         if item.get("path"):
             rc, _, err = git("worktree", "remove", item["path"], cwd=main_dir)
@@ -239,6 +266,7 @@ def main(argv):
             print("removed branch %s" % item["branch"] if rc == 0 else "kept branch %s — %s" % (item["branch"], err))
             failed |= rc != 0
     git("worktree", "prune", cwd=main_dir)
+    os.remove(plan_file)
     return 1 if failed else 0
 
 

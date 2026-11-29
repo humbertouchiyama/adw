@@ -70,7 +70,7 @@ Enumerate: `git -C "$MAIN" worktree list --porcelain` (worktrees), `git -C "$MAI
 ```bash
 R="$(dirname "$(/usr/bin/git rev-parse --path-format=absolute --git-common-dir)")"   # the main checkout
 S="$R/.claude/adw/cache/scripts/adw-cleanup.py"; test -f "$S" || S="$R/scripts/adw-cleanup.py"   # the adw repo itself
-python3 "$S" --repo "$R" --profile "$R/.claude/repo-profile.md" --current "$(/usr/bin/git rev-parse --show-toplevel)"
+python3 "$S" --repo "$R" --profile "$R/.claude/repo-profile.md" --current "$(/usr/bin/git rev-parse --show-toplevel)" --save-plan
 ```
 
 It fetches, reads the PR map, and enumerates worktrees and branches itself, so Phase 1's fetch, PR
@@ -94,7 +94,7 @@ For each worktree under `.claude/worktrees/` (and each **branchless** local bran
 | 5 | Branch's PR is **CLOSED** with commits not on base | **Skip — needs you** ("closed PR, N commits would be lost") |
 | 6 | **No PR**, upstream `[gone]`, AND `rev-list <base>..<branch>` empty | **Remove** |
 | 7 | **No PR**, upstream `[gone]`, commits not on base | **Skip — needs you** ("remote gone, N local-only commits") |
-| 8 | **Detached HEAD** worktree (e.g. `pr-<N>`), clean, AND (HEAD is ancestor of `origin/<base>` OR PR #`<N>` from the dir name is MERGED/CLOSED) | **Remove** (no branch to delete) |
+| 8 | **Detached HEAD** worktree (e.g. `pr-<N>`), clean, AND (HEAD is ancestor of `origin/<base>` OR PR #`<N>` from the dir name is MERGED/CLOSED with `git rev-list <its headRefOid>..HEAD` empty) | **Remove** (no branch to delete); MERGED/CLOSED with commits past its head → **Skip — needs you** (those commits are on no branch) |
 | 8b | **Detached HEAD** `pr-ready-*` worktree, clean, AND last modified > 2h ago (`[ -n "$(find <wt> -maxdepth 0 -mmin +120)" ]`) | **Remove** (no branch to delete) |
 | 9 | Anything else (ahead of base, no merge signal, unknown) | **Skip — not stale** |
 
@@ -173,11 +173,13 @@ with none prints neither, and says `no disposable state beyond worktrees (§18)`
 ## Phase 5 — Execute (order matters)
 
 Per **Remove** worktree, in this order (so `branch -D` doesn't hit "checked out at worktree"):
-1. Run the Phase 2 command once more, without `--execute`. Tear down §18 state (Phase 3) only for a
+1. Run the Phase 2 command once more, without `--save-plan` (that flag would overwrite the plan the
+   owner approved). Tear down §18 state (Phase 3) only for a
    worktree that is still `remove` there: an item that changed bucket keeps its state.
-2. Then steps 2–4 and step 7's `worktree prune` are one call: the Phase 2 command with `--execute`, plus one
-   `--exclude <name>` per item the owner named. It classifies again before it deletes (state can
-   change after the plan), removes each `remove` item, and prints `removed <what>` or
+2. Then steps 2–4 and step 7's `worktree prune` are one call: the Phase 2 command with `--execute` in place of
+   `--save-plan`, plus one `--exclude <name>` per item the owner named. It classifies again before it
+   deletes (state can change after the plan), removes each item that is `remove` now and was `remove`
+   in the saved plan (an item that became `remove` since prints `kept <name> — ...`), and prints `removed <what>` or
    `kept <what> — <git's error>` per step (exit `1` when any step was kept). An item the plan showed
    as `remove` that this call printed under another bucket, and every `kept` line, go under
    Phase 6's *Left for you*, with the line. Steps 2–4 below say what the call does: do not run
