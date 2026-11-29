@@ -42,7 +42,12 @@ finds it.
   step 3 — checks **both roots**, the current one first, and remembers which one answered: that
   answer is where the unit's own artifacts get written. A repo that declares no legacy root has
   one root and drops the second path everywhere.
-- Nothing else. No manifest, no run-state file, no new directories. The durable record is
+- Nothing else, with one disposable exception. No manifest, no new directories in the tree. The
+  exception is `<git-common-dir>/adw-runs/<slug>/` (`git rev-parse --path-format=absolute
+  --git-common-dir`): run state that must outlive a compaction (the frozen proposal, adw-build §3's boundary rows),
+outside every worktree, which no
+  human maintains, no later run reads as a record, and `/adw-build` Phase 5 deletes (adw-init
+  Phase 2, "Freeze the proposal"). The durable record is
   the specs plus the merged PRs — made true by `/adw-build`: each unit PR commits its
   spec (and its plan file, D3 only) alongside the code, and the main-tree originals are deleted once the
   unit's first commit carries them (adw-build §3.1). Until a unit builds, its documents
@@ -713,6 +718,7 @@ note     orchestrator <tier> — restart the next run with claude --model sonnet
 note     level <uNN>+<uNN> built concurrently              ← only when a DAG level ran >1 unit
 note     card <ref> — <what was not kept up to date, and why>   ← only when the tracker was off or a call failed (§10)
 note     run-clean: 3 worktrees, 2 DerivedData dirs, freed 7.9 GB; kept 1   ← unconditional (adw-build Phase 5)
+note     kept run state <path>                           ← only when run-clean could not delete adw-runs/<slug>/ (§1)
 note     kept     adw-<slug>-u2  uncommitted: <paths>      ← one per item run-clean kept
 note     <further run-level caveats — one line each, only when present>
 

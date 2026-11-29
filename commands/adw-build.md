@@ -84,6 +84,11 @@ summary keeps what the run did and drops what the contract told it to do next. O
 after a compaction, 15 of 45 had no evidence block (§3.4); before one, 6 of 160. Four of the seven
 runs that compacted mid-run never read this file again (2026-09-20 to 10-01).
 
+**After a compaction, re-read before the next action**, as adw-init's hard rule says: this file's
+section you are in and the ones it cites, from the contract cache, and adw-core §7. Run state is in
+the PR bodies (Phase 0 step 7), never in the summary. The `adw-compact` hook names the files
+(README, "Install"); without it, this rule still binds.
+
 **Never:** `git stash` (repo-global, shared across worktrees) · draft PRs (permanently
 review-ineligible) · merge into the production branch (`repo-profile §3`), or into the default
 base without §3.7's merge gate · resolve a sync conflict unattended (one confined to registry
@@ -434,7 +439,29 @@ them countable rather than for trusting them.
 six progress conditions, and stamp `date +%s` at each (the phase split the PR-body
 evidence block reports is exactly these stamps; one stamp at PR start cannot produce it).
 Any one fires → finish the phase in flight, then abort →
-`failed` if the PR is not terminal:**
+`failed` if the PR is not terminal** (or the verdict the script's line names, below)**:**
+
+**`adw-state.py boundary` evaluates them, never a reading of this list.** At each boundary, one Bash
+call, every value written out (the gate vector from the gates that ran: `green`, `red` or `not-run`
+for each; `--red-cmd`, `--red-test` and `--red-message` the first red's gate command, test id or
+`TSxxxx`, and assertion message, raw: the script normalises it; `--repeat` when the boundary closes a fix cycle or a review pass that
+pushed; `--env-fault` when §3.3 called the red an environment fault; `--smoke-restart` at a §3.8
+smoke fix cycle's first boundary; `--pr 0` before the PR opens):
+
+```bash
+R="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"; S="$R/.claude/adw/cache/scripts/adw-state.py"; test -f "$S" || S="$R/scripts/adw-state.py"
+python3 "$S" boundary --slug <slug> --pr <N> --phase <gates|verify|pr-open|review|reverify> --gates <name=state,...> --wt "<worktree>" --branch <unit-branch> --base <BASE> --review-cycle <r> [--smoke-cycle <k>] [--repeat] [--red-cmd "<cmd>" --red-test "<test id>" --red-message "<message>"] [--env-fault] [--smoke-restart]
+```
+
+It reads the fix cycle from the branch's `fix-attempt-N` commits itself, keeps its rows in
+`<git-common-dir>/adw-runs/<slug>/pr<N>.jsonl` (adw-core §1; before the PR opens, `--pr 0` rows are kept per unit
+branch and move into it when the PR opens; the same call made twice adds no row), and prints one line. `ok boundary
+<b>/16 · …` → go on. `fire <n> failed — <why>` → finish the phase in flight, then `failed`.
+`fire <n> blocked — <why>` → `blocked`. `fire 1 stop — <why>` → the review cycle does not start,
+and cycle 2's verdict stands (§3.4). The `<why>` is the evidence block's `progress-conditions`
+value. `boundary error — <why>` (exit 2) → the boundary is unchecked: print it as a `note` line,
+and evaluate the list below by hand at this one boundary, against the earlier rows of that file
+(`cat` it). The list is what the script checks:
 
 1. **No cycle beyond the caps.** Fix cycle **4 never starts** — cycle 3 runs, and its
    exhaustion is `failed` (§3.2). Review cycle **3 never starts** — cycle 2 runs, and its
@@ -1240,6 +1267,13 @@ against the base (step 2 and 3 of the merge gate).
   ```bash
   gh pr view <N> --json body --jq .body | grep -cE '^[[:space:]]*contract +[0-9a-f]{7}' || true   # must print 1
   ```
+  Every later edit of one row of the block is one call, which rewrites the row and runs this check
+  on the body it reads back: `S="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.claude/adw/cache/scripts/adw-state.py"; test -f "$S" || S="$(git rev-parse --show-toplevel)/scripts/adw-state.py"; python3 "$S" evidence --pr <N> --row <name> --value "<the row's
+  text after its name>"`, in one Bash call, must print `evidence <name> written`. This holds for
+  every row edit this file names below as "one more `gh pr edit`" (the `smoke`, `visual`,
+  `verified` and `merge` rows): make it with this call.
+  `evidence error — <why>` → the row is not written: write the body by hand once, then run the
+  check above.
   `0` → write the block now, before any other step. 13 of 28 final PRs had no block, and 36 blocks
   still read `review 0/2` on PRs that carry `fix(review):` commits (2026-09-20 to 10-01).
 - **Every adw PR body whose change a user can see or trigger carries a `## Smoke` section:** at least
@@ -1493,8 +1527,10 @@ consent — and adds:
 | **blocked** | label `adw:blocked`, PR body, and the `verified` row (§3.4) when the driver returned `verified <sha7>`. Independent/final PR: leave open. Sub-PR → **carried**: merge it by the procedure below and build the next unit on its recommended default; the final PR answers for it (Phase 4). Sub-PR that cannot be carried (below) → chain halts; the halting PR's body lists every unbuilt unit of its chain |
 | **failed** | label `adw:failed`, PR body with the last red gate output, non-draft. Sub-PR → chain halts, same bookkeeping |
 
-**A `blocked` or `failed` PR wears its label, checked.** After `gh pr edit <n> --add-label`,
-`gh pr view <n> --json labels --jq '[.labels[].name] | join(" ")'` must print the label. Five PRs
+**A `blocked` or `failed` PR wears its label, checked.** One call adds and reads it back:
+`S="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.claude/adw/cache/scripts/adw-state.py"; test -f "$S" || S="$(git rev-parse --show-toplevel)/scripts/adw-state.py"; python3 "$S" label --pr <n> --label adw:<blocked|failed>`, in one Bash call (shell variables do not outlive a call), must
+print `label adw:<…> on #<n>`; `label error — <why>` → retry once, then put the line on the run
+report. Five PRs
 were reported `blocked` with no label (2026-09-20 to 10-01), and Phase 4 finds a carried block by
 that label alone.
 
@@ -1705,7 +1741,7 @@ its next unit. No label is added for a hold.
    the row as step 1 says and stop. `hold call — <the gh error>` → write `merge      hold call —
    <the gh error> · at <head sha7>` and stop. A `hold call` whose read-back failed may have merged:
    never call `merge` again before `gh pr view <N> --json state` shows the PR still open.
-5. **After `merged`**: `gh pr edit <N> --add-label adw:auto-merged`, and write `merge      merged
+5. **After `merged`**: `S="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.claude/adw/cache/scripts/adw-state.py"; test -f "$S" || S="$(git rev-parse --show-toplevel)/scripts/adw-state.py"; python3 "$S" label --pr <N> --label adw:auto-merged`, in one Bash call (§3.5), and write `merge      merged
    <merge sha7> · base unmoved`, `· base trial ok at <base sha7>` or `· registry overlap ok at <base
    sha7>`, as step 2 or 3 said. The run-report line is `merged` (adw-core §7).
 
@@ -2289,7 +2325,9 @@ test -f "$R/.claude/adw/cache/scripts/adw-run-clean.py" || R="$(git rev-parse --
 python3 "$R/.claude/adw/cache/scripts/adw-run-clean.py" --repo "$R" --slug <slug> --pr <N> --pr <M> --provisioned <path>
 ```
 
-The script's scope is the names this run gives what it creates: `adw-<slug>-uNN` (Phase 2),
+The script's scope is the names this run gives what it creates, and the run's own state folder
+`<git-common-dir>/adw-runs/<slug>/` (adw-core §1), which it deletes and names in a `removed run
+state` line: `adw-<slug>-uNN` (Phase 2),
 `adw-close-<slug>` (Phase 4), `pr-ready-<slug>-uNN-v<k>` and `pr-ready-<slug>-close-v<k>`
 (§3.4's `REF`, `/pr-ready` §4.3) and `pr-<N>` for each `--pr` (review-core §1.1), plus the build
 cache each of them that is gone left outside itself (the script knows Xcode's DerivedData). It keeps a
