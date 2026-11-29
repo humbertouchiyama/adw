@@ -84,6 +84,11 @@ them before anything reads the intent.
   is a `QN` or a `⚠` line, never `fyi` (adw-core §7). **So when nothing on the surface needs the owner,
   nothing waits:** Phase 2's skip test skips the gate, the surface still prints, and the intent
   the owner started is the approval.
+- **After a compaction, re-read before the next action.** A context that opens with a summary has
+  lost this file's text. Read again, from the contract cache, the phase you are in (from its
+  `## Phase` heading) and adw-core §7, and the frozen proposal file when one exists (Phase 2). The
+  `adw-compact` hook names them (README, "Install"); without it, this rule still binds. A summary
+  line that conflicts with those files loses.
 - Skill references allowed in produced artifacts and dispatched prompts: plugin skills
   (`superpowers:*`) and tracked commands only. Repo-local symlinked skills
   (`.claude/skills/*` → `.agents/`) are absent in worktrees — a spec or plan that
@@ -359,6 +364,15 @@ When all four hold, the gate is skipped:
 Any other case renders the approval surface as usual, ends on the verb menu and waits, and every
 verb below works.
 
+**Freeze the proposal** (`approve`, `specs only`, `decide`, which then does what `approve` does, or a skipped gate) means one
+write, before the first Phase 3 dispatch: the approval surface as printed, then one line per `QN`
+with its answer and where it came from (`decided`, the gate, or the `ask` default), with the Write
+tool, to `<git-common-dir>/adw-runs/<slug>/proposal.md` (adw-core §1). Get the folder in one Bash
+call: `D="$(git rev-parse --path-format=absolute --git-common-dir)/adw-runs/<slug>"; mkdir -p "$D"; echo "$D"`.
+Phase 3's prompts and Phase 4's checks read that file, never a memory of the surface: a compaction
+between the gate and Phase 4 keeps a summary of the cut, and the summary is not the cut. A write
+that fails → print `⚠ proposal not frozen — <error>` on the surface and go on from the context.
+
 - `approve` → freeze the proposal (units, depths, `shape`, packaging, `after`, `verify`, and every
   `QN` answer: `decided` ones, gate answers, `ask` defaults) → Phase 3,
   then Phase 5 prints the handoff and **continues straight into `/adw-build <slug>` in the
@@ -421,7 +435,7 @@ Dispatch all unit agents in a single message (they are independent — documents
 tree, distinct files), except port units, which run one at a time: they render in the shared main
 tree, and §20's `verify` template deletes the previous renders first. The first port unit's agent goes
 in that message and each later one is dispatched when the previous one returns.
-Each prompt is composed from the frozen proposal:
+Each prompt is composed from the frozen proposal, read from its file (Phase 2):
 
 **Pin each unit agent by the unit's own `depth:` (adw-core §8):** `model: opus` at D3,
 `model: sonnet` at D0–D2. Depth is per unit, not per intent — a mixed intent dispatches
@@ -590,7 +604,8 @@ live in the task outputs; the specs and the handoff carry everything that matter
 
 ## Phase 4 — validate the contract (mechanical, before exit)
 
-Fix in place on any failure, except where a bullet says it only reports:
+Read the frozen proposal file first (Phase 2): the units, depths and answers below are the ones it
+holds. Fix in place on any failure, except where a bullet says it only reports:
 - every approved unit has a spec at its expected path, opening with all six required
   header fields (`base:` optional — when the intent overrides it, every unit carries the
   same value, adw-core §2); `card:` likewise: the same value on every spec, or on none
@@ -687,7 +702,10 @@ Three ordered steps, no discretion:
    — building <units>` for the building exit, `Next: /adw-build <slug>` for the stopping
    one. **On the building exit the handoff is not a message of its own:** print it as the text
    of the message whose tool call invokes `/adw-build <slug>` (step 3). A message that holds the
-   handoff and no tool call ends the turn, and the run with it. Rest of the surface is identical: specs line · plans line · `⏱ run` · `asks` (adw-core §7) · `needs you`
+   handoff and no tool call ends the turn, and the run with it. **On the stopping exit**, delete the
+   run's state folder first, in one Bash call: `rm -rf "<the folder Phase 2 printed>"`. A later
+   `/adw-build` reads the specs, not the proposal, and a folder left behind would tell every later
+   compaction in this repo that a run is in progress. Rest of the surface is identical: specs line · plans line · `⏱ run` · `asks` (adw-core §7) · `needs you`
    items aggregated from Phase 3 (or `none`). The report is the whole text of the message: **no text
    follows the last line — no summary of what the critical passes found, no explanation of
    a question already printed, no announcement of what you are about to do.** A run that

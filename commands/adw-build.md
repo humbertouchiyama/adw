@@ -84,6 +84,11 @@ summary keeps what the run did and drops what the contract told it to do next. O
 after a compaction, 15 of 45 had no evidence block (§3.4); before one, 6 of 160. Four of the seven
 runs that compacted mid-run never read this file again (2026-09-20 to 10-01).
 
+**After a compaction, re-read before the next action**, as adw-init's hard rule says: this file's
+section you are in and the ones it cites, from the contract cache, and adw-core §7. Run state is in
+the PR bodies (Phase 0 step 7), never in the summary. The `adw-compact` hook names the files
+(README, "Install"); without it, this rule still binds.
+
 **Never:** `git stash` (repo-global, shared across worktrees) · draft PRs (permanently
 review-ineligible) · merge into the production branch (`repo-profile §3`), or into the default
 base without §3.7's merge gate · resolve a sync conflict unattended (one confined to registry
@@ -2288,7 +2293,9 @@ test -f "$R/.claude/adw/cache/scripts/adw-run-clean.py" || R="$(git rev-parse --
 python3 "$R/.claude/adw/cache/scripts/adw-run-clean.py" --repo "$R" --slug <slug> --pr <N> --pr <M> --provisioned <path>
 ```
 
-The script's scope is the names this run gives what it creates: `adw-<slug>-uNN` (Phase 2),
+The script's scope is the names this run gives what it creates, and the run's own state folder
+`<git-common-dir>/adw-runs/<slug>/` (adw-core §1), which it deletes and names in a `removed run
+state` line: `adw-<slug>-uNN` (Phase 2),
 `adw-close-<slug>` (Phase 4), `pr-ready-<slug>-uNN-v<k>` and `pr-ready-<slug>-close-v<k>`
 (§3.4's `REF`, `/pr-ready` §4.3) and `pr-<N>` for each `--pr` (review-core §1.1), plus the build
 cache each of them that is gone left outside itself (the script knows Xcode's DerivedData). It keeps a
