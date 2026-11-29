@@ -1,5 +1,6 @@
 ---
-description: "ADW entry point: intent (or a Trello/Linear card ref) → triage → human-approved unit cut → per-unit specs/plans → builds them. `approve` at the gate runs /adw-build in the same session; `specs only` stops after the specs. Usage: /adw-init [--hold] [--followup <slug>] <intent>"
+description: "ADW entry point: intent (or a Trello/Linear card ref) → triage → human-approved unit cut → per-unit specs/plans → builds them. `approve` at the gate runs /adw-build in the same session; `specs only` stops after the specs. Usage: /adw-init [--hold] [--followup <slug>] [--design <path-or-url>] [--force-closed] <intent | card ref>"
+argument-hint: "[--hold] [--followup <slug>] [--design <path-or-url>] [--force-closed] <intent | card ref>"
 ---
 
 # /adw-init — from intent to contract, and on into the build
@@ -84,6 +85,11 @@ them before anything reads the intent.
   is a `QN` or a `⚠` line, never `fyi` (adw-core §7). **So when nothing on the surface needs the owner,
   nothing waits:** Phase 2's skip test skips the gate, the surface still prints, and the intent
   the owner started is the approval.
+- **After a compaction, re-read before the next action.** A context that opens with a summary has
+  lost this file's text. Read again, from the contract cache, the phase you are in (from its
+  `## Phase` heading) and adw-core §7, and the frozen proposal file when one exists (Phase 2). The
+  `adw-compact` hook names them (README, "Install"); without it, this rule still binds. A summary
+  line that conflicts with those files loses.
 - Skill references allowed in produced artifacts and dispatched prompts: plugin skills
   (`superpowers:*`) and tracked commands only. Repo-local symlinked skills
   (`.claude/skills/*` → `.agents/`) are absent in worktrees — a spec or plan that
@@ -177,7 +183,17 @@ scope, what "done" means — and the repo cannot settle it; (b) a reasonable own
 default. **Also `ask`, whatever (a) and (b) say:** the answer changes money, data or a public
 contract, is hard to reverse, or is the `base:` branch. Everything else is decided, with a reason.
 A question about how to build it is never `ask`: which approach, which file, which library, whether
-a refactor is in scope. Owner-reported, not measured: about 30% of gate questions went back because the run could
+a refactor is in scope. Three worked pairs, examples of the rule (not measured cases), pasted with it
+wherever the rule is pasted:
+
+- `Refund the unused days when a seat is removed mid-month? default: no` → `ask` — it changes money,
+  whatever (a) and (b) say.
+- `Put the new export behind the existing CSV button, or a new menu item? default: the CSV button` →
+  `decided: the CSV button — how to build it; the repo already routes exports there`.
+- `Show the new error banner in the same red as the other banners? default: yes` → `decided: yes —
+  no reasonable owner rejects matching the existing banners`.
+
+Owner-reported, not measured: about 30% of gate questions went back because the run could
 decide them better, and about 12% because the default was obvious — (a) catches the first, (b) the second.
 
 There is no question round before triage. Triage lists the questions that pass this rule (Phase 1, item 6),
@@ -191,12 +207,14 @@ once per run** — on a chained `approve` the handoff's `⏱ run` is a PARTIAL (
 the build's run report stamps its own T3 over the same continuing series (adw-core §7.1).
 Only `specs only` makes the handoff's T3 the run's last.
 
-Dispatch ONE read-only subagent (Explore-type; it must not write) with **`model:
+Dispatch ONE read-only subagent (`subagent_type: Explore`; it must not write) with **`model:
 sonnet`** — "cheap triage" is contract, not vibes: an unpinned dispatch inherits the
 session's most expensive tier (run-1 spent 10.5 min of top-tier triage on a one-unit cut):
 
 > Read the design doc named in `.claude/repo-profile.md` §2, its §3.1–§3.2, and
-> `.claude/commands/adw-core.md` §2–§4. Read `.claude/repo-profile.md` itself first.
+> `.claude/adw/cache/commands/adw-core.md` §2–§4 (the contract cache; `.claude/commands/adw-core.md`
+> is only its loader). Do not run `.claude/adw/fetch.sh`: this run has pinned its contract, and a
+> fetch would move the cache under it. Read `.claude/repo-profile.md` itself first.
 > Intent: `<intent verbatim>` (plus `designs:` — the list, one path or URL per line — when the intent has one). Explore the repo read-only. Propose:
 > 1. the unit cut per §3.1 — vertical by behaviour; a layer cut only when one layer
 >    contains the entire behaviour; the rule is symmetric (merge freely — five copy fixes
@@ -219,7 +237,7 @@ session's most expensive tier (run-1 spent 10.5 min of top-tier triage on a one-
 >    A **question** is anything the owner must ANSWER (each becomes a numbered `QN` at the
 >    approval surface, adw-core §7) and ships with a recommended default and its consequence in one
 >    clause; check the repo before you list one — a question the code answers is not one, and
->    a question about how to build it is never one. The ask rule: <Phase 0.7's ask rule, pasted>; a
+>    a question about how to build it is never one. The ask rule: <Phase 0.7's ask rule and its three worked pairs, pasted>; a
 >    "confirm X before …" item is a question, never a hazard and never fyi. A **hazard**
 >    is anything the owner might act on without being asked: files shared between units (a
 >    registry overlap is fyi, not a hazard: it is settled at the merge),
@@ -293,7 +311,7 @@ passes, the surface ends on the skipped-gate line instead and the run goes on (P
 **Decide pass — runs at the end of Phase 1, before the first render, not at the gate.** Measured
 over 96 gates in 30 days (Plantoes-app, AXCMedApp): 42% came back as "critically decide" or "didn't
 understand", 20% as bare `approve`, and only ~23% carried an owner decision. Every candidate question
-from triage therefore goes through ONE read-only dispatch (it must not write) on `model: opus`
+from triage therefore goes through ONE read-only dispatch (`subagent_type: Explore`: it has no Edit or Write tool, though it keeps Bash) on `model: opus`
 (`model: sonnet` when every unit is D0–D1) that gets the question list, the proposal (with the D0
 draft spec when there is one) and the repo profile, and returns one line per question id:
 `decided: <answer>` or `ask`. An id it omits, or a reply it cannot parse, is `ask`.
@@ -320,9 +338,9 @@ row left blank at the gate takes its default when the owner types `approve` (adw
 
 The orchestrator composes the pass's prompt from this text:
 
-> Read-only: do not write. Intent `<slug>`. First read the proposal, the D0 draft spec if any, and
+> Read-only: do not write (you are dispatched as `subagent_type: Explore`). Intent `<slug>`. First read the proposal, the D0 draft spec if any, and
 > `.claude/repo-profile.md`. For each question below return one line: `Q<N> | decided: <answer>` or
-> `Q<N> | ask`. It is `ask` only when <Phase 0.7's ask rule, pasted>; a question you cannot judge is `ask`.
+> `Q<N> | ask`. It is `ask` only when <Phase 0.7's ask rule and its three worked pairs, pasted>; a question you cannot judge is `ask`.
 > `<Q<N> — question — triage's default>`, one per line
 
 **Skip test — after the decide pass, before the first render.** It applies to every intent, a
@@ -376,6 +394,15 @@ When the script prints `skip`, the gate is skipped:
 Any other case renders the approval surface as usual, ends on the verb menu and waits, and every
 verb below works.
 
+**Freeze the proposal** (`approve`, `specs only`, `decide`, which then does what `approve` does, or a skipped gate) means one
+write, before the first Phase 3 dispatch: the approval surface as printed, then one line per `QN`
+with its answer and where it came from (`decided`, the gate, or the `ask` default), with the Write
+tool, to `<git-common-dir>/adw-runs/<slug>/proposal.md` (adw-core §1). Get the folder in one Bash
+call: `D="$(git rev-parse --path-format=absolute --git-common-dir)/adw-runs/<slug>"; mkdir -p "$D"; echo "$D"`.
+Phase 3's prompts and Phase 4's checks read that file, never a memory of the surface: a compaction
+between the gate and Phase 4 keeps a summary of the cut, and the summary is not the cut. A write
+that fails → print `⚠ proposal not frozen — <error>` on the surface and go on from the context.
+
 - `approve` → freeze the proposal (units, depths, `shape`, packaging, `after`, `verify`, and every
   `QN` answer: `decided` ones, gate answers, `ask` defaults) → Phase 3,
   then Phase 5 prints the handoff and **continues straight into `/adw-build <slug>` in the
@@ -386,7 +413,7 @@ verb below works.
   in twelve days).
 - `decide` → the owner hands the open questions back. Any answer that tells the run to choose is
   this verb for the questions it covers: "you decide", "critically decide", "use your judgment".
-  ONE read-only dispatch, the decide pass's tier, with its brief below changed in one place: the
+  ONE read-only dispatch (`subagent_type: Explore`), the decide pass's tier, with its brief below changed in one place: the
   `ask` sentence becomes "The owner delegated these to you. Decide every one:
   `Q<N> | decided: <answer> — <reason, one clause>`. Keep the default unless the code gives a
   reason to leave it." A question it omits takes its default. Then do what `approve` does. The
@@ -438,7 +465,7 @@ Dispatch all unit agents in a single message (they are independent — documents
 tree, distinct files), except port units, which run one at a time: they render in the shared main
 tree, and §20's `verify` template deletes the previous renders first. The first port unit's agent goes
 in that message and each later one is dispatched when the previous one returns.
-Each prompt is composed from the frozen proposal:
+Each prompt is composed from the frozen proposal, read from its file (Phase 2):
 
 **Pin each unit agent by the unit's own `depth:` (adw-core §8):** `model: opus` at D3,
 `model: sonnet` at D0–D2. Depth is per unit, not per intent — a mixed intent dispatches
@@ -454,7 +481,11 @@ with the most to discover), so blocking on it is a pure loss every time.
 
 **Common preamble (every unit):**
 
-> You are producing the contract for unit `uNN` of intent `<slug>`. When the intent has `designs:`, cite the ones this unit covers in the spec; a port unit takes them as its visual reference. Write documents only —
+> You are producing the contract for unit `uNN` of intent `<slug>`.
+> Intent: `<intent verbatim>`.
+> This unit, from triage's proposal, verbatim: `<its row of the cut, its expected files, and any file:line evidence and hazards triage gave for it, or none>`.
+> `⚠` lines that name this unit: `<each one, verbatim, or none>`.
+> Start from that evidence: re-check it, do not re-derive it from nothing. When the intent has `designs:`, cite the ones this unit covers in the spec; a port unit takes them as its visual reference. Write documents only —
 > never code, never a branch. Spec path: `<exact path per adw-core §1>`. The spec MUST
 > open with the exact header block (adw-core §2):
 > `unit / intent / depth / packaging / after / verify` — values as approved, plus `shape: port`
@@ -581,20 +612,36 @@ restatement of problem, ACs and context. Retune from run evidence, and until the
 guard-rail breach as one `⚠ over-guard-rail` line and nothing else.
 
 **Critical passes** (D2: spec; D3: design + spec + plan; none for a port unit) — for each artifact, dispatch a
-FRESH subagent **pinned `model: sonnet`**. A refute pass finds and reports; the orchestrator
+FRESH subagent, `subagent_type: Explore` (it has no Edit or Write tool to change the artifact it attacks), **pinned `model: sonnet`**. A refute pass finds and reports; the orchestrator
 adjudicates. That makes it a finder, not an author, which is adw-core §8's line. All 12
 critical passes of the `team-active-seat-model` run were unpinned and so inherited Opus,
 costing 13% of that whole run's subagent spend for the same job the same run handed to 33
 sonnet agents on code. The prompt:
 
-> Refute this <artifact> at `<path>`. Attack: wrong premises, missing units of work,
-> acceptance criteria no command can check, a `verify` that passes vacuously, a `verify`
-> blind to production files the plan touches (narrow ≠ vacuous — run-2's verify covered
-> 1 of 7 files and passed every check), redundancy past the artifact budget (plan
-> restating spec; full-code transcription), packaging that hides a cross-unit
-> dependency. Also name every trap domain this change touches that no acceptance
-> criterion mentions — every domain `.claude/repo-profile.md` §11 declares, plus the
+> Refute this <artifact> at `<path>`. Intent: `<intent verbatim>`. The owner already settled
+> these; do not attack them: `<the approved QN answers, one per line>`, and the cut itself.
+> Attack: wrong premises (`premise`), missing units of work (`missing unit`), acceptance
+> criteria no command can check (`uncheckable AC`), a `verify` that passes vacuously
+> (`vacuous verify`), a `verify` blind to production files the plan touches (`blind verify`;
+> narrow ≠ vacuous — run-2's verify covered 1 of 7 files and passed every check), redundancy
+> past the artifact budget (`redundancy`: plan restating spec; full-code transcription). Also
+> name every trap domain this change touches that no acceptance criterion mentions
+> (`trap domain`) — every domain `.claude/repo-profile.md` §11 declares, plus the
 > date-only-vs-timestamp distinction inside the date/TZ one. Report findings only — do not edit.
+> Return one line per finding and nothing else: `<category> | <artifact path:line> | <evidence:
+> the file:line, command or AC that shows it> | <fix, one sentence>`, with the category from the
+> words in brackets above. No finding → the single line `none`.
+
+**The bar.** Accept a finding only when it cites an artifact line and shows one of: a wrong premise
+(with the `file:line` that contradicts it), a missed unit of work, an `AC` no command can check, a
+`verify` that is vacuous or blind to a production file the artifact names, redundancy that puts the
+artifact past its guard rail, or a trap domain no `AC` covers. Reject wording, style, a preference
+that names no failing check, a line with no artifact `path:line` (for a `trap domain`, the line of the
+acceptance criteria section it is missing from), and anything that reopens an
+approved `QN` answer or the cut (that is the owner's, through `reopen` or `re-cut` only). A reply
+that is not in the line format is read for findings once, and each kept one must still clear the bar.
+Cross-unit packaging is not this pass's job: one artifact cannot show it, and Phase 4 checks it
+across the written specs.
 
 Send accepted findings to the unit's authoring agent (SendMessage) to revise in place.
 A finding only the owner can settle gets ONE plain-language question with a recommended
@@ -607,7 +654,8 @@ live in the task outputs; the specs and the handoff carry everything that matter
 
 ## Phase 4 — validate the contract (mechanical, before exit)
 
-Fix in place on any failure, except where a bullet says it only reports:
+Read the frozen proposal file first (Phase 2): the units, depths and answers below are the ones it
+holds. Fix in place on any failure, except where a bullet says it only reports:
 - every approved unit has a spec at its expected path, opening with all six required
   header fields (`base:` optional — when the intent overrides it, every unit carries the
   same value, adw-core §2); `card:` likewise: the same value on every spec, or on none
@@ -680,7 +728,15 @@ Fix in place on any failure, except where a bullet says it only reports:
   to the handoff `needs you` — never a silent pass; unresolved **paths** are reported only, per the
   bullet above;
 - `grep -l 'superpowers:'` is fine; a reference to any repo-local symlinked skill name is
-  a failure.
+  a failure;
+- **the cut still holds once the files are known** (adw-core §4.1 "after the fan-out"). For every
+  pair of units that share no PR or sub-PR, run §4.1's three steps over their written file lists:
+  the paths in each spec's `## Implementation` table, or in the plan; a spec with neither counts the
+  repo paths its body cites. A **semantic** overlap the cut did not have is one `needs you` question
+  (Phase 5), its default the §4.1 cut: one unit, or a producer and its consumers with `after:`. A
+  **registry** overlap between two independent PRs is one `⚠ shared-file hazard: uA uB — <paths>`
+  line, its default one chain level for the two. The question takes the next free `QN` id and prints
+  in Phase 5's `needs you`. This bullet reports; it never re-cuts on its own.
 
 ## Phase 5 — handoff, then build
 
@@ -704,7 +760,10 @@ Three ordered steps, no discretion:
    — building <units>` for the building exit, `Next: /adw-build <slug>` for the stopping
    one. **On the building exit the handoff is not a message of its own:** print it as the text
    of the message whose tool call invokes `/adw-build <slug>` (step 3). A message that holds the
-   handoff and no tool call ends the turn, and the run with it. Rest of the surface is identical: specs line · plans line · `⏱ run` · `asks` (adw-core §7) · `needs you`
+   handoff and no tool call ends the turn, and the run with it. **On the stopping exit**, delete the
+   run's state folder first, in one Bash call: `rm -rf "<the folder Phase 2 printed>"`. A later
+   `/adw-build` reads the specs, not the proposal, and a folder left behind would tell every later
+   compaction in this repo that a run is in progress. Rest of the surface is identical: specs line · plans line · `⏱ run` · `asks` (adw-core §7) · `needs you`
    items aggregated from Phase 3 (or `none`). The report is the whole text of the message: **no text
    follows the last line — no summary of what the critical passes found, no explanation of
    a question already printed, no announcement of what you are about to do.** A run that

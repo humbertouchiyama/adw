@@ -1,5 +1,6 @@
 ---
 description: "ADW do side: consume approved specs/plans → worktrees → gates → independent verification → PRs → /code-review loop → ready|blocked|failed. An unknown slug routes to /adw-init first. Usage: /adw-build <intent-slug>"
+argument-hint: "[<intent-slug>]"
 ---
 
 # /adw-build — from contract to PR
@@ -84,11 +85,19 @@ summary keeps what the run did and drops what the contract told it to do next. O
 after a compaction, 15 of 45 had no evidence block (§3.4); before one, 6 of 160. Four of the seven
 runs that compacted mid-run never read this file again (2026-09-20 to 10-01).
 
+**After a compaction, re-read before the next action**, as adw-init's hard rule says: this file's
+section you are in and the ones it cites, from the contract cache, and adw-core §7. Run state is in
+the PR bodies (Phase 0 step 7), never in the summary. The `adw-compact` hook names the files
+(README, "Install"); without it, this rule still binds.
+
 **Never:** `git stash` (repo-global, shared across worktrees) · draft PRs (permanently
 review-ineligible) · merge into the production branch (`repo-profile §3`), or into the default
 base without §3.7's merge gate · resolve a sync conflict unattended (one confined to registry
 paths is not judgement work: §3.7's registry resolution settles it) · edit a
-gate file to get green · let a subagent create its own worktree.
+gate file to get green · let a subagent create its own worktree. Where the consuming repo installed
+the `adw-guard` hook (README, "Installing it in a repo"), it denies `git stash`, a typed `gh pr
+merge` and a subagent's EnterWorktree for the main session and every subagent alike; the brief floor
+still carries the reason. A denied call is never re-shaped to get it through.
 
 ## Phase 0 — resolve the contract
 
@@ -431,7 +440,29 @@ them countable rather than for trusting them.
 six progress conditions, and stamp `date +%s` at each (the phase split the PR-body
 evidence block reports is exactly these stamps; one stamp at PR start cannot produce it).
 Any one fires → finish the phase in flight, then abort →
-`failed` if the PR is not terminal:**
+`failed` if the PR is not terminal** (or the verdict the script's line names, below)**:**
+
+**`adw-state.py boundary` evaluates them, never a reading of this list.** At each boundary, one Bash
+call, every value written out (the gate vector from the gates that ran: `green`, `red` or `not-run`
+for each; `--red-cmd`, `--red-test` and `--red-message` the first red's gate command, test id or
+`TSxxxx`, and assertion message, raw: the script normalises it; `--repeat` when the boundary closes a fix cycle or a review pass that
+pushed; `--env-fault` when §3.3 called the red an environment fault; `--smoke-restart` at a §3.8
+smoke fix cycle's first boundary; `--pr 0` before the PR opens):
+
+```bash
+R="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"; S="$R/.claude/adw/cache/scripts/adw-state.py"; test -f "$S" || S="$R/scripts/adw-state.py"
+python3 "$S" boundary --slug <slug> --pr <N> --phase <gates|verify|pr-open|review|reverify> --gates <name=state,...> --wt "<worktree>" --branch <unit-branch> --base <BASE> --review-cycle <r> [--smoke-cycle <k>] [--repeat] [--red-cmd "<cmd>" --red-test "<test id>" --red-message "<message>"] [--env-fault] [--smoke-restart]
+```
+
+It reads the fix cycle from the branch's `fix-attempt-N` commits itself, keeps its rows in
+`<git-common-dir>/adw-runs/<slug>/pr<N>.jsonl` (adw-core §1; before the PR opens, `--pr 0` rows are kept per unit
+branch and move into it when the PR opens; the same call made twice adds no row), and prints one line. `ok boundary
+<b>/16 · …` → go on. `fire <n> failed — <why>` → finish the phase in flight, then `failed`.
+`fire <n> blocked — <why>` → `blocked`. `fire 1 stop — <why>` → the review cycle does not start,
+and cycle 2's verdict stands (§3.4). The `<why>` is the evidence block's `progress-conditions`
+value. `boundary error — <why>` (exit 2) → the boundary is unchecked: print it as a `note` line,
+and evaluate the list below by hand at this one boundary, against the earlier rows of that file
+(`cat` it). The list is what the script checks:
 
 1. **No cycle beyond the caps.** Fix cycle **4 never starts** — cycle 3 runs, and its
    exhaustion is `failed` (§3.2). Review cycle **3 never starts** — cycle 2 runs, and its
@@ -1237,6 +1268,13 @@ against the base (step 2 and 3 of the merge gate).
   ```bash
   gh pr view <N> --json body --jq .body | grep -cE '^[[:space:]]*contract +[0-9a-f]{7}' || true   # must print 1
   ```
+  Every later edit of one row of the block is one call, which rewrites the row and runs this check
+  on the body it reads back: `S="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.claude/adw/cache/scripts/adw-state.py"; test -f "$S" || S="$(git rev-parse --show-toplevel)/scripts/adw-state.py"; python3 "$S" evidence --pr <N> --row <name> --value "<the row's
+  text after its name>"`, in one Bash call, must print `evidence <name> written`. This holds for
+  every row edit this file names below as "one more `gh pr edit`" (the `smoke`, `visual`,
+  `verified` and `merge` rows): make it with this call.
+  `evidence error — <why>` → the row is not written: write the body by hand once, then run the
+  check above.
   `0` → write the block now, before any other step. 13 of 28 final PRs had no block, and 36 blocks
   still read `review 0/2` on PRs that carry `fix(review):` commits (2026-09-20 to 10-01).
 - **Every adw PR body whose change a user can see or trigger carries a `## Smoke` section:** at least
@@ -1490,38 +1528,52 @@ consent — and adds:
 | **blocked** | label `adw:blocked`, PR body, and the `verified` row (§3.4) when the driver returned `verified <sha7>`. Independent/final PR: leave open. Sub-PR → **carried**: merge it by the procedure below and build the next unit on its recommended default; the final PR answers for it (Phase 4). Sub-PR that cannot be carried (below) → chain halts; the halting PR's body lists every unbuilt unit of its chain |
 | **failed** | label `adw:failed`, PR body with the last red gate output, non-draft. Sub-PR → chain halts, same bookkeeping |
 
-**A `blocked` or `failed` PR wears its label, checked.** After `gh pr edit <n> --add-label`,
-`gh pr view <n> --json labels --jq '[.labels[].name] | join(" ")'` must print the label. Five PRs
+**A `blocked` or `failed` PR wears its label, checked.** One call adds and reads it back:
+`S="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.claude/adw/cache/scripts/adw-state.py"; test -f "$S" || S="$(git rev-parse --show-toplevel)/scripts/adw-state.py"; python3 "$S" label --pr <n> --label adw:<blocked|failed>`, in one Bash call (shell variables do not outlive a call), must
+print `label adw:<…> on #<n>`; `label error — <why>` → retry once, then put the line on the run
+report. Five PRs
 were reported `blocked` with no label (2026-09-20 to 10-01), and Phase 4 finds a carried block by
 that label alone.
 
-**Sub-PR merge procedure (adw-core §6 carve-out).** Step 0, then two Bash calls, never one:
+**Sub-PR merge procedure (adw-core §6 carve-out).** Step 0, then one Bash call:
 
 0. Where the profile has `repo-profile §24`: the overlap test (the registry sync, below), with
    `<B>` = `adw/<slug>` and the `verified` row's sha. Only `registry` lines → the registry sync of a
    sub-PR first, then this procedure from step 0 again, at the `verified` row its re-pass wrote. No
    line, a `code` line or `test failed` → step 1: Phase 1 serialized siblings that share code, so a
-   `code` line is a miss, and a conflict it causes fails step 2's merge as any conflict does.
-1. Re-assert provenance: `gh pr view <n> --json baseRefName,headRefOid,body` must show base still
-   `adw/<slug>` and head equal to the expected sha: the evidence block's `verified` row (§3.4),
-   which a run wrote from `$VSHA`. The row survives a compaction and a new session, so a resumed
-   run merges a `ready` sub-PR, or carries a `blocked` one with a verified head, the same way. For a
-   carried `blocked` sub-PR the driver must have returned `verified <sha7>`
-   (a port unit that is `port not converged` returns one too). A `blocked` sub-PR whose driver
-   returned no `verified <sha7>` (a void such as `REVIEW NOT COMPLETE`, a driver that returned without its log, a stale-base abort) has no sha to compare: it is not carried, the chain
-   halts `blocked`, never merge. Any mismatch → the chain halts `blocked`, never merge.
-2. The merge, alone in its own Bash call, with the sha written out as a literal:
-   `gh pr merge <n> --squash --match-head-commit <full sha>`. No `cd`, no `&&`, no `;`, no pipe,
-   no loop, no variable; when the session's cwd is not the repo, add `-R <owner>/<repo>` instead
-   of a `cd`. The call's `description` is `Squash-merge sub-PR #<n> into adw/<slug> (integration
-   branch, not <INTENT_BASE>)`. A permission check reads a chained line as one unit and its
-   denial names no clause: 5 `gh pr merge` calls were denied in twelve days of runs, every one a
-   chained line.
+   `code` line is a miss, and a conflict it causes fails step 1's merge (`hold call`) as any conflict does.
+1. The merge, by the merge gate script (`scripts/adw-merge-gate.py` in the contract cache), alone in
+   its own Bash call, with the sha written out as a literal: the evidence block's `verified` row
+   (§3.4), which a run wrote from `$VSHA`.
+   ```bash
+   R="$(git rev-parse --show-toplevel)"; C="$R/.claude/adw/cache/scripts/adw-merge-gate.py"; test -f "$C" || C="$R/scripts/adw-merge-gate.py"
+   python3 "$C" merge --sub --repo "$(gh repo view --json nameWithOwner --jq .nameWithOwner)" --pr <n> --slug <slug> --head <full sha>
+   ```
+   The script re-asserts provenance before it merges: the base is still `adw/<slug>`, and the head
+   and the `verified` row both equal `<full sha>`. Then it squash-merges with
+   `--match-head-commit <full sha>` and reads the PR back. It prints `merged <sha7>`, `hold <n>
+   <reason>` (a provenance mismatch: nothing merged) or `hold call — <gh error>` (the merge call
+   failed twice, the PR did not read `MERGED`, or it could not be read back: the PR body names the
+   line, and nobody merges again before reading the PR). The row survives a compaction and a new session,
+   so a resumed run merges a `ready` sub-PR, or carries a `blocked` one with a verified head, the
+   same way. For a carried `blocked` sub-PR the driver must have returned `verified <sha7>` (a port
+   unit that is `port not converged` returns one too). A `blocked` sub-PR whose driver returned no
+   `verified <sha7>` (a void such as `REVIEW NOT COMPLETE`, a driver that returned without its log,
+   a stale-base abort) has no sha to pass: it is not carried, the chain halts `blocked`, never
+   merge. Any `hold` line → the chain halts `blocked`, never merge (PR body names the line). The
+   call's `description` is `Squash-merge sub-PR #<n> into adw/<slug> (integration branch, not
+   <INTENT_BASE>)`. The call has the same shape as the merge gate's `check` call (step 1 below),
+   with every value but `$R` and `$C` written out. Before the script, 5 typed `gh pr merge` calls
+   were denied in twelve days of runs, every one a chained line: a permission check reads a chained
+   line as one unit, and its denial names no clause. A denial of this call is handled below.
 
-A permission denial of the merge call in that bare form → the chain halts `blocked` with
-`default: run ! gh pr merge <n> --squash --match-head-commit <full sha>, then re-run /adw-build
-<slug>`. Never re-shape the command to get a denied merge through. Transient `gh pr merge`
-failure → retry once, then the chain halts `blocked` (PR body names the gh error). After the merge,
+**A typed `gh pr merge` is never the merge.** Every merge this file makes goes through the script,
+which runs `gh pr merge` itself after its own checks. Where the consuming repo installed the
+`adw-guard` hook (README, "Installing it in a repo"), a `gh pr merge` the model types is denied, and
+that denial is not a merge failure: run the script instead. A permission denial of the script call
+→ the chain halts `blocked` with `default: run ! gh pr merge <n> --squash --match-head-commit <full
+sha>, then re-run /adw-build <slug>`. Never re-shape the command to get a denied merge through.
+After the merge,
 `git fetch origin` — the chain continues from `origin/adw/<slug>` (the merge advanced origin
 only; the local ref is never a source of truth). Squash (or `repo-profile §3`'s merge
 convention) keeps the integration branch linear (Phase 4's ≤5-commit rebase rule counts
@@ -1670,30 +1722,35 @@ its next unit. No label is added for a hold.
    print it on a `note` line, and it does not change the result. A later trial of the same PR
    removes a leftover tree that is clean, and holds `0` on one that is not. Gates red → write the row and stop. Green → step 4, and the row will end
    `· base trial ok at <base sha7>` (after a registry overlap, `· registry overlap ok at <base sha7>`).
-4. **The merge, three Bash calls.** First, run step 1's check again, exactly as step 1 writes it:
-   the trial can take long (a lock wait, a cold build, the gates), and the owner may have turned the
-   switch `off`, added `adw:hold` or changed the profile meanwhile (design §4.1: `off` also stops a
-   run already in flight). `pass` → go on. `hold <n> <reason>` → write the row as step 1 says and
-   stop. Second: `gh pr view <N> --json baseRefName,headRefOid,labels`
-   must show the base equal to `<INTENT_BASE>`, the head equal to the `verified` row, and no
-   `adw:hold` label. Any mismatch → `hold 2 base changed`, `hold 3 head moved` or `hold 1
-   adw:hold`, and stop. Third,
-   alone in its own Bash call, the sha written out as a literal: `gh pr merge <N> <flag>
-   --match-head-commit <full sha>`, where `<flag>` is `repo-profile §3`'s merge convention
-   (`squash` → `--squash`, `merge` → `--merge`, `rebase` → `--rebase`). No `--auto`, no
-   `--delete-branch`, no `cd`, `&&`, `;`, pipe or variable. Its `description` is `Merge #<N> into
-   <INTENT_BASE> (auto-merge gate passed)`.
-5. **Confirm**: `gh pr view <N> --json state,mergedAt` must print `MERGED` (`gh pr merge`'s exit
-   code is not reliable when a worktree holds the branch). Then `gh pr edit <N> --add-label
-   adw:auto-merged`, and write `merge      merged <merge sha7> · base unmoved`, `· base trial ok at
-   <base sha7>` or `· registry overlap ok at <base sha7>`, as step 2 or 3 said. The run-report line is `merged` (adw-core §7).
+4. **The merge, one Bash call**: step 1's first line, then the script's `merge`, alone, with the sha
+   written out as a literal (the `verified` row's):
+   ```bash
+   python3 "$C" merge --repo "$(gh repo view --json nameWithOwner --jq .nameWithOwner)" --pr <N> --head <full sha> --base <INTENT_BASE> --profile "$R/.claude/repo-profile.md" --spec-path <spec path> [--spec-path <spec path> …]
+   ```
+   with `timeout: 600000`, and the same `--spec-path` list as step 1. The script runs step 1's check
+   again first: the trial can take long (a lock wait, a cold build, the gates), and the owner may
+   have turned the switch `off`, added `adw:hold` or changed the profile meanwhile (design §4.1:
+   `off` also stops a run already in flight). Then it re-reads the PR: the base must equal
+   `<INTENT_BASE>` and must not be the production branch, the head must equal `<full sha>`, and no
+   `adw:hold` label (`hold 2 base changed`, `hold 3 head moved`, `hold 1 the PR has the adw:hold
+   label`). Only then does it run `gh pr merge <N> <flag> --match-head-commit <full sha>`, where
+   `<flag>` is `repo-profile §3`'s merge convention (`squash` → `--squash`, `merge` → `--merge`,
+   `rebase` → `--rebase`), with no `--auto` and no `--delete-branch`, and read the PR back: it
+   must be `MERGED` (`gh pr merge`'s exit code is not reliable when a worktree holds the branch). A
+   failed call is retried once. Its `description` is `Merge #<N> into <INTENT_BASE> (auto-merge
+   gate passed)`. One line comes back: `merged <merge sha7>` → step 5. `hold <n> <reason>` → write
+   the row as step 1 says and stop. `hold call — <the gh error>` → write `merge      hold call —
+   <the gh error> · at <head sha7>` and stop. A `hold call` whose read-back failed may have merged:
+   never call `merge` again before `gh pr view <N> --json state` shows the PR still open.
+5. **After `merged`**: `S="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.claude/adw/cache/scripts/adw-state.py"; test -f "$S" || S="$(git rev-parse --show-toplevel)/scripts/adw-state.py"; python3 "$S" label --pr <N> --label adw:auto-merged`, in one Bash call (§3.5), and write `merge      merged
+   <merge sha7> · base unmoved`, `· base trial ok at <base sha7>` or `· registry overlap ok at <base
+   sha7>`, as step 2 or 3 said. The run-report line is `merged` (adw-core §7).
 
 **A denied merge call** on an independent or final PR is a hold, not a block: write `merge      hold
 call — denied · at <head sha7>`, add no `adw:blocked` label, and the run-report line names the
 command for the owner to run: `held call: run ! gh pr merge <N> <flag> --match-head-commit <full
-sha>`. A `gh pr merge` that fails for another reason, or a confirm that does not print `MERGED`, is
-`hold call — <the gh error>`. Never re-shape a denied merge call. Sub-PR denial text is unchanged
-(above).
+sha>`. The denied call is the script's. Never re-shape a denied merge call, and never type `gh pr
+merge` in its place (above). Sub-PR denial text is unchanged (above).
 
 **The owner's word on a base that moved.** When the owner says "merge" for an independent or final
 PR that has a `verified` row (a `merge: hold` PR, or one the gate held), the head stays the verified
@@ -1716,7 +1773,7 @@ the merge gate above, and every Bash call starts with the first line of the gate
   `fetch`. `no tree` → (f), with the reason `no merge-result tree: <the git error>`. Never run the
   gates or the review in a tree that the block did not print as `tree`. `conflict` → (d). `tree
   <path> base <sha>` → run the gates of the gate's step 3 in that tree. Then re-review only
-  the listed files: dispatch one agent, read-only, `model:` the `Lane tier` of `repo-profile §15`, else `sonnet` (adw-core §8's Find row),
+  the listed files: dispatch one `adw-reader` agent (adw-core §8), `model:` the `Lane tier` of `repo-profile §15`, else `sonnet` (adw-core §8's Find row),
   with the tree path, the fork point (`git merge-base <verified sha> <base sha>`), the base sha, the
   file list, `review-core.md` §11's brief floor, and this question: "Read each listed file whole in
   the tree, then `git diff <fork> <base sha> -- <file>` and `git diff <fork> <verified sha> --
@@ -1739,11 +1796,15 @@ the merge gate above, and every Bash call starts with the first line of the gate
   in the conflict is a registry path (`repo-profile §24`), the default names the mechanical fix:
   `default: merge <INTENT_BASE> into <head branch> and run repo-profile §24's Regenerate, then
   /pr-ready <N>`.
-- **(e)** The merge: the second call of the gate's step 4, without its label test (the owner's word
-  is the consent), then its third call, with the `verified` row's sha. Then the confirm of the
-  gate's step 5, without its label. Write the `merge` row as that step does, but with `owner-merged`
-  in place of `merged`; after (c) it ends `· overlap re-reviewed at <base sha7>`, or `· registry overlap
-  ok at <base sha7>` when no file was left to review.
+- **(e)** The merge: the gate's step 4 call with `--owner` in place of the check's inputs, and the
+  `verified` row's sha, alone in its own Bash call:
+  `python3 "$C" merge --owner --repo "$(gh repo view --json nameWithOwner --jq .nameWithOwner)" --pr <N> --head <full sha> --base <INTENT_BASE> --profile "$R/.claude/repo-profile.md"`.
+  It runs no check and no label test (the owner's word is the consent), and it still refuses the
+  production branch, a moved base and a moved head. `merged <sha7>` → write the `merge` row as the
+  gate's step 5 does, without its label, and with `owner-merged` in place of `merged`; after (c) it
+  ends `· overlap re-reviewed at <base sha7>`, or `· registry overlap ok at <base sha7>` when no
+  file was left to review. Any other line → print `not merged #<N> — <the line>; default: say merge
+  again when the cause is gone, or /pr-ready <N>`.
 - **(f)** No merge. Print `not merged #<N> — <the red gate, or the Blocking with its file:line>;
   default: fix it on <head branch>, then /pr-ready <N>`.
 
@@ -1822,7 +1883,8 @@ prints → dispatch no relay: the walk's return is `smoke not run — screens: '
 this walk runs`, recorded as below.
 
 **Dispatch one `model: sonnet` smoke relay** (adw-core §8's Re-execute and relay row,
-`subagent_type: general-purpose`), and never two smokes at once: a runner owns its devices. Its
+`subagent_type: general-purpose`: §21's Launch can invoke a skill, dispatch its own runner and write
+run folders, which `adw-reader` forbids), and never two smokes at once: a runner owns its devices. Its
 brief carries the PR number `<N>`, `$VSHA` written out in full, the walk's devices from the check
 above, `repo-profile §21` pasted whole,
 steps 1 to 5 below pasted, and `review-core.md` §11's brief floor. The relay and its runner edit no
@@ -1898,7 +1960,7 @@ directory, and `<D>/screens.md` holds a `- SCREEN-` row; otherwise its line is `
 condition that failed>`. **Images leave the machine only from a scratch database:** unless §21's
 Data row says the walk runs on a scratch database, never on a copy of real data, no screenshot relay
 runs, and its line is `screens none — §21 Data names no scratch database`. Otherwise dispatch one `model: sonnet` relay
-(adw-core §8's Re-execute and relay row, `subagent_type: general-purpose`). Its brief carries `<N>`,
+(adw-core §8's Re-execute and relay row, `subagent_type: general-purpose`: its script pushes and posts, so it is not an `adw-reader`). Its brief carries `<N>`,
 `$VSHA` in full, the walk number `<k>`, the command below with every value written in, and
 `review-core.md` §11's brief floor. It runs the command once, in one Bash call, and returns the line
 the command printed and its exit code. This relay alone pushes to the screens ref; the smoke relay
@@ -1944,7 +2006,7 @@ condition 8 holds. A `G` row is never checked or fixed, so neither row reaches t
 verdict is a model reading a simulator screen, and no run has measured how often its `blocking` rows
 hold up. A second walk by the same runner is the same reading again. So when a walk has rows to
 check, dispatch a refuter: `model: opus` (adw-core §8's Clear a `Blocking` row),
-`subagent_type: general-purpose`, one agent, or two with the rows split evenly when there are more
+`subagent_type: adw-reader`, one agent, or two with the rows split evenly when there are more
 than 4. Its brief is §9's quoted prompt block, not §9's dispatch rules, with four changes:
 
 - The sentence "Your cwd is the review worktree at the PR head" becomes: "Read-only: edit, push
@@ -2264,7 +2326,9 @@ test -f "$R/.claude/adw/cache/scripts/adw-run-clean.py" || R="$(git rev-parse --
 python3 "$R/.claude/adw/cache/scripts/adw-run-clean.py" --repo "$R" --slug <slug> --pr <N> --pr <M> --provisioned <path>
 ```
 
-The script's scope is the names this run gives what it creates: `adw-<slug>-uNN` (Phase 2),
+The script's scope is the names this run gives what it creates, and the run's own state folder
+`<git-common-dir>/adw-runs/<slug>/` (adw-core §1), which it deletes and names in a `removed run
+state` line: `adw-<slug>-uNN` (Phase 2),
 `adw-close-<slug>` (Phase 4), `pr-ready-<slug>-uNN-v<k>` and `pr-ready-<slug>-close-v<k>`
 (§3.4's `REF`, `/pr-ready` §4.3) and `pr-<N>` for each `--pr` (review-core §1.1), plus the build
 cache each of them that is gone left outside itself (the script knows Xcode's DerivedData). It keeps a

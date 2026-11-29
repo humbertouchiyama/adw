@@ -131,6 +131,21 @@ class Scope(Base):
             self.assertIn(kept, left, out)
         self.assertIn("run-clean: 3 worktrees", out)
 
+    def test_removes_only_this_slugs_run_state(self):
+        mine = os.path.join(self.main, ".git", "adw-runs", "foo")
+        other = os.path.join(self.main, ".git", "adw-runs", "foobar")
+        for d in (mine, other):
+            os.makedirs(d)
+            open(os.path.join(d, "proposal.md"), "w").close()
+        rc, out = self.run_clean("--slug", "foo", "--dry-run")
+        self.assertTrue(os.path.isdir(mine), out)
+        rc, out = self.run_clean("--slug", "foo")
+        self.assertEqual(rc, 0, out)
+        self.assertFalse(os.path.isdir(mine), out)
+        self.assertTrue(os.path.isdir(other), out)
+        self.assertIn("removed run state", out)
+        self.assertTrue(out.strip().splitlines()[-1].startswith("run-clean:"), out)
+
     def test_review_worktree_only_for_named_prs(self):
         self.worktree("pr-7", detach=True)
         self.worktree("pr-8", detach=True)
