@@ -184,6 +184,11 @@ def classify(main, item, prs, bases, current, gone, now):
     return "skip", "not stale: no merge signal"
 
 
+def key(item):
+    """The saved plan's id for an item: a worktree by its path, a branchless branch by its name."""
+    return "worktree " + os.path.realpath(item["path"]) if item.get("path") else "branch " + item["branch"]
+
+
 def label(item):
     return os.path.basename(item["path"]) if item.get("path") else item["branch"]
 
@@ -242,7 +247,7 @@ def main(argv):
         print("%-9s %s%s — %s" % (bucket, label(item), tag, why))
     if a.save_plan and not a.execute:
         with open(plan_file, "w", encoding="utf-8") as f:
-            json.dump(sorted(label(r[0]) for r in rows if r[1] == "remove"), f)
+            json.dump(sorted(key(r[0]) for r in rows if r[1] == "remove"), f)
     if not a.execute:
         return 0
     failed = False
@@ -250,7 +255,7 @@ def main(argv):
     for r in rows:
         if r[1] != "remove" or label(r[0]) in a.exclude or r[0].get("branch") in a.exclude:
             continue
-        if label(r[0]) not in approved:
+        if key(r[0]) not in approved:
             print("kept %s — it became remove after the plan was shown; run /cleanup again" % label(r[0]))
             continue
         todo.append(r)
