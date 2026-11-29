@@ -342,7 +342,7 @@ and "that check does not apply here" are claims like any other, and the same thr
 A lane returning `unsafe` / `should not ship as is` / `should be better` **with an empty findings
 array** is an internal contradiction and is always attacked first.
 
-**How it runs.** Dispatch **one** agent on the **top tier in `adw-core §8`'s tier table** (two when
+**How it runs.** Dispatch **one** `adw-reader` agent (adw-core §8) on the **top tier in `adw-core §8`'s tier table** (two when
 `Blocking` > 4, splitting the claims between them), and wait for it by §10 — it runs
 inside a driver, which must not poll. Name that tier explicitly in the dispatch —
 **never "the strongest available", and never inherit the caller's.** A cheap driver reads
@@ -445,8 +445,9 @@ So every dispatcher below the top level — a driver, a verifier, a lane — doe
    call. (This `echo` prints a path. It is not a wait.)
 2. Every brief ends with: *"As your LAST step, write your complete final report to `<OUT>/<name>.md`
    with the Write tool, then hand back the same text."* `<name>` is unique per agent. Nothing else
-   is written into `<OUT>`. Dispatch with `subagent_type: general-purpose`: an `Explore` agent has no
-   `Write` tool, so it writes no file.
+   is written into `<OUT>`. Dispatch with `subagent_type: adw-reader` when the agent changes nothing
+   (adw-core §8), otherwise `general-purpose`: an `Explore` agent has no `Write` tool, so it writes
+   no file.
 3. Dispatch the whole wave in one message. Then make **one** Bash call with the tool parameter
    `timeout: 600000`, where `<N>` is the number of agents in the wave. **The deadline lives in the
    command**, so the call returns by itself and leaves nothing running (a call the tool moves to the

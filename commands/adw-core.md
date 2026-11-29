@@ -713,6 +713,7 @@ note     contract <short-sha>               ← unconditional, always the first 
 note     review #NNN — <what ran instead of /code-review>   ← only when a PR skipped it
 note     window <N>k — compact before resuming             ← only when ≥400k
 note     tier <uNN> <word> author=<tier> impl=<tier>       ← only for units built below opus (§8)
+⚠ agent type adw-reader missing — copy install/agents/ (README)   ← only when a dispatch fell back (§8)
 note     orchestrator <tier> — restart the next run with claude --model sonnet   ← only when the session ran above sonnet (§8)
 note     level <uNN>+<uNN> built concurrently              ← only when a DAG level ran >1 unit
 note     card <ref> — <what was not kept up to date, and why>   ← only when the tracker was off or a call failed (§10)
@@ -944,6 +945,21 @@ governs `Agent` calls only; a dispatched pane's tier is `adw-dispatch.md` §3.
 that has not loaded `review-core.md` reads that one section once per run
 (`grep -n '^## §11' <cache>/commands/review-core.md`, then Read from that line) and pastes it into
 every brief it writes. Those rules lived only in files the dispatched agent never reads.
+
+**A role that changes nothing is dispatched as `subagent_type: adw-reader`** (install/agents/
+`adw-reader.md`, copied to the consuming repo's `.claude/agents/`): a review lane, a refuter, a
+grader, a relay that runs one fixed command that changes nothing. adw-build's smoke relay (§21's Launch takes
+locks, writes run folders and can dispatch a runner) and its screenshot relay (its script pushes and
+posts) are `general-purpose`. Its definition allows only Read, Grep, Glob, Bash and
+Write (no Edit, no Agent, no web tools), and where the `adw-guard` hook is installed it also denies
+that role `git commit`, `git push` and every `gh` write. Read-only becomes a property of the agent
+type, not a line in its brief, which still carries the brief floor. An agent that writes code, edits
+a PR body or dispatches agents of its own (an implementer, a driver, a fix agent) stays
+`general-purpose`. Where the Agent call fails because the repo has no `adw-reader` definition,
+dispatch the same brief as `general-purpose` once and print `⚠ agent type adw-reader missing — copy
+install/agents/ (README)` on the run report. An agent that only reads and returns text, with no
+report file to write (adw-init's triage and decide passes, its spec refuters), is `subagent_type:
+Explore`.
 
 **Every dispatch declares `model:`. An omitted `model:` is a defect, not a default.** An
 unpinned dispatch inherits the session's tier — so the omission is invisible in the prompt and

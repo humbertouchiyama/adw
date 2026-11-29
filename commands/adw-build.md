@@ -1772,7 +1772,7 @@ the merge gate above, and every Bash call starts with the first line of the gate
   `fetch`. `no tree` → (f), with the reason `no merge-result tree: <the git error>`. Never run the
   gates or the review in a tree that the block did not print as `tree`. `conflict` → (d). `tree
   <path> base <sha>` → run the gates of the gate's step 3 in that tree. Then re-review only
-  the listed files: dispatch one agent, read-only, `model:` the `Lane tier` of `repo-profile §15`, else `sonnet` (adw-core §8's Find row),
+  the listed files: dispatch one `adw-reader` agent (adw-core §8), `model:` the `Lane tier` of `repo-profile §15`, else `sonnet` (adw-core §8's Find row),
   with the tree path, the fork point (`git merge-base <verified sha> <base sha>`), the base sha, the
   file list, `review-core.md` §11's brief floor, and this question: "Read each listed file whole in
   the tree, then `git diff <fork> <base sha> -- <file>` and `git diff <fork> <verified sha> --
@@ -1882,7 +1882,8 @@ prints → dispatch no relay: the walk's return is `smoke not run — screens: '
 this walk runs`, recorded as below.
 
 **Dispatch one `model: sonnet` smoke relay** (adw-core §8's Re-execute and relay row,
-`subagent_type: general-purpose`), and never two smokes at once: a runner owns its devices. Its
+`subagent_type: general-purpose`: §21's Launch can invoke a skill, dispatch its own runner and write
+run folders, which `adw-reader` forbids), and never two smokes at once: a runner owns its devices. Its
 brief carries the PR number `<N>`, `$VSHA` written out in full, the walk's devices from the check
 above, `repo-profile §21` pasted whole,
 steps 1 to 5 below pasted, and `review-core.md` §11's brief floor. The relay and its runner edit no
@@ -1958,7 +1959,7 @@ directory, and `<D>/screens.md` holds a `- SCREEN-` row; otherwise its line is `
 condition that failed>`. **Images leave the machine only from a scratch database:** unless §21's
 Data row says the walk runs on a scratch database, never on a copy of real data, no screenshot relay
 runs, and its line is `screens none — §21 Data names no scratch database`. Otherwise dispatch one `model: sonnet` relay
-(adw-core §8's Re-execute and relay row, `subagent_type: general-purpose`). Its brief carries `<N>`,
+(adw-core §8's Re-execute and relay row, `subagent_type: general-purpose`: its script pushes and posts, so it is not an `adw-reader`). Its brief carries `<N>`,
 `$VSHA` in full, the walk number `<k>`, the command below with every value written in, and
 `review-core.md` §11's brief floor. It runs the command once, in one Bash call, and returns the line
 the command printed and its exit code. This relay alone pushes to the screens ref; the smoke relay
@@ -2004,7 +2005,7 @@ condition 8 holds. A `G` row is never checked or fixed, so neither row reaches t
 verdict is a model reading a simulator screen, and no run has measured how often its `blocking` rows
 hold up. A second walk by the same runner is the same reading again. So when a walk has rows to
 check, dispatch a refuter: `model: opus` (adw-core §8's Clear a `Blocking` row),
-`subagent_type: general-purpose`, one agent, or two with the rows split evenly when there are more
+`subagent_type: adw-reader`, one agent, or two with the rows split evenly when there are more
 than 4. Its brief is §9's quoted prompt block, not §9's dispatch rules, with four changes:
 
 - The sentence "Your cwd is the review worktree at the PR head" becomes: "Read-only: edit, push

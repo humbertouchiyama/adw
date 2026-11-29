@@ -31,7 +31,7 @@ to no product. Repositories that run ADW fetch it; they do not copy it.
 | `.claude/skills/adw-analyze/` | Runs the weekly analysis by hand. Used in this repo only; it has no loader stub. |
 | `docs/00-design.md` | The design, and a frozen archive of every contract change up to the extraction. |
 | `docs/repo-profile-EXAMPLE.md` | A filled-in `repo-profile.md` from a real repository, to copy and edit. |
-| `install/` | The loader stubs, the fetch script and the hooks a consuming repo drops in. `install/hooks/adw-guard.py` denies `git stash`, a typed `gh pr merge`, typing into a herdr pane, and a subagent's EnterWorktree. |
+| `install/` | The loader stubs, the fetch script, the hooks and the agent definitions a consuming repo drops in. `install/agents/adw-reader.md` is the read-only role the contract dispatches its lanes, refuters and read-only relays as. `install/hooks/adw-guard.py` denies `git stash`, a typed `gh pr merge`, typing into a herdr pane, and a subagent's EnterWorktree, and for an `adw-reader` agent also commits, pushes and `gh` writes. |
 | `.claude/skills/reviewing-contract-prs/` | The skill that reviews a PR to this repo: an anchor checker, three review lanes and one refuter on the first review, then one delta lane, one report. |
 
 ## The split
@@ -58,6 +58,7 @@ curl -fsSL https://raw.githubusercontent.com/humbertouchiyama/adw/main/install/f
 bash .claude/adw/fetch.sh
 cp .claude/adw/cache/install/stubs/*.md .claude/commands/
 mkdir -p .claude/adw/hooks && cp .claude/adw/cache/install/hooks/* .claude/adw/hooks/
+mkdir -p .claude/agents && cp .claude/adw/cache/install/agents/*.md .claude/agents/
 echo '.claude/adw/cache/' >> .gitignore
 ```
 
@@ -108,7 +109,7 @@ and `adw-core.md` §4.1 (§24) say what the absence does.
 
 ### The loader is a copy, and copies drift
 
-`fetch.sh`, the stubs and the hooks are the one part of ADW that is **not** fetched — they are tracked
+`fetch.sh`, the stubs, the hooks and the agent definitions are the one part of ADW that is **not** fetched — they are tracked
 files in your repo mirroring `install/` here. The hooks have to be: `settings.json` runs them before
 any fetch, so a hook that lived in the gitignored cache would be missing on a fresh clone. So they drift exactly the way the contract used to. AXCMedApp
 ran a revision-old loader for a day: its stubs did not know exit 2 existed, so an unverified cache
