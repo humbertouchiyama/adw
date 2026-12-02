@@ -76,7 +76,7 @@ avoidable: nothing in Phases 1–8 has to happen in the caller's window.
   `model: sonnet`) with:
 
   > You are the review driver for `/adw:code-review <the full argument string, verbatim>`.
-  > Read `<plugin>/commands/code-review.md`, `<plugin>/commands/review-core.md` (`<plugin>` written out as an absolute path)
+  > Read `<plugin>/commands/code-review.md`, `<plugin>/commands/review-core.md` (`<plugin>` is the absolute plugin path, here and in every snippet below)
   > and `.claude/repo-profile.md` **in full**, then run Phases 1–8 of code-review yourself. You are
   > the driver — do not dispatch another driver. Return **only** the Phase-7 terminal report,
   > verbatim, and nothing else: no preamble, no summary of your own, no recap of what you read.

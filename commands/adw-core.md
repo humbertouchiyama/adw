@@ -764,7 +764,7 @@ whose body says `Smoke: none — <why>` adds neither; the `note` row carries
 run-level caveats (non-default `base:`, extend-mode's prior-unit summary, a
 `· ⚠ mutation per-file <covered>/<total>` ratio). The first `note` line is
 unconditional: `note  contract <short-sha> · adw plugin <version>` — the commit the loaded contract came from:
-`python3 <plugin>/scripts/adw-contract.py sha` (§9). One repository, one commit, one sha, and it is the same
+`python3 "<plugin>/scripts/adw-contract.py" sha` (§9). One repository, one commit, one sha, and it is the same
 value `CONTRACT_SHA` carries in the evidence block. A tree sha, or a `%h` over a directory, is not
 this stamp and must not be printed as one.
 

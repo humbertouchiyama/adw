@@ -9,8 +9,8 @@
 Every repo-specific value the shared agent contract needs. One of these lives in each repo that
 runs `/adw:init`, `/adw:build`, `/adw:pr-ready` or `/adw:code-review`; the contract files themselves
 (`adw-core.md`, `adw-init.md`, `adw-build.md` and its `adw-build-*.md` parts, `pr-ready.md`, `review-core.md`,
-`code-review.md`, `cleanup.md`, `adw-dispatch.md`) live in the `adw` repository and are fetched,
-never copied.
+`code-review.md`, `cleanup.md`, `adw-dispatch.md`) ship in the `adw` plugin and are
+never copied into a repo.
 
 The format is prose and tables, not a parsed config. The reader is an agent, so precision matters
 more than syntax.
@@ -72,7 +72,7 @@ conventions and this file wins on commands.
 | **legacy specs dir** (read-only — adw-core §1) | `docs/superpowers/specs/` |
 | **legacy plans dir** (read-only — adw-core §1) | `docs/superpowers/plans/` |
 | **artifact exclusion pathspec** | `':!docs/adw/**' ':!docs/superpowers/**'` — excludes specs+plans from a code diff |
-| **ADW design doc** | `.claude/adw/cache/docs/00-design.md` — fetched with the contract; cited as `design §N` |
+| **ADW design doc** | `<plugin>/docs/00-design.md` — ships with the plugin; cited as `design §N` |
 | **source roots** (a path under one of these is production code) | `src/` `api/` `packages/` `scripts/` `tests/` |
 | **subproject roots** (a spec may cite a path relative to one of these) | `api/` `functions/` `packages/shared/` |
 | **code extensions** | `.ts` `.tsx` `.sql` `.css` `.json` |

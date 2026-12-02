@@ -16,7 +16,7 @@ argument-hint: "[<intent-slug>]"
 > **This session never reads `pr-ready.md` or `review-core.md` whole.** §3.4's verify and §3.6's
 > review are run by dispatched drivers, and each driver reads them in its own window. Where a step
 > of this contract needs one section of `review-core.md` (its §1.2, §4, §9 or §11), it says so, and
-> the session reads that section alone, at that step: `grep -n '^##* §<n> ' <cache>/commands/review-core.md`,
+> the session reads that section alone, at that step: `grep -n '^##* §<n> ' <plugin>/commands/review-core.md`,
 > then Read from that line up to the next heading of the same level. The brief floor (§11) is read
 > this way once per run (adw-core §8).
 >

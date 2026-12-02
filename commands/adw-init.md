@@ -497,7 +497,7 @@ with the most to discover), so blocking on it is a pure loss every time.
 > `Checks` line cites them), and (bugs) root cause with
 > evidence. When `.claude/repo-profile.md` has a §23 and the intent has `designs:`, the spec also
 > carries a `## Visual scope` table in the shape of `/adw:build` §3.2a (read it in
-> `<plugin>/commands/adw-build-visual.md`): one `V` row for each state and area that the change
+> `<plugin>/commands/adw-build-visual.md`, `<plugin>` written out as an absolute path): one `V` row for each state and area that the change
 > alters, one `G` row for each area next to the change that must not alter, each crop measured on
 > the design image as `repo-profile §23` Size says (never guessed), each `limit` from §23
 > Limits, and in `check` one plain sentence of what the owner should see in that area

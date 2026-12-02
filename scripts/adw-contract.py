@@ -68,7 +68,7 @@ def main(argv):
         print("plugin-version " + version(r))
         print("contract " + (sha or UNKNOWN))
         if not sha:
-            print("⚠ contract sha unknown: the install is not in installed_plugins.json and the folder is not a git checkout")
+            print("⚠ ADW plugin: contract sha unknown: the install is not in installed_plugins.json and the folder is not a git checkout")
     return 0
 
 
