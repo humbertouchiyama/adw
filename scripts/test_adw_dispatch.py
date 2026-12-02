@@ -341,6 +341,19 @@ class Prompt(Base):
                 self.assertIn("refused", r.stderr)
         self.assertEqual(self.calls(), [])
 
+    def test_check_refuses_a_surface_answer_and_types_nothing(self):
+        for line in ("approve", "specs only", "you decide", "Q3: no", "yes", "yes please", "ok, approve", "I approve", "go for it", "build it", "note\napprove"):
+            with self.subTest(line=line):
+                r = self.run_cli("check", line)
+                self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+                self.assertIn("refused", r.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_check_passes_an_ordinary_line_and_needs_no_herdr(self):
+        r = self.run_cli("check", "rebase on develop first")
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "ok"), r.stderr)
+        self.assertEqual(self.calls(), [])
+
     def test_a_line_that_only_starts_like_a_word_is_sent(self):
         for line in ("go check PR 12 first", "3 units look fine, keep going", "okay so the base moved",
                      "2026-11-27 log is in the brief", "building u3 failed, read the PR body",

@@ -21,7 +21,7 @@ to no product. Repositories that run ADW enable it as a Claude Code plugin; they
 | `commands/code-review.md` | Review a PR against the consuming repo's conventions. |
 | `commands/cleanup.md` | Clear stale worktrees, branches and disposable state. |
 | `commands/adw-dispatch.md` | Hand an intent to a new herdr pane beside the caller, with a brief, a ledger row and an optional one-line reply. |
-| `scripts/adw-dispatch.py` | The mechanics of `adw-dispatch`: pane placement, the reply, the ledger, and `prompt`, which types the owner's line into a child's pane and refuses one that could answer its approval surface. Run from `<plugin>/scripts/`. |
+| `scripts/adw-dispatch.py` | The mechanics of `adw-dispatch`: pane placement, the reply, the ledger, `check` (does this line answer the approval surface?), and `prompt`, the keystroke fallback, which types the owner's line into a child's pane and refuses one that could answer its approval surface. Run from `<plugin>/scripts/`. |
 | `scripts/adw-state.py` | `/adw:build`'s per-PR state, by code: `boundary` evaluates §3's six progress conditions on a row log in `<git-common-dir>/adw-runs/<slug>/`, `evidence` writes one evidence-block row and checks the body it reads back, `label` adds a label and reads it back. Each prints one line the orchestrator acts on. |
 | `scripts/adw-cleanup.py` | `/adw:cleanup`'s worktree and branch buckets (its Phase 2 table) and their removal. It prints the plan and saves it, and `--execute` deletes only what that saved plan showed, after classifying again. §18's disposable state stays in `/adw:cleanup`'s prose: its commands are repo-specific. |
 | `scripts/adw-run-clean.py` | Removes what one `/adw:build` run left on disk (its worktrees, and the Xcode DerivedData they left) and nothing else. Run from `<plugin>/scripts/` at `adw-build` Phase 5. |
@@ -120,8 +120,9 @@ Once per machine: `gh auth login`, `gh auth setup-git`, and `claude plugin insta
 
 The hooks enforce with code the Never rules that prompts broke: `git stash` (the stash is shared by
 every worktree), a `gh pr merge` the model types (every run merge goes through `adw-merge-gate.py
-merge`, which checks first), typing into a herdr pane (a line for a child goes through
-`adw-dispatch.py prompt`), and EnterWorktree from a subagent. `adw-continue.py` blocks a stop, once,
+merge`, which checks first), typing into a herdr pane (the hook denies the typing; a line for a child goes through
+the SendMessage tool after `adw-dispatch.py check`, which only the contract orders: no hook gates SendMessage. The
+fallback is `adw-dispatch.py prompt`), and EnterWorktree from a subagent. `adw-continue.py` blocks a stop, once,
 when the last message prints `Next: nothing — building` or `gate skipped —` and calls no tool: the
 run says it goes on, so it must. `adw-compact.py` runs after a compaction inside a run (an
 `adw-runs/<slug>/` folder or an `adw-*` worktree) and names the contract files to read again. They
