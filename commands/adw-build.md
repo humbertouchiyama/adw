@@ -35,7 +35,7 @@ entry: read it whole first. It holds the rules for every phase and the map below
 are in the same folder (`.claude/adw/cache/commands/`). At each step the last column names, read
 that file in full, unless this session read it already and has not been compacted since. A
 citation of `adw-build §<n>` or `adw-build Phase <n>`, here or in any other contract file, means
-the section this map places.
+the section the list below places.
 
 | Sections | File | Read it |
 |---|---|---|
@@ -47,6 +47,38 @@ the section this map places.
 
 Each part file says at its end which file comes next. A run that never meets a condition in the
 last column never reads that file.
+
+Where each section is, by the id other files cite it with:
+
+**Phase 0 — resolve the contract** · `adw-build-start.md`
+
+**Phase 1 — scheduling** · `adw-build-start.md`
+
+**Phase 2 — worktree provisioning** · `adw-build-start.md`
+
+**Phase 3 — the per-PR loop** · `adw-build-loop.md`; §3 is its body before §3.1
+
+**§3.1 Implement** · `adw-build-loop.md`
+
+**§3.2 Gates** · `adw-build-loop.md`
+
+**§3.2a Visual verify** · `adw-build-visual.md`
+
+**§3.3 Environment faults** · `adw-build-loop.md`
+
+**§3.4 Verify** · `adw-build-loop.md`
+
+**§3.5 Open the PR** · `adw-build-loop.md`
+
+**§3.6 Review loop** · `adw-build-loop.md`
+
+**§3.7 Terminal states** · `adw-build-loop.md`
+
+**§3.8 App smoke** · `adw-build-smoke.md`
+
+**Phase 4 — chain close** · `adw-build-close.md`
+
+**Phase 5 — run report** · `adw-build-close.md`
 
 **Input:** `$ARGUMENTS` = intent-slug. Empty → list candidate intents by header
 (`grep -rl '^intent: ' <specs-dir> <legacy-specs-dir> | xargs grep -h '^intent: ' | sort -u`;

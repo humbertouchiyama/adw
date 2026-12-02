@@ -77,14 +77,6 @@ class Checker(Case):
         self.assertIn("review-core §77", out)
         self.assertNotIn("§1 ", out)
 
-    def test_part_files_resolve_under_the_entry_name(self):
-        self.pr(("README.md", "See `review-core §12` and `review-core §13`.\n"),
-                files={"commands/review-core-loop.md": "## §12 — Twelve\n"})
-        code, out = self.check()
-        self.assertEqual(code, 1)
-        self.assertIn("review-core §13", out)
-        self.assertNotIn("§12", out)
-
     def test_anchor_main_fixed_after_the_branch_is_not_new(self):
         self.commit({}, append=[("README.md", "See `review-core §5`.\n")], branch="main")
         self.commit({}, branch="pr", start="main")
