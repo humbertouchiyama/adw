@@ -96,10 +96,11 @@ global command (`~/.claude/commands/`), in a session that has no repo settings: 
 sessions, register the same entry in `~/.claude/settings.json`, with the absolute path of a copy
 of the hook.
 
-**If `.claude/commands/` already holds real command files, diff before you overwrite.** The `cp`
-above replaces them. A repo that had customised one of these — a `code-review.md` carrying its own
-convention rules, say — loses that content silently. AXCMedApp's was 297 lines of Kotlin rules; they
-had to be rehomed into its `audit.sh` and `repo-profile §16` before the stub could land.
+**If `.claude/commands/` already holds real command files, the fetch leaves them alone.** It installs
+only the stubs that are missing and reports the rest, so a repo that had customised one of these — a
+`code-review.md` carrying its own convention rules, say — keeps it. Diff each reported file before
+you adopt the upstream stub by hand: that copy replaces it. AXCMedApp's was 297 lines of Kotlin rules;
+they had to be rehomed into its `audit.sh` and `repo-profile §16` before the stub could land.
 
 Then write `.claude/repo-profile.md`. Start from `docs/repo-profile-EXAMPLE.md` and replace every
 value; the section numbers are anchors and must not be renumbered. A contract file that cites a
@@ -126,7 +127,9 @@ honest residual of keeping a bootstrap out-of-band.
 
 Every stub runs `fetch.sh` first, so the sync happens the first time any installed ADW command runs
 in a repo. A repo whose `fetch.sh` predates this sync needs one manual `cp` of the new `fetch.sh`
-(the old script prints the command). Restart the session after a new stub lands: Claude Code lists
+(the old script prints the command). Its stubs have no manifest row, so a stub that differs from
+upstream is reported as `differs from upstream, and this script never installed it`, with the command
+to adopt it once you have diffed it. Restart the session after a new stub lands: Claude Code lists
 commands at start.
 
 ## How a run resolves the contract

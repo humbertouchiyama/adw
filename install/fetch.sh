@@ -34,7 +34,7 @@ stamp() { git -C "$CACHE" log -1 --format='%h' 2>/dev/null; }
 # tracked file behind the author's back.
 sync_loader() {
   up="$CACHE/install"; cmds="$(cd "$DIR/.." 2>/dev/null && pwd)/commands"; man="$DIR/stubs.manifest"
-  drift=""; missing=""; have=""; added=""; updated=""; newman=""
+  drift=""; missing=""; have=""; added=""; updated=""; newman=""; unknown=""
   [ -d "$up" ] || return 0
   mkdir -p "$cmds"
   cmp -s "$DIR/fetch.sh" "$up/fetch.sh" 2>/dev/null || drift="fetch.sh"
@@ -54,9 +54,14 @@ sync_loader() {
         cp "$s" "$dest" && { updated="$updated $n"; newman="$newman$n $h
 "; }
       else
-        drift="$drift commands/$n"
-        [ -z "$prev" ] || newman="$newman$n $prev
+        if [ -n "$prev" ]; then
+          drift="$drift commands/$n"
+          newman="$newman$n $prev
 "
+        else
+          # no manifest row: installed before the manifest existed (the old README cp), or customised
+          unknown="$unknown $n"
+        fi
       fi
     fi
   done
@@ -78,11 +83,15 @@ sync_loader() {
     cmp -s "$DIR/../agents/$n" "$g" 2>/dev/null || drift="$drift agents/$n"
   done
   printf '%s' "$newman" > "$man"
-  [ -z "$added" ] || echo "adw: installed stubs into $cmds:$added" >&2
+  [ -z "$added" ] || echo "adw: installed stubs into $cmds:$added (restart the session: Claude Code lists commands at start)" >&2
   [ -z "$updated" ] || echo "adw: updated stubs in $cmds:$updated" >&2
   # A repo that had no stub before this run is mid-install (the README copies the hooks and agents
   # after the first fetch): say nothing about a missing hook or agent.
   [ -z "$have" ] || drift="$drift$missing"
+  if [ -n "$unknown" ]; then
+    echo "adw: differs from upstream, and this script never installed it (an older install, or a customised file):$unknown" >&2
+    echo "adw: diff each one; if it is unedited, adopt it with: cp '$up/stubs/<name>' '$cmds/<name>' (the next fetch tracks it)" >&2
+  fi
   [ -n "$drift" ] || return 0
   echo "adw: NOT synced (edited locally, or not fetched) —$drift" >&2
   echo "adw: these are copies, so nothing else reports this. Diff against '$up' before overwriting; a customised stub is yours to keep or replace. To copy the rest:" >&2

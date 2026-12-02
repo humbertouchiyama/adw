@@ -1,5 +1,6 @@
 ---
-description: "Short alias for /adw-init: intent → triage → human-approved unit cut → per-unit specs/plans → builds them. Usage: /adw <intent or Trello/Linear card ref>"
+description: "Short alias for /adw-init: intent → triage → human-approved unit cut → per-unit specs/plans → builds them. Usage: /adw [--hold] [--followup <slug>] [--design <path-or-url>] [--force-closed] <intent | card ref>"
+argument-hint: "[--hold] [--followup <slug>] [--design <path-or-url>] [--force-closed] <intent | card ref>"
 ---
 
 # adw — loader (alias of /adw-init)
