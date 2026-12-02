@@ -83,9 +83,10 @@ decide how this behaves:
   an interactive session, with a random delay of up to ten minutes. Without it, update by hand:
   `/plugin marketplace update adw`, or `claude plugin update adw@adw` from a shell.
 - **`enabledPlugins` does not install the plugin.** Each person runs
-  `claude plugin install adw@adw --scope user` once per machine, so every clone and every `adw-*`
-  worktree has it. (A `--scope project` install must be repeated in each clone, and a worktree is
-  its own checkout.)
+  `claude plugin install adw@adw --scope project` once per machine, in a repo that commits the two
+  entries above. A second worktree of that repo ran a command without a second install (checked
+  2026-12-02); a separate clone was not checked. The install may reorder `.claude/settings.json`:
+  discard that change.
 - **A private repo needs a git credential helper**, not a token variable: run `gh auth login` and
   `gh auth setup-git` once per machine. With no helper the background update fails quietly and the old
   copy stays. (`GITHUB_TOKEN` alone does not authenticate it.)
@@ -115,7 +116,7 @@ context.
 
 ## Installing it in a repo
 
-Once per machine: `gh auth login`, `gh auth setup-git`, and `claude plugin install adw@adw --scope user`
+Once per machine: `gh auth login`, `gh auth setup-git`, and `claude plugin install adw@adw --scope project`
 (see above). In the repo, commit the two `.claude/settings.json` entries shown above, add
 the profile (below) and nothing else: no stubs, no hooks, no agent file, no cache.
 
