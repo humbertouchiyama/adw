@@ -32,7 +32,7 @@ loader_drift() {
   cmp -s "$DIR/fetch.sh" "$up/fetch.sh" 2>/dev/null || drift="fetch.sh"
   # A repo that enables the plugin gets the hooks and the agent from it: copies would register twice.
   plugin_on=""
-  grep -qs '"adw@adw"' "$DIR/../settings.json" "$DIR/../settings.local.json" && plugin_on=1
+  grep -hs '"adw@adw"' "$DIR/../settings.json" "$DIR/../settings.local.json" | grep -qv 'false' && plugin_on=1
   for s in "$up"/stubs/*.md; do
     [ -f "$s" ] || continue
     n=$(basename "$s")
@@ -71,6 +71,10 @@ loader_drift() {
   [ -n "$drift" ] || return 0
   echo "adw: the LOADER is behind $REPO —$drift" >&2
   echo "adw: these are copies, not fetched, so nothing else reports this. Diff before overwriting:" >&2
+  if [ -n "$plugin_on" ]; then
+    echo "adw:   cp '$up/fetch.sh' '$DIR/fetch.sh' && cp '$up'/stubs/*.md '$cmds'/" >&2
+    return 0
+  fi
   echo "adw:   cp '$up/fetch.sh' '$DIR/fetch.sh' && cp '$up'/stubs/*.md '$cmds'/ && mkdir -p '$DIR/hooks' '$DIR/../agents' && cp '$CACHE'/hooks/adw-guard.py '$CACHE'/hooks/adw-continue.py '$CACHE'/hooks/adw-compact.py '$DIR/hooks'/ && cp '$CACHE'/agents/*.md '$DIR/../agents'/" >&2
 }
 
