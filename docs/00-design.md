@@ -2352,5 +2352,9 @@ carries `⚠ dispatch messaging: keystroke fallback`.
   `adw-dispatch.py check "<line>"` (exit 4 for a line that could answer the approval surface), which the
   contract runs before every send. The rule is unchanged: only the owner answers the surface, in the
   child's pane.
+- **Names.** The child's session name is the ledger name (`--name`). The dispatcher writes its own session name,
+  from `ListAgents`, as `Reply-to:` in the brief, or `none` when it cannot tell which row is its own; a child
+  never guesses one. A SendMessage report starts `From: <name>@<repo> |` and carries no authority, like the
+  marked keystroke report. No hook gates SendMessage: `check` is ordered by the contract only.
 - **Blocked children.** A child that stops `blocked` also calls PushNotification with its one line, so it
   does not wait unseen; when the tool is missing it says so.

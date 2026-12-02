@@ -120,8 +120,9 @@ Once per machine: `gh auth login`, `gh auth setup-git`, and `claude plugin insta
 
 The hooks enforce with code the Never rules that prompts broke: `git stash` (the stash is shared by
 every worktree), a `gh pr merge` the model types (every run merge goes through `adw-merge-gate.py
-merge`, which checks first), typing into a herdr pane (a line for a child goes through
-the SendMessage tool or, as the fallback, `adw-dispatch.py prompt`), and EnterWorktree from a subagent. `adw-continue.py` blocks a stop, once,
+merge`, which checks first), typing into a herdr pane (the hook denies the typing; a line for a child goes through
+the SendMessage tool after `adw-dispatch.py check`, which only the contract orders: no hook gates SendMessage. The
+fallback is `adw-dispatch.py prompt`), and EnterWorktree from a subagent. `adw-continue.py` blocks a stop, once,
 when the last message prints `Next: nothing — building` or `gate skipped —` and calls no tool: the
 run says it goes on, so it must. `adw-compact.py` runs after a compaction inside a run (an
 `adw-runs/<slug>/` folder or an `adw-*` worktree) and names the contract files to read again. They

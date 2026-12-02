@@ -251,8 +251,9 @@ def cmd_reply(a):
 SURFACE_ANSWER = re.compile(
     r"^(?:approved?|specs\s+only|re-?cut|merge\s+(?:auto|hold)|(?:you|critically|please)\s+decide|"
     r"use\s+your\s+judge?ment)\b"
+    r"|\bapprove[ds]?\b|\bspecs\s+only\b"
     r"|^(?:build|decide|detail|regroup|new\s+intent|go|go\s+ahead|y|yes|yep|ok|okay|proceed|continue|"
-    r"lgtm|ship\s+it|sounds\s+good)\W*$"
+    r"lgtm|ship\s+it|sounds\s+good|yes\s+please|sure|do\s+it|go\s+for\s+it|ship|merge\s+it|build\s+it)\W*$"
     r"|^regroup\s+u\d|^depth\s+u\d|^shape\s+[\"'“]?u\d|^reopen\s+q?\d"
     r"|^q?\d{1,2}\s*(?:$|[-:=,]|\)\s)"
     r"|^q\d+\b",
