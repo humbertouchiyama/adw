@@ -495,7 +495,7 @@ with the most to discover), so blocking on it is a pure loss every time.
 > record it in the spec under its `QN` id. The spec body
 > states: the problem, the change, acceptance criteria numbered `AC 1`, `AC 2`, … (adw-build §3.5's
 > `Checks` line cites them), and (bugs) root cause with
-> evidence. When `<profile>` has a §23 and the intent has `designs:`, the spec also
+> evidence. When the profile files (`<profile>`: the paths listed here, written out by the orchestrator) have a §23 and the intent has `designs:`, the spec also
 > carries a `## Visual scope` table in the shape of `/adw:build` §3.2a (read it in
 > `<plugin>/commands/adw-build-visual.md`, `<plugin>` written out as an absolute path): one `V` row for each state and area that the change
 > alters, one `G` row for each area next to the change that must not alter, each crop measured on
@@ -624,7 +624,7 @@ sonnet agents on code. The prompt:
 > narrow ≠ vacuous — run-2's verify covered 1 of 7 files and passed every check), redundancy
 > past the artifact budget (`redundancy`: plan restating spec; full-code transcription). Also
 > name every trap domain this change touches that no acceptance criterion mentions
-> (`trap domain`) — every domain `<profile>` §11 declares, plus the
+> (`trap domain`) — every domain the profile files (`<profile>`: the paths listed here, written out by the orchestrator) §11 declare, plus the
 > date-only-vs-timestamp distinction inside the date/TZ one. Report findings only — do not edit.
 > Return one line per finding and nothing else: `<category> | <artifact path:line> | <evidence:
 > the file:line, command or AC that shows it> | <fix, one sentence>`, with the category from the

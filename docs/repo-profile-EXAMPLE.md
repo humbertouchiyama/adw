@@ -483,7 +483,7 @@ Read by `/adw:code-review` Phase 3. Each row scores at most once.
 | `api/src/routes/` touched | +2 | Route/endpoint changes |
 | Root config touched (`package.json`, `tsconfig*.json`, `vite.config*`, `drizzle.config*`) | +3 | Build/type/migration tooling |
 | `.github/workflows/` touched | +5 | Ships to an environment, and NO other gate reads these files. Crosses the threshold alone, deliberately |
-| `.claude/commands/`, `.claude/skills/` or a root `.claude/*.md` | +3 | Affects every future agent run — the `.claude/adw/profile/**` and `.claude/rules/adw-rules-*.md` entries cover the profile files |
+| `.claude/commands/`, `.claude/skills/`, a root `.claude/*.md`, `.claude/adw/profile/` or `.claude/rules/adw-rules-*.md` | +3 | Affects every future agent run — the `.claude/adw/profile/**` and `.claude/rules/adw-rules-*.md` entries cover the profile files |
 | New feature (>3 added files) | +2 | `git diff --diff-filter=A --name-only` |
 | >500 lines changed | +2 | `--stat` |
 | >10 files changed | +1 | `--name-only` count |
