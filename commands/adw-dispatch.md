@@ -20,7 +20,7 @@ DISPATCH="<plugin>/scripts/adw-dispatch.py"
 ```
 
 `launch` copies it to `~/.claude/adw-dispatch/adw-dispatch.py`. **Every brief names that copy**,
-never `$DISPATCH`: the child may run in a repo that has no cache, and your worktree may be gone
+never `$DISPATCH`: the child may run in a repo where the plugin is not at the same path, and your worktree may be gone
 when it reports. Write it into the brief fully expanded, with no `~` and no variable:
 
 ```

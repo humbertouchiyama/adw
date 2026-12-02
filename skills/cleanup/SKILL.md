@@ -17,7 +17,7 @@ in this repo.
    contract; this one only points at it and binds nothing. Reading a summary of it, or acting on what
    you remember of it, is the one failure this design cannot detect.
 2. While reading it: every `repo-profile §N` resolves to `.claude/repo-profile.md` in THIS repo, every
-   `design §N` to `<plugin>/docs/00-design.md`, and `CONTRACT_SHA` is the `contract` line above (when that line did not expand, run `python3 "<plugin>/scripts/adw-contract.py" sha`).
+   `design §N` to `<plugin>/docs/00-design.md`, and `CONTRACT_SHA` is the `contract` line above (when that line did not expand, take `<plugin>` from the `ADW plugin root` line the SessionStart hook put in this session's context and run `python3 "<plugin>/scripts/adw-contract.py" sha`).
 3. When the session context carries a line that starts `⚠ ADW plugin`, the run report carries it as it
    is (adw-core §9).
 

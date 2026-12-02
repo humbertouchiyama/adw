@@ -31,7 +31,7 @@ import sys
 STASH = ("adw-guard: `git stash` is denied. The stash is shared by every worktree of this repo, so it "
          "can take or drop another session's work (adw-build \"Never\"). Commit on your own branch instead.")
 MERGE = ("adw-guard: a typed `gh pr merge` is denied. Merge with the plugin's "
-         "`<plugin>/scripts/adw-merge-gate.py merge` (adw-build §3.7: the gate; `--sub` for a sub-PR; `--owner` "
+         "`<plugin>/scripts/adw-merge-gate.py merge` (`<plugin>` is the `plugin-root` / `ADW plugin root` path in your context) (adw-build §3.7: the gate; `--sub` for a sub-PR; `--owner` "
          "after the owner said merge), which merges only after its own checks. Otherwise print "
          "`! gh pr merge …` for the owner to run.")
 HERDR = ("adw-guard: typing into a pane with herdr is denied. Send the owner's line with "
