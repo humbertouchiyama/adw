@@ -82,14 +82,13 @@ decide how this behaves:
   `"autoUpdate": true` on the `extraKnownMarketplaces` entry does. It runs after the first message of
   an interactive session, with a random delay of up to ten minutes. Without it, update by hand:
   `/plugin marketplace update adw`, or `claude plugin update adw@adw` from a shell.
-- **`enabledPlugins` does not install the plugin.** Each person runs
-  `claude plugin install adw@adw --scope project` once per machine, in a repo that commits the two
-  entries above. A second worktree of that repo ran a command without a second install (checked
-  2026-12-02); a separate clone was not checked. The install may reorder `.claude/settings.json`:
-  discard that change.
-- **A private repo needs a git credential helper**, not a token variable: run `gh auth login` and
-  `gh auth setup-git` once per machine. With no helper the background update fails quietly and the old
-  copy stays. (`GITHUB_TOKEN` alone does not authenticate it.)
+- **`enabledPlugins` does not install the plugin.** Each person installs it once per machine, at user
+  scope (see "Setting up a machine"). A project-scope install is recorded for one repo path: a second
+  worktree of that repo loads it, a separate clone or another repo does not (checked 2026-12-02).
+- **This repo is public**, so a machine needs no GitHub login to install or update it. A fork that is
+  private needs a git credential helper, not a token variable: `gh auth login` and `gh auth setup-git`.
+  With no helper the background update fails quietly and the old copy stays. (`GITHUB_TOKEN` alone does
+  not authenticate it.)
 
 A new version is picked up by the `version` in `.claude-plugin/plugin.json` and nothing else. Push a
 change without raising it and nobody receives it. So **every PR that changes what the plugin ships
@@ -114,11 +113,26 @@ a skill reads, so the contract says `<plugin>` and the session takes the path fr
 the entry skill prints (`plugin-root <path>`); the SessionStart hook also puts it in every session's
 context.
 
+## Setting up a machine
+
+Once per person and machine, from any shell. The second line adds the marketplace; without it the install
+fails with `Plugin "adw" not found in marketplace "adw"`.
+
+```bash
+claude plugin marketplace add humbertouchiyama/adw
+claude plugin install adw@adw --scope user
+```
+
+A user-scope install turns ADW on in **every** repo on the machine, including its hooks (they deny `git stash`
+and a typed `gh pr merge` everywhere). To keep it off elsewhere, run `claude plugin disable adw@adw --scope user`
+after the install: a repo that commits the two entries below still loads it, and other repos do not (checked
+2026-12-02, and a second repo that committed the entries loaded it too). Update by hand with
+`claude plugin update adw@adw`.
+
 ## Installing it in a repo
 
-Once per machine: `gh auth login`, `gh auth setup-git`, and `claude plugin install adw@adw --scope project`
-(see above). In the repo, commit the two `.claude/settings.json` entries shown above, add
-the profile (below) and nothing else: no stubs, no hooks, no agent file, no cache.
+Commit the two `.claude/settings.json` entries shown above, add the profile (below) and nothing else: no
+stubs, no hooks, no agent file, no cache. Each person who works in the repo does "Setting up a machine" once.
 
 The hooks enforce with code the Never rules that prompts broke: `git stash` (the stash is shared by
 every worktree), a `gh pr merge` the model types (every run merge goes through `adw-merge-gate.py
@@ -129,7 +143,7 @@ when the last message prints `Next: nothing — building` or `gate skipped —` 
 run says it goes on, so it must. `adw-compact.py` runs after a compaction inside a run (an
 `adw-runs/<slug>/` folder or an `adw-*` worktree) and names the contract files to read again. They
 bind the main session and every subagent. The owner's own `! <command>` lines never reach them. A
-plugin enabled at user scope covers a `/adw:dispatch` run from any folder.
+plugin installed at user scope covers a `/adw:dispatch` run from any folder.
 
 Then write the profile. Start from `docs/repo-profile-EXAMPLE.md`: `python3 <plugin>/scripts/adw_profile.py split --from
 docs/repo-profile-EXAMPLE.md --to .` cuts it into the layout below, and you replace every value. The section numbers
@@ -161,7 +175,7 @@ accepts either (`scripts/adw_profile.py` joins the files before the section pars
 
 A repo that ran the stubs and `fetch.sh` moves once:
 
-1. Do the machine steps above, then commit the two `.claude/settings.json` entries.
+1. Commit the two `.claude/settings.json` entries, and do "Setting up a machine" if you have not.
 2. Delete `.claude/adw/fetch.sh`, `.claude/adw/cache/`, `.claude/adw/stubs.manifest`, the stubs in
    `.claude/commands/` (`adw-init.md`, `adw-build.md`, `adw-dispatch.md`, `adw-core.md`, `pr-ready.md`,
    `review-core.md`, `code-review.md`, `cleanup.md`, `adw.md`), `.claude/adw/hooks/`, the three copied
