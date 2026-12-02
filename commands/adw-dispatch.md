@@ -143,10 +143,15 @@ The Rules lines, verbatim:
 - Always — `Never merge a PR unless the Intent says so in those words, or adw-build §3.7's gate merges it.`
 - Always — `When you stop, for any reason, run:
   python3 "<CHILD_DISPATCH>" finish <name> <done|blocked|failed> "<PR URL or report path>"`
-- `Reply: notify` or `monitor` — `Then run:
-  python3 "<CHILD_DISPATCH>" reply "<HERDR_PANE_ID>" "From: <name>@<repo> | <status> | <one line> | <PR URL or path>"`
+- `Reply: notify` or `monitor` — `Then send your reply with the SendMessage tool, to the session
+  named <your-name> (the From: line above): "From: <name>@<repo> | <status> | <one line> | <PR URL or path>".
+  The harness labels it as another session's message, not the owner's, and it queues until read. If
+  SendMessage is not available, or answers that no session has that name, run instead:
+  python3 "<CHILD_DISPATCH>" reply "<HERDR_PANE_ID>" "From: <name>@<repo> | <status> | <one line> | <PR URL or path>"
   The script puts a fixed marker in front of the line and skips the reply when your pane no
-  longer runs an agent or waits at a dialog of its own. `status` still shows the result.
+  longer runs an agent or waits at a dialog of its own. `status` still shows the result.`
+- Always — `When you stop as blocked, also call the PushNotification tool with your one line, so the
+  owner sees that you wait. If that tool is not available, say so in your last line.`
 - If either command fails because the script is missing, skip it and say so in your last line.
 
 **Every brief ends with the brief floor** (adw-core §8): read §11 of
@@ -176,6 +181,11 @@ still `idle` 15 seconds after herdr detects it, waits at a prompt of its own (tr
 a permission) and has not read the brief: the script says so and leaves that pane open for the
 owner. A pane with no agent in it after 60 seconds is closed, and so is a child herdr cannot name.
 
+**Check the messaging route.** After the launch prints the pane id, call the `ListAgents` tool once and look
+for `<name>` in it. Listed: the child is reachable by SendMessage, and §7 and the brief's reply rule use it.
+Not listed, or `ListAgents` is not available (it needs Claude Code 2.1.224 or later): messaging is the
+keystroke fallback for this dispatch, and the report (§8) says so. Do not stop for it.
+
 For N dispatches from one command, launch the first as above and each later one with
 `--beside <previous child's pane id> --direction down`, so your pane is halved once.
 
@@ -204,12 +214,16 @@ question that is not the owner's, so what reaches the owner is his, and a dispat
 is not him. This holds in every reply mode. The owner types `approve`, `specs only` and every
 answer to a surface question **in the child's pane himself**; you do not carry them, even word
 for word. What the owner decided before the dispatch goes in the brief. Any other line the
-owner gives you for the child, you may send word for word, with the pane id `launch` printed:
-`python3 "$DISPATCH" prompt "<child pane id>" "<the line>"`. It types the line and submits it in
-one step, and it refuses (exit 4) a line that could answer the approval surface: a gate verb in the
+owner gives you for the child, you may send word for word with the SendMessage tool, to `<name>`:
+first run `python3 "$DISPATCH" check "<the line>"`, which refuses (exit 4) a line that could answer
+the approval surface, and send nothing it refuses. The harness labels the message as another session's,
+never the owner's, and it queues until the child reads it. **Keystroke fallback:** when SendMessage is
+not available, or answers that no session has that name, use
+`python3 "$DISPATCH" prompt "<child pane id>" "<the line>"` with the pane id `launch` printed (§6, the
+report says so). It types the line and submits it in one step, and it refuses the same lines: a gate verb in the
 form the surface takes it (`approve`, `specs only`, `re-cut "…"`, `depth u2 D3`, a bare `build`), a
 delegation (`you decide`), an answer by number (`1- …`, `Q3: no`), or a bare yes. A refused line is the owner's
-to type in the child's pane: say so, and never send it another way. Exit 5 means it was not
+to type in the child's pane: say so, and never send it another way, by either route. Exit 5 means it was not
 delivered: no agent runs in that pane, or the child waits at a dialog (`agent_blocked`). Tell the
 owner, and never type into that pane another way. Never call `herdr agent prompt`, `send-keys`,
 `send-text` or `pane run` yourself: where the `adw-guard` hook is installed (README, "Installing it
@@ -223,4 +237,5 @@ Per dispatch, exactly:
 dispatched <name>@<repo> (pane <id>) — Task: <task>, Reply: <reply>, Model: <tier>
 brief: <path>
 defaults taken: <list, or "none">
+⚠ dispatch messaging: keystroke fallback   ← only when §6's ListAgents check did not find <name>
 ```

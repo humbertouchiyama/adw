@@ -7,7 +7,7 @@ keep the ledger.
 
 Exit codes: 0 ok · 1 not inside herdr, or a bad path or name · 2 bad flag or value (argparse) ·
 3 the launch failed (the `failed` ledger row and the message say why) · 4 `prompt` refused a line that
-could answer the child's approval surface · 5 `prompt` was not delivered (herdr's message says why).
+could answer the child's approval surface, or `check` found a line that could · 5 `prompt` was not delivered (herdr's message says why).
 """
 import argparse
 import datetime
@@ -285,6 +285,16 @@ def cmd_prompt(a):
     print("prompted")
 
 
+def cmd_check(a):
+    """Exit 4 when the line could answer the child's approval surface. For a line sent with SendMessage:
+    that path types nothing, so this check is the only gate on it."""
+    hit = surface_answer(a.text)
+    if hit is not None:
+        die(f"refused: `{hit[:80]}` could answer the child's approval surface. The owner types that "
+            f"in the child's pane.", code=4)
+    print("ok")
+
+
 def cmd_finish(a):
     last = None
     for r in read_rows():
@@ -357,6 +367,10 @@ def main(argv=None):
     s.add_argument("pane")
     s.add_argument("text")
     s.set_defaults(fn=cmd_prompt)
+
+    s = sub.add_parser("check")
+    s.add_argument("text")
+    s.set_defaults(fn=cmd_check)
 
     s = sub.add_parser("finish")
     s.add_argument("name")

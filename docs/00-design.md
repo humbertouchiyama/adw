@@ -2338,3 +2338,19 @@ plugin; a consuming repo commits two `settings.json` entries and its own profile
 - **What it costs.** A PR that changes a shipped file must raise `version`, or nobody gets it
   (`scripts/check-version-bump.py`). Auto-update is off by default for a private marketplace:
   `autoUpdate: true` in each repo's settings turns it on.
+
+### 2026-12-02 — dispatch messaging through SendMessage (plugin version 2.1.0)
+
+A new entry; nothing above is rewritten. `/adw:dispatch` sends a child its lines with the SendMessage
+tool, to the ledger name the launcher already gives the session (`--name`), and a child reports back the
+same way. The message arrives labelled as another session's, never the owner's, can be multi-line and
+queues until read. The keystroke path (`adw-dispatch.py prompt`, `reply`) stays as the fallback, used when
+SendMessage is missing, `ListAgents` does not list the name after launch, or the send fails; the report then
+carries `⚠ dispatch messaging: keystroke fallback`.
+
+- **The surface gate.** A SendMessage types nothing, so the `SURFACE_ANSWER` refusal moved to a subcommand,
+  `adw-dispatch.py check "<line>"` (exit 4 for a line that could answer the approval surface), which the
+  contract runs before every send. The rule is unchanged: only the owner answers the surface, in the
+  child's pane.
+- **Blocked children.** A child that stops `blocked` also calls PushNotification with its one line, so it
+  does not wait unseen; when the tool is missing it says so.

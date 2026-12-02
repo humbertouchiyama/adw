@@ -13,8 +13,8 @@ It denies:
   `adw-merge-gate.py merge`, which merges only after its own checks (adw-build §3.7). The owner merges
   by hand with `! gh pr merge …`, which no hook sees.
 - `herdr` commands that type into a pane (`agent prompt`, `agent send-keys`, `pane send-text`,
-  `pane send-keys`, `pane run`): a line for a child goes through `adw-dispatch.py prompt`, which
-  refuses an answer to the child's approval surface (adw-dispatch §7).
+  `pane send-keys`, `pane run`): a line for a child goes through the SendMessage tool (after `adw-dispatch.py check`), or, as the fallback,
+  `adw-dispatch.py prompt`; both refuse an answer to the child's approval surface (adw-dispatch §7).
 - EnterWorktree from a subagent: the orchestrator gives each subagent its worktree (adw-build "Never").
 - For an `adw-reader` agent (agents/adw-reader.md, named in the hook input's `agent_type`):
   also `git commit`, `git push`, and the `gh` calls that write to a PR, an issue or a release.
@@ -34,8 +34,9 @@ MERGE = ("adw-guard: a typed `gh pr merge` is denied. Merge with the plugin's "
          "`<plugin>/scripts/adw-merge-gate.py merge` (`<plugin>` is the `plugin-root` / `ADW plugin root` path in your context) (adw-build §3.7: the gate; `--sub` for a sub-PR; `--owner` "
          "after the owner said merge), which merges only after its own checks. Otherwise print "
          "`! gh pr merge …` for the owner to run.")
-HERDR = ("adw-guard: typing into a pane with herdr is denied. Send the owner's line with "
-         "`python3 \"$DISPATCH\" prompt <pane> \"<line>\"` (adw-dispatch §7), which refuses a line "
+HERDR = ("adw-guard: typing into a pane with herdr is denied. Send the owner's line with the "
+         "SendMessage tool, after `python3 \"$DISPATCH\" check \"<line>\"`; only when SendMessage is not available use "
+         "`python3 \"$DISPATCH\" prompt <pane> \"<line>\"` (adw-dispatch §7). Both refuse a line "
          "that could answer a child's approval surface.")
 # The plugin's agent reaches the hook as `adw:adw-reader` (plugin name first, probed on Claude Code
 # 2.1.334); a repo that copies the file into .claude/agents/ reaches it as `adw-reader`.
