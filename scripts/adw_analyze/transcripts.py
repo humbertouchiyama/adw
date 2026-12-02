@@ -38,7 +38,7 @@ CAPTURES = [
     re.compile(r"\.claude/worktrees/([A-Za-z0-9._+-]+)"),
     re.compile(r"\badw/([a-z0-9][a-z0-9.+-]+)"),
     re.compile(r"\[adw ([a-z0-9][a-z0-9.-]+)"),
-    re.compile(r"/adw(?:-init|-build|-resume|-close|-smoke)?\s+([a-z0-9][a-z0-9-]+)"),
+    re.compile(r"/adw(?:-init|-build|-resume|-close|-smoke|:init|:build)?\s+([a-z0-9][a-z0-9-]+)"),  # the plugin names (/adw:build) and the stub names
 ]
 DENIALS = [
     ("doesn't want to proceed", "user_rejected"),

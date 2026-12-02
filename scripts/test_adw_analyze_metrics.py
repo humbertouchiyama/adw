@@ -334,7 +334,7 @@ class AutoMerge(unittest.TestCase):
 class Build(TmpCase):
     def test_build_facts_reads_files_and_drops_the_analyzer(self):
         projects = self.mkdir("projects")
-        write_session(projects, "-app", "m1", [user_prompt("2026-10-05T08:00:00Z", "/adw-build alpha", gitBranch="adw/alpha")] +
+        write_session(projects, "-app", "m1", [user_prompt("2026-10-05T08:00:00Z", "/adw:build alpha", gitBranch="adw/alpha")] +
                       [assistant(f"2026-10-05T08:{i:02d}:30Z", f"m{i}", tools=[tool_use(f"t{i}", "Bash", command="git -C .claude/worktrees/adw-alpha-u01 status")])
                        for i in range(25)])
         write_subagent(projects, "-app", "m1", "a1", [assistant("2026-10-05T09:00:00Z", "x1")], "t0")

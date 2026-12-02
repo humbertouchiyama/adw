@@ -1,9 +1,9 @@
 ---
-description: "ADW entry point: intent (or a Trello/Linear card ref) → triage → human-approved unit cut → per-unit specs/plans → builds them. `approve` at the gate runs /adw-build in the same session; `specs only` stops after the specs. Usage: /adw-init [--hold] [--followup <slug>] [--design <path-or-url>] [--force-closed] <intent | card ref>"
+description: "ADW entry point: intent (or a Trello/Linear card ref) → triage → human-approved unit cut → per-unit specs/plans → builds them. `approve` at the gate runs /adw:build in the same session; `specs only` stops after the specs. Usage: /adw:init [--hold] [--followup <slug>] [--design <path-or-url>] [--force-closed] <intent | card ref>"
 argument-hint: "[--hold] [--followup <slug>] [--design <path-or-url>] [--force-closed] <intent | card ref>"
 ---
 
-# /adw-init — from intent to contract, and on into the build
+# /adw:init — from intent to contract, and on into the build
 
 > **Phase 0 reads [`adw-core.md`](adw-core.md) first** — artifact paths (§1), spec-header
 > schema (§2), depth ladder (§3), packaging rules (§4), approval-surface and handoff templates (§7), dispatch tier
@@ -13,9 +13,9 @@ argument-hint: "[--hold] [--followup <slug>] [--design <path-or-url>] [--force-c
 > design doc `repo-profile §2` names, §3. This file owns only the init-specific flow.
 > Phase 0 also records the session's own tier as `ORCH_TIER` (adw-core §8 — read from this
 > session's system prompt); above sonnet it prints on the approval surface as a `⚠` line and
-> `/adw-build` carries it into every PR body.
+> `/adw:build` carries it into every PR body.
 >
-> **This file lives in the `adw` repository and is fetched, not copied** (adw-core §9). It is
+> **This file ships in the ADW plugin, not in this repo** (adw-core §9). It is
 > repo-agnostic: every value that could differ between repos is in `repo-profile.md`.
 
 **Input:** `$ARGUMENTS` — the intent: free text, a bug list, a report excerpt, a Trello
@@ -70,7 +70,7 @@ them before anything reads the intent.
 **Hard rules**
 - **Phases 0–5 are documents only.** No code edits, no branches, no worktrees — every
   phase in this file runs in the main tree, where all skills exist. **This rule ends at
-  Phase 5 step 3**, which hands control to `/adw-build`; that file owns branches,
+  Phase 5 step 3**, which hands control to `/adw:build`; that file owns branches,
   worktrees and code, under its own rules. The boundary is the handoff, not the end of
   the session — do not read this rule as a reason to stop there. (It is stated this way
   because the v2.15 contract said "documents only" at the top and "continue into build"
@@ -86,15 +86,15 @@ them before anything reads the intent.
   nothing waits:** Phase 2's skip test skips the gate, the surface still prints, and the intent
   the owner started is the approval.
 - **After a compaction, re-read before the next action.** A context that opens with a summary has
-  lost this file's text. Read again, from the contract cache, the phase you are in (from its
+  lost this file's text. Read again, from `<plugin>/commands/`, the phase you are in (from its
   `## Phase` heading) and adw-core §7, and the frozen proposal file when one exists (Phase 2). The
   `adw-compact` hook names them (README, "Install"); without it, this rule still binds. A summary
   line that conflicts with those files loses.
 - Skill references allowed in produced artifacts and dispatched prompts: plugin skills
   (`superpowers:*`) and tracked commands only. Repo-local symlinked skills
   (`.claude/skills/*` → `.agents/`) are absent in worktrees — a spec or plan that
-  references one hands `/adw-build` an unresolvable dependency.
-- Specs/plans stay UNCOMMITTED in the main tree — `/adw-build` lands each unit's spec
+  references one hands `/adw:build` an unresolvable dependency.
+- Specs/plans stay UNCOMMITTED in the main tree — `/adw:build` lands each unit's spec
   (and its plan file, D3 only) inside that unit's PR and then deletes the main-tree originals (adw-core §1,
   adw-build §3.1); init never commits them, and nothing lingers after a run.
 
@@ -106,10 +106,9 @@ step below, the live-intent search included, uses the built text, and Phase 3 wr
 as the `card:` (the built text need not hold it). Intake stops the run on its own refusals; a run
 it let through skips the connection read below, because Intake already made it.
 
-**Pin the contract first:** `CONTRACT_SHA=$(git -C <cache> log -1 --format=%h)` — the loader stub
-already fetched it (adw-core §9). Substitute the value as a literal; it goes on the handoff and,
-after `approve` or a skipped gate (Phase 2), is the value `/adw-build` carries. There is nothing to check: fetching before
-reading is what the old freshness check could only report on after the fact.
+**Pin the contract first:** `CONTRACT_SHA=$(python3 "<plugin>/scripts/adw-contract.py" sha)` — the plugin
+is already installed (adw-core §9). Substitute the value as a literal; it goes on the handoff and,
+after `approve` or a skipped gate (Phase 2), is the value `/adw:build` carries. There is nothing to check.
 
 **A `--followup` that passed Input's checks skips the rest of this phase:** the flag named the
 intent, and a merged intent is not live.
@@ -212,9 +211,8 @@ sonnet`** — "cheap triage" is contract, not vibes: an unpinned dispatch inheri
 session's most expensive tier (run-1 spent 10.5 min of top-tier triage on a one-unit cut):
 
 > Read the design doc named in `.claude/repo-profile.md` §2, its §3.1–§3.2, and
-> `.claude/adw/cache/commands/adw-core.md` §2–§4 (the contract cache; `.claude/commands/adw-core.md`
-> is only its loader). Do not run `.claude/adw/fetch.sh`: this run has pinned its contract, and a
-> fetch would move the cache under it. Read `.claude/repo-profile.md` itself first.
+> `<plugin>/commands/adw-core.md` §2–§4 (`<plugin>` written out as an absolute path). The
+> plugin's contract is pinned for this run: do not update it. Read `.claude/repo-profile.md` itself first.
 > Intent: `<intent verbatim>` (plus `designs:` — the list, one path or URL per line — when the intent has one). Explore the repo read-only. Propose:
 > 1. the unit cut per §3.1 — vertical by behaviour; a layer cut only when one layer
 >    contains the entire behaviour; the rule is symmetric (merge freely — five copy fixes
@@ -353,7 +351,7 @@ directory, `D="$(mktemp -d)"; echo "$D"`, and write two files in it with the Wri
 verb menu. Then one Bash call, with `<D>`, the ids and the base written out:
 
 ```bash
-R="$(git rev-parse --show-toplevel)"; C="$R/.claude/adw/cache/scripts/adw-gate.py"; test -f "$C" || C="$R/scripts/adw-gate.py"
+R="$(git rev-parse --show-toplevel)"; C="<plugin>/scripts/adw-gate.py"
 python3 "$C" skip --profile "$R/.claude/repo-profile.md" --surface "<D>/surface.txt" --decide "<D>/decide.txt" --questions "<triage's ids: Q1 Q2 …, or none>" --base <the intent's base>
 ```
 
@@ -383,8 +381,8 @@ When the script prints `skip`, the gate is skipped:
   surface and no tool call ends the turn, and the run with it.
 - Nothing waits. Go on exactly as `approve` does: freeze the proposal, Phase 3, Phase 4, then
   Phase 5, which builds in the same session.
-- The intent the owner started is the consent: a typed `/adw-init` line (`--followup` included), an
-  `/adw-build <unknown slug>` routed to init, or an `/adw-dispatch` brief. It consents to build
+- The intent the owner started is the consent: a typed `/adw:init` line (`--followup` included), an
+  `/adw:build <unknown slug>` routed to init, or an `/adw:dispatch` brief. It consents to build
   the proposed cut, to merge its sub-PRs into the integration branch, and to merge into `base:`
   under adw-build §3.7's gate when the intent is `merge: auto` (adw-core §6). The intent's `merge:`
   is triage's proposal, or `hold` under `--hold`, and the surface prints it, so the owner can still
@@ -405,7 +403,7 @@ that fails → print `⚠ proposal not frozen — <error>` on the surface and go
 
 - `approve` → freeze the proposal (units, depths, `shape`, packaging, `after`, `verify`, and every
   `QN` answer: `decided` ones, gate answers, `ask` defaults) → Phase 3,
-  then Phase 5 prints the handoff and **continues straight into `/adw-build <slug>` in the
+  then Phase 5 prints the handoff and **continues straight into `/adw:build <slug>` in the
   same session, same turn** (Phase 5 step 3 — that step, not this sentence, is what
   executes it). Gated on a clean exit: a handoff carrying a non-empty `needs you` stops
   there exactly as `specs only` would — never auto-default a pending critical-pass
@@ -498,8 +496,8 @@ with the most to discover), so blocking on it is a pure loss every time.
 > states: the problem, the change, acceptance criteria numbered `AC 1`, `AC 2`, … (adw-build §3.5's
 > `Checks` line cites them), and (bugs) root cause with
 > evidence. When `.claude/repo-profile.md` has a §23 and the intent has `designs:`, the spec also
-> carries a `## Visual scope` table in the shape of `/adw-build` §3.2a (read it in
-> `.claude/adw/cache/commands/adw-build-visual.md`): one `V` row for each state and area that the change
+> carries a `## Visual scope` table in the shape of `/adw:build` §3.2a (read it in
+> `<plugin>/commands/adw-build-visual.md`): one `V` row for each state and area that the change
 > alters, one `G` row for each area next to the change that must not alter, each crop measured on
 > the design image as `repo-profile §23` Size says (never guessed), each `limit` from §23
 > Limits, and in `check` one plain sentence of what the owner should see in that area
@@ -528,7 +526,7 @@ units get the normal preamble plus the prior-unit table, so their specs can cite
   did not write, and change nothing else. Keep the spec near 200 lines (guard rail; hard stop 400).
   Write the spec and stop: no `## Implementation`, no plan." The orchestrator pastes after that
   prompt adw-build §3.1's gate-mode wait (both commands and the paragraph after them, read from
-  `.claude/adw/cache/commands/adw-build-loop.md`) and `repo-profile §20`'s Gate mode row (read from
+  `<plugin>/commands/adw-build-loop.md`) and `repo-profile §20`'s Gate mode row (read from
   `.claude/repo-profile.md`); for the author, the block's `return gate-mode build exceeded <n> min`
   means: write `deferred — render timed out` for the rows that render covers, and go on. An `amend:`
   that adds a row gets the same render for that row. Render output is disposable state
@@ -563,7 +561,7 @@ skill text asserts them and the skill text is what the agent has at the cursor:*
   `executing-plans`. **ADW uses neither** — adw-build §3.1 dispatches its own implementer
   and keeps it across fix cycles. So the header is a false instruction that ships into a
   PR and merges: **186 of 230 plan files on disk carry it.** Replace that line with
-  `> **Executed by:** /adw-build §3.1 implementer.` and keep the rest of the header
+  `> **Executed by:** /adw:build §3.1 implementer.` and keep the rest of the header
   (Goal / Architecture / Tech Stack / Spec), which is useful.
 
 **`brainstorming`'s `<HARD-GATE>` cannot be satisfied inside the fan-out** — it forbids
@@ -706,7 +704,7 @@ holds. Fix in place on any failure, except where a bullet says it only reports:
   PR (adw-build §3.1), so a dead citation never becomes code and no downstream gate ever sees it.
   Collect tokens from **both** the backticked spans rooted at one of `repo-profile §2`'s source
   roots (no space inside; no `[MODIFY]`/`[NEW]` markers — those are the hand-authored umbrellas'
-  convention, not `/adw-init`'s) **and** the `verify:` frontmatter value, where they sit unquoted —
+  convention, not `/adw:init`'s) **and** the `verify:` frontmatter value, where they sit unquoted —
   those are the ones that become the executable gate command. Then, per token: skip any containing
   `*`, `?`, `…` or `{` (a glob, not a citation) · strip a trailing `:` line-spec — `:NN`,
   `:NN-NN`, `:NN–NN` (en dash, and it is live in the corpus), comma lists like
@@ -744,7 +742,7 @@ holds. Fix in place on any failure, except where a bullet says it only reports:
 stated only in Phase 2 for one version and never executed once: a run printed the handoff,
 wrote "Continuing into the build.", and ended the turn — because the two instructions at
 the cursor (`the report is the whole message`, and the handoff's own
-`Next: /adw-build <slug>`) both say stop, and a rule 180 lines up does not beat them.
+`Next: /adw:build <slug>`) both say stop, and a rule 180 lines up does not beat them.
 Three ordered steps, no discretion:
 
 1. **Decide the exit first, before printing anything.** First put every question bound for
@@ -757,19 +755,19 @@ Three ordered steps, no discretion:
    the gate verb was `specs only`, **or** `needs you` is non-empty. Either → stopping exit. A gate
    Phase 2's skip test skipped counts as `approve`.
 2. **Print the handoff exactly** (adw-core §7) in the variant step 1 chose — `Next: nothing
-   — building <units>` for the building exit, `Next: /adw-build <slug>` for the stopping
+   — building <units>` for the building exit, `Next: /adw:build <slug>` for the stopping
    one. **On the building exit the handoff is not a message of its own:** print it as the text
-   of the message whose tool call invokes `/adw-build <slug>` (step 3). A message that holds the
+   of the message whose tool call invokes `/adw:build <slug>` (step 3). A message that holds the
    handoff and no tool call ends the turn, and the run with it. **On the stopping exit**, delete the
    run's state folder first, in one Bash call: `rm -rf "<the folder Phase 2 printed>"`. A later
-   `/adw-build` reads the specs, not the proposal, and a folder left behind would tell every later
+   `/adw:build` reads the specs, not the proposal, and a folder left behind would tell every later
    compaction in this repo that a run is in progress. Rest of the surface is identical: specs line · plans line · `⏱ run` · `asks` (adw-core §7) · `needs you`
    items aggregated from Phase 3 (or `none`). The report is the whole text of the message: **no text
    follows the last line — no summary of what the critical passes found, no explanation of
    a question already printed, no announcement of what you are about to do.** A run that
    narrates after this block has violated adw-core §7 rule 2 no matter how good the
    narration is; the same material belongs in the spec, where the build reads it.
-3. **Building exit only: invoke `/adw-build <slug>` now**, in this turn, in the same message as
+3. **Building exit only: invoke `/adw:build <slug>` now**, in this turn, in the same message as
    the handoff (step 2). Not "next I will run" — run it. **Enter build with the spec
    bodies OUT of context:** do not re-read, quote or summarise them at the boundary, and
    drop the Phase 3 agents' returned text. Build's Phase 0 resolves every spec from disk
@@ -781,6 +779,6 @@ Three ordered steps, no discretion:
 
 Unanswered `needs you` items on the handoff ship with the recommended default, recorded in the
 spec — but note that an unanswered item is exactly what step 1 stops on, so this applies to a later
-`/adw-build` the human starts after reading them.
+`/adw:build` the human starts after reading them.
 Extend mode: the `specs` line counts only the units THIS run added or amended, and names
-the intent's total (`3 new · u1–u5 prior`) — `/adw-build` skips the merged ones anyway.
+the intent's total (`3 new · u1–u5 prior`) — `/adw:build` skips the merged ones anyway.

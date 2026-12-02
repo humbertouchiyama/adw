@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""adw-cleanup.py: /cleanup's worktree and branch classification (commands/cleanup.md Phase 2) and its
+"""adw-cleanup.py: /adw:cleanup's worktree and branch classification (commands/cleanup.md Phase 2) and its
 removal (Phase 5 steps 2-4 and 7), done by code. The model never decides by itself that a branch is
 safe to delete.
 
@@ -19,7 +19,7 @@ plan and is not excluded. An item that became `remove` after the plan prints `ke
 and is never touched. The removal: `git worktree remove` without --force, then
 `git branch -D` for its branch, then a branch with no worktree, then `git worktree prune`. Each step
 prints `removed <what>` or `kept <what> — <git's error>`; one failure never stops the rest.
-`repo-profile §18`'s disposable state is not touched here: /cleanup Phase 3 and 5 handle it.
+`repo-profile §18`'s disposable state is not touched here: /adw:cleanup Phase 3 and 5 handle it.
 
 Exit codes: 0 the plan printed (and, with --execute, every step ran) · 1 a step failed · 2 a bad
 input (not a git checkout, no profile, --execute with no saved plan).
@@ -180,7 +180,7 @@ def classify(main, item, prs, bases, current, gone, now):
                 return "needs-you", "detached, PR #%d %s, %s commits past its head are on no branch" % (
                     p["number"], p["state"], n if n is not None else "unknown")
         if name.startswith("pr-ready-") and now - os.path.getmtime(path) > PR_READY_AGE:
-            return "remove", "a /pr-ready verify checkout, untouched for over 2 h"
+            return "remove", "a /adw:pr-ready verify checkout, untouched for over 2 h"
     return "skip", "not stale: no merge signal"
 
 
@@ -256,7 +256,7 @@ def main(argv):
         if r[1] != "remove" or label(r[0]) in a.exclude or r[0].get("branch") in a.exclude:
             continue
         if key(r[0]) not in approved:
-            print("kept %s — it became remove after the plan was shown; run /cleanup again" % label(r[0]))
+            print("kept %s — it became remove after the plan was shown; run /adw:cleanup again" % label(r[0]))
             continue
         todo.append(r)
     for item, _, _ in sorted(todo, key=lambda r: 0 if r[0].get("path") else 1):

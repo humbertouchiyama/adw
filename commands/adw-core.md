@@ -1,16 +1,16 @@
 ---
-description: "Shared ADW contract — spec headers, naming, depth ladder, packaging, surfaces. Read by /adw-init and /adw-build at Phase 0 — not invoked directly."
+description: "Shared ADW contract — spec headers, naming, depth ladder, packaging, surfaces. Read by /adw:init and /adw:build at Phase 0 — not invoked directly."
 ---
 
 # ADW Core — shared contract
 
-**This file lives in the `adw` repository and is fetched, not copied** (§9). It is repo-agnostic:
+**This file ships in the ADW plugin, not in this repo** (§9). It is repo-agnostic:
 every command, path, branch and gate it needs is declared per-repo in the consuming repo's
 `.claude/repo-profile.md`, cited throughout as `repo-profile §N` against frozen anchors §1–§18,
 plus six optional ones a profile may omit: §19 (code-review lanes), §20 (visual port loop, §3),
 §21 (app smoke, adw-build §3.8), §22 (card tracker, §10), §23 (visual verify, adw-build §3.2a) and
 §24 (registry files, §4.1).
-Both `/adw-init` and `/adw-build` read that file at their Phase 0 alongside this one — it is not
+Both `/adw:init` and `/adw:build` read that file at their Phase 0 alongside this one — it is not
 auto-included.
 
 Rationale and evidence live in `docs/00-design.md` of this repository, cited throughout as
@@ -38,7 +38,7 @@ finds it.
     writes its new sibling spec (and, at D3, its plan under `<legacy-plans-dir>`) beside the
     ones already in that root.
 
-  So every read that resolves a spec by path — extend (§1.1), resume (§5), `/adw-build` Phase 0
+  So every read that resolves a spec by path — extend (§1.1), resume (§5), `/adw:build` Phase 0
   step 3 — checks **both roots**, the current one first, and remembers which one answered: that
   answer is where the unit's own artifacts get written. A repo that declares no legacy root has
   one root and drops the second path everywhere.
@@ -46,9 +46,9 @@ finds it.
   exception is `<git-common-dir>/adw-runs/<slug>/` (`git rev-parse --path-format=absolute
   --git-common-dir`): run state that must outlive a compaction (the frozen proposal, adw-build §3's boundary rows),
 outside every worktree, which no
-  human maintains, no later run reads as a record, and `/adw-build` Phase 5 deletes (adw-init
+  human maintains, no later run reads as a record, and `/adw:build` Phase 5 deletes (adw-init
   Phase 2, "Freeze the proposal"). The durable record is
-  the specs plus the merged PRs — made true by `/adw-build`: each unit PR commits its
+  the specs plus the merged PRs — made true by `/adw:build`: each unit PR commits its
   spec (and its plan file, D3 only) alongside the code, and the main-tree originals are deleted once the
   unit's first commit carries them (adw-build §3.1). Until a unit builds, its documents
   live uncommitted in the main tree; after a completed run, nothing lingers there.
@@ -56,7 +56,7 @@ outside every worktree, which no
 **An intent is append-only and outlives one run.** The date in the folder name is the
 intent's BIRTH date, never re-dated; later batches add `NN` files to the SAME folder with
 unit ids continuing from the highest ever used (§1.1). One slug therefore has exactly one
-spec folder — two dated folders for one slug is a bug, not a choice, and `/adw-build`
+spec folder — two dated folders for one slug is a bug, not a choice, and `/adw:build`
 refuses the set rather than picking the newest.
 
 ### 1.1 Extending a live intent
@@ -67,7 +67,7 @@ still holds UNTRACKED unit specs · a **non-default** `base:` (§2) is still unm
 folder existence is NOT liveness — §1's deletion removes only the uncommitted originals,
 and the merged copies come back tracked at the next `git pull`, so "the folder exists"
 never expires; likewise the default base (`repo-profile §3`) is never merged into anything, so a
-default base would make every intent live forever. While live, `/adw-init` extends it instead of minting a
+default base would make every intent live forever. While live, `/adw:init` extends it instead of minting a
 new slug (adw-init Phase 0.5).
 
 - **Prior state is recoverable without a state file**: unit ids and packaging from the PR
@@ -92,12 +92,12 @@ new slug (adw-init Phase 0.5).
   may already make (§6).
 - **A flat single-unit intent extends without moving its spec** — new units go in
   `<date>-<slug>/NN-*.md` at the intent's birth date, and the flat `<date>-<slug>.md`
-  stays put as that first unit's spec; `/adw-build` parses both into one manifest. Only
+  stays put as that first unit's spec; `/adw:build` parses both into one manifest. Only
   two *folders* for one slug is the bug.
 - **Extend is proposed, never automatic** — a different `base:`, or a different subject,
   is a new intent (run-7's per-team-module-toggles feature was correctly split out).
 - **A merged intent is not live.** A later issue in it is a new intent. The owner names it with
-  `/adw-init --followup <slug>`, which mints the slug `<slug>-f<k>` (adw-init Input). Its gate
+  `/adw:init --followup <slug>`, which mints the slug `<slug>-f<k>` (adw-init Input). Its gate
   follows adw-init Phase 2's skip test, like any intent's.
 - A merge rests on durable facts, never on the session (§6, adw-build §3.7): extending across
   sessions builds new units, and an earlier open PR of the intent goes through adw-build §3.7
@@ -136,14 +136,14 @@ Rules:
   (§4.1).
 - **`base:` is optional** (so is `shape:`, below) — the branch the whole intent forks from and its
   PRs target. Omitted = `repo-profile §3`'s default base. Intent-wide: every spec of one intent
-  carries the same value or none (`/adw-build` refuses a mixed set), and the branch must exist on
-  origin. It substitutes for the default base throughout `/adw-build` (chain open, unit branches,
+  carries the same value or none (`/adw:build` refuses a mixed set), and the branch must exist on
+  origin. It substitutes for the default base throughout `/adw:build` (chain open, unit branches,
   PR bases, stale-base anchors, and the audit anchor's fallback — NOT a sub-PR's
   `adw/<slug>` anchor; adw-build Phase 0 step 5) — and never in §6's consent boundary. It has no
   bearing on the contract either way: the contract comes from its own repository (§9), not from any
-  branch of this one. Three straight runs needed a non-default base; run-5 abandoned `/adw-build`
+  branch of this one. Three straight runs needed a non-default base; run-5 abandoned `/adw:build`
   for want of it — design §10 v2.8.
-- **`shape:` is optional, and `port` is its only value** (§3 Port shape). `/adw-build` refuses a
+- **`shape:` is optional, and `port` is its only value** (§3 Port shape). `/adw:build` refuses a
   `shape: port` unit whose depth is not D1, that shares a PR or sub-PR with another unit (its
   `packaging:` value ends `/ PR N` or `/ sub-PR N` and another unit carries the same value), or in a
   repo whose profile has no **complete §20**: every row holds a value, not the EXAMPLE's description —
@@ -151,16 +151,16 @@ Rules:
   (Gate mode), a path or command (References), path globs (Port surface), a number of rounds (Stop
   rule) — and the fail-closed `verify` template below the table.
 - **`card:` is optional and intent-wide** like `base:`: every spec of one intent carries the same
-  value or none (`/adw-build` refuses a mixed set). Its rules are §10. An unreachable tracker never blocks a run; a mixed set is refused, like `base:`.
+  value or none (`/adw:build` refuses a mixed set). Its rules are §10. An unreachable tracker never blocks a run; a mixed set is refused, like `base:`.
 - **`merge:` is optional, and `auto` or `hold` are its only values.** It says whether the intent's
   PRs merge without the owner after a clean walk (adw-build §3.7). Intent-wide, like `base:`: every
-  spec of one intent carries the same value or none, and `/adw-build` refuses a mixed set.
+  spec of one intent carries the same value or none, and `/adw:build` refuses a mixed set.
   **Missing means `hold`**, and so does a repo profile with no `auto-merge default` row
   (`repo-profile §3`): no run infers `auto` from silence. `auto` is never valid when the base is
-  the production branch (`repo-profile §3`); `/adw-build` refuses it (Phase 0 step 4). `/adw-init`'s
+  the production branch (`repo-profile §3`); `/adw:build` refuses it (Phase 0 step 4). `/adw:init`'s
   triage proposes it (its item 9); the owner overrides it with `--hold` or at the approval gate
   (§7), and the spec header carries the value the gate printed.
-- No spec, no build: `/adw-build` refuses a unit whose header is missing any of the six
+- No spec, no build: `/adw:build` refuses a unit whose header is missing any of the six
   required fields. `base:`, `shape:` and `merge:` are optional and do not count among the six.
 
 ## 3. Depth ladder
@@ -410,7 +410,7 @@ The pipeline may merge ONLY:
   base, when the intent's specs say `merge: auto` (§2) and adw-build §3.7's merge gate passes.
   The owner's `approve` on a surface that printed `merge   auto` is the consent (§7). When
   adw-init Phase 2's skip test skipped the gate, the intent the owner started is: a typed
-  `/adw-init` line, an `/adw-build <unknown slug>` routed to init, or an `/adw-dispatch` brief.
+  `/adw:init` line, an `/adw:build <unknown slug>` routed to init, or an `/adw:dispatch` brief.
 
 Provenance is durable, not the session's: the `merge:` flag, the `verified` row, the walk line
 and the labels survive a compaction and a new session, so any run building that slug may merge
@@ -468,9 +468,9 @@ and appeared in three files' cross-references:
 
 | Surface | When | Old code |
 |---|---|---|
-| **approval** | `/adw-init`, interactive — the human gate | S1 |
-| **handoff** | `/adw-init` exit | S2 |
-| **run report** | `/adw-build` exit | S3 |
+| **approval** | `/adw:init`, interactive — the human gate | S1 |
+| **handoff** | `/adw:init` exit | S2 |
+| **run report** | `/adw:build` exit | S3 |
 | **PR body** | a `blocked`/`failed` sub-PR | S4 |
 
 Five rules (owner feedback, structural after prose failed twice):
@@ -507,7 +507,7 @@ Five rules (owner feedback, structural after prose failed twice):
    `D<N>` is the contract's code and the spec header's
    value; it is never printed to a human.
 
-### approval — the human gate (interactive, `/adw-init`)
+### approval — the human gate (interactive, `/adw:init`)
 
 ```
 Intent: <one line>
@@ -590,7 +590,7 @@ the hard unit makes every metric look better, and this line is the one silent fa
 human gate catches for free.
 
 **Verb semantics.** `approve` = freeze the cut, run the fan-out, print the handoff, then
-continue straight into `/adw-build <slug>` **in the same session, in the same turn**.
+continue straight into `/adw:build <slug>` **in the same session, in the same turn**.
 `specs only` = everything except that last step; it is the old plain `approve`, kept for
 reading the specs before any code exists. `decide` = the owner hands the open `ask` rows back:
 the run settles each one (adw-init Phase 2), then does what `approve` does. Two consequences the
@@ -653,7 +653,7 @@ decided    Q1 <few words>: <answer> · Q4 <few words>: <answer>   ← only what 
 Stopping variant — `specs only`, or `approve` or a skipped gate with a non-empty `needs you`:
 
 ```
-Next: /adw-build <intent-slug>
+Next: /adw:build <intent-slug>
 specs      <specs-dir>/YYYY-MM-DD-<intent-slug>/   N units
 plans      u1 u3  ·  none: u2 u4 (below design — plan is in the spec)
 ⏱ run      machine 41m · your gate 3m                ← unconditional (§7.1)
@@ -668,7 +668,7 @@ decided    Q5 <few words>: <answer>   ← only what Phase 5's decide pass settle
 
 The first line is the directive slot (rule 1) and it is the run's state in one line: a
 `Next:` naming a command means the human acts next; `Next: nothing` means the session
-does. Never print `Next: /adw-build <slug>` and then build anyway — that line is what the
+does. Never print `Next: /adw:build <slug>` and then build anyway — that line is what the
 human reads to decide whether to walk away. **And never print `Next: nothing — building …` and
 then stop:** a message that ends on that block with no tool call has ended the run. 3 of 9
 building handoffs did exactly that (2026-09-20 to 10-01), and the owner came back to "why did you
@@ -697,7 +697,7 @@ measurement took a 96-gate transcript sweep. It goes into the evidence block of 
 Unanswered items ship with the recommended default, recorded in the spec. A single-unit
 (flat-file) intent prints its spec's flat path on the `specs` line instead of a folder.
 
-### run report — build exit (async, end of `/adw-build`)
+### run report — build exit (async, end of `/adw:build`)
 
 ```
 Next: review + preview + merge PR #NNN (<which>)   ← or, nothing left for the owner: Next: when you test, gh pr list --state merged --label adw:auto-merged
@@ -709,9 +709,9 @@ failed   none
 unbuilt  none
 sign-off <pack> — <u> units · <r> rows: pass <p> · fail <f> · unscored <s> · no image <i>   ← only while a PR waits at sign-off pending (adw-build §3.2a); the page banner counts screens (one per state), this line counts rows; ends · <m> images missing when the script counted any
 ⏱ run    machine 2h38m · your gate 20h04m   ← unconditional (§7.1)
-note     contract <short-sha>               ← unconditional, always the first note line
+note     contract <short-sha> · adw plugin <version>   ← unconditional, always the first note line
 ⚠ ADW plugin <installed> is behind <latest>: run /plugin marketplace update   ← only when the session context carries that line (the plugin's version hook): print it as it is, right after the contract note; the line `could not check for updates` is printed the same way
-note     review #NNN — <what ran instead of /code-review>   ← only when a PR skipped it
+note     review #NNN — <what ran instead of /adw:code-review>   ← only when a PR skipped it
 note     window <N>k — compact before resuming             ← only when ≥400k
 note     tier <uNN> <word> author=<tier> impl=<tier>       ← only for units built below opus (§8)
 ⚠ agent type adw-reader missing — enable the plugin or copy agents/ (README)   ← only when a dispatch fell back (§8)
@@ -727,10 +727,10 @@ note     <further run-level caveats — one line each, only when present>
 ```
 
 `ready` and the words `review clean` may not be printed on evidence the runner asserts:
-adw-build §3.6 (→ `/pr-ready` §5) fetches the PR's comments and reviews and requires one
+adw-build §3.6 (→ `/adw:pr-ready` §5) fetches the PR's comments and reviews and requires one
 dated after the last production-code commit (NOT `$VSHA` — a docs-only amendment must not
 demand a re-review the void rule exempts). None → the line is `blocked`; so is any `[Blocking]` a
-review lists under `🔧 To fix` that `/pr-ready` §5's grader cannot close, and so is a grade that did
+review lists under `🔧 To fix` that `/adw:pr-ready` §5's grader cannot close, and so is a grade that did
 not run (`fetch failed`, `NOT RUN`). One line per PR, ordered
 merged → ready → blocked → failed → unbuilt. These five keywords are the
 only PR states — a PR whose `ready` was voided by a post-review amendment (adw-build
@@ -763,8 +763,8 @@ refuter confirms is fixed, and one no smoke fix cycle fixed puts the PR on the `
 whose body says `Smoke: none — <why>` adds neither; the `note` row carries
 run-level caveats (non-default `base:`, extend-mode's prior-unit summary, a
 `· ⚠ mutation per-file <covered>/<total>` ratio). The first `note` line is
-unconditional: `note  contract <short-sha>` — the commit the loaded contract came from:
-`git -C <cache> log -1 --format=%h` (§9). One repository, one commit, one sha, and it is the same
+unconditional: `note  contract <short-sha> · adw plugin <version>` — the commit the loaded contract came from:
+`python3 <plugin>/scripts/adw-contract.py sha` (§9). One repository, one commit, one sha, and it is the same
 value `CONTRACT_SHA` carries in the evidence block. A tree sha, or a `%h` over a directory, is not
 this stamp and must not be printed as one.
 
@@ -784,10 +784,10 @@ because both decisions are invisible after the fact, and each is the labelled sa
 next run's analysis needs:
 
 - **`note review #NNN — <what ran instead>`**, once per PR whose review did not go through
-  `/code-review` (adw-build §3.6). The review path is a contract with adjudication tiers, a
+  `/adw:code-review` (adw-build §3.6). The review path is a contract with adjudication tiers, a
   calibration loop and §7 safety stops; a hand-rolled fan-out of review subagents produces
   findings but none of that, and it reads as "reviewed" on every other surface. On the
-  `team-active-seat-model` run `/code-review` was invoked on 3 of 7 PRs; the other 4 were
+  `team-active-seat-model` run `/adw:code-review` was invoked on 3 of 7 PRs; the other 4 were
   reviewed by 18 orchestrator-authored lenses and nothing said so.
 - **`note window <N>k — compact before resuming`** when the orchestrator's context window is
   **at or above 400,000 tokens** at run report. Compaction is not schedulable from inside the loop
@@ -819,7 +819,7 @@ next run's analysis needs:
 One more `note` line is unconditional: **`note run-clean: …`**, the last line of adw-build
 Phase 5's cleanup script, verbatim, and after it one `note kept …` line per item the script kept.
 A kept item is disk this run did not free, with the reason it would not. The owner frees it by
-hand: `/cleanup` skips a dirty or unpushed worktree too. A non-zero exit prints
+hand: `/adw:cleanup` skips a dirty or unpushed worktree too. A non-zero exit prints
 `note run-clean failed — <the script's last line>` instead.
 
 Nothing else is printed, except the `note` lines of the cleanup that adw-build Phase 5 runs again after
@@ -853,10 +853,10 @@ per-PR `owner-wait` of adw-build §3.4's evidence block is not, and it defaults 
 `gate = Σ(T2ᵢ − T1ᵢ)` over every pair and `machine = (T3 − T0) − gate`. Deriving machine
 by subtraction rather than by summing work intervals is deliberate: a halt nobody
 stamped inflates `machine`, which reads as the pipeline's own cost and gets
-investigated — the failure direction that self-corrects. `/adw-build` reached through
+investigated — the failure direction that self-corrects. `/adw:build` reached through
 `approve`, or through a gate adw-init Phase 2 skipped, continues the same T-series rather than restarting it — one invocation
 the owner experiences as one run reports as one run. A build reached by a fresh
-`/adw-build` starts its own series with `gate 0m`.
+`/adw:build` starts its own series with `gate 0m`.
 
 **This stores nothing** — the stamps are `date` output in the session transcript, which
 is where every other free metric already lives (design §5.1's prohibition is on a run
@@ -875,7 +875,7 @@ sit under the sibling `<session-uuid>/subagents/`),
 and reading your own transcript is explicitly inside the prohibition's carve-out, above.
 This matters because `machine` is derived by subtraction: an unrecovered pair does not
 show up as a gap, it silently folds the owner's wait into the pipeline's own cost —
-inverting the one distinction §7.1 exists to draw. A fresh `/adw-build` invocation is NOT
+inverting the one distinction §7.1 exists to draw. A fresh `/adw:build` invocation is NOT
 this case (it starts its own series at `gate 0m`); mid-run compaction is. If the pair
 genuinely cannot be reconstructed, say so on a run-report `note` line rather than reporting a
 number the transcript cannot back. Recovery is scoped to the stamps: a readable transcript
@@ -906,7 +906,7 @@ file or directory a human has to maintain. A PR body is neither. Do not write a 
 ## 8. Dispatch tier (every `Agent` call, no exceptions)
 
 **The orchestrator session runs `sonnet`.** Start an unattended run with
-`claude --model sonnet`, an interactive one with `/model sonnet` before `/adw-init`. Phase 0 of
+`claude --model sonnet`, an interactive one with `/model sonnet` before `/adw:init`. Phase 0 of
 both commands reads the session's own tier from its system prompt (the line
 `You are powered by the model named …`) and records it as `ORCH_TIER`, substituted as a literal
 wherever it prints: the approval surface's `⚠ orchestrator on <tier>` line when above sonnet,
@@ -937,14 +937,14 @@ polling — `review-core.md` §10 is the procedure.** The `Agent` tool has no fo
 the notification wakes it.
 
 **A pane is not a subagent.** Use an `Agent` call when this session needs the result to
-continue. Use `/adw-dispatch` when the work has its own human gate, outlives this task, belongs
+continue. Use `/adw:dispatch` when the work has its own human gate, outlives this task, belongs
 to another repo, or the owner said he does not want it here: `adw-dispatch.md` §1. This table
 governs `Agent` calls only; a dispatched pane's tier is `adw-dispatch.md` §3.
 
 **Every brief ends with the brief floor: `review-core.md` §11, pasted.** It is about ten lines: no
 `git stash`, no printed credential, no lock script, the wait rule, the shell traps. An orchestrator
 that has not loaded `review-core.md` reads that one section once per run
-(`grep -n '^## §11' <cache>/commands/review-core.md`, then Read from that line) and pastes it into
+(`grep -n '^## §11' <plugin>/commands/review-core.md`, then Read from that line) and pastes it into
 every brief it writes. Those rules lived only in files the dispatched agent never reads.
 
 **A role that changes nothing is dispatched as `subagent_type: adw-reader`** (agents/
@@ -974,15 +974,15 @@ important the unit is:
 
 | The agent's job | Tier |
 |---|---|
-| **Find** — refute, review, audit, scan, check against a doc, run a fixed checklist | `sonnet`. Two kinds of review lane take `repo-profile §15`'s `Lane tier` when it names one: `/code-review`'s lanes (`code-review.md` 4a, 4a-panel) and adw-build §3.7's overlap review |
+| **Find** — refute, review, audit, scan, check against a doc, run a fixed checklist | `sonnet`. Two kinds of review lane take `repo-profile §15`'s `Lane tier` when it names one: `/adw:code-review`'s lanes (`code-review.md` 4a, 4a-panel) and adw-build §3.7's overlap review |
 | **Clear a `Blocking`** — grade whether an earlier finding still holds at the head (`pr-ready.md` §5), the refutation step of `review-core.md` §9, the check of the app smoke's defect rows (adw-build §3.8) | `opus` — takes precedence over the Find row |
 | **Re-execute and relay** — run gates, report exit codes and output tails, verify, relay the app smoke and its screenshots (adw-build §3.8) | `sonnet`. Where `repo-profile §5` names a gate script, the agent runs that script and relays its table (`review-core.md` §4): the script runs the gates, the agent drives it |
 | **Look up** — read a file or a history and answer a bounded question | `haiku` |
 | **Apply a diagnosed finding** — a *separately dispatched* remediation agent, handed findings that already name the defect and the file; the app smoke's fix agent (adw-build §3.8) is one | `sonnet` |
 | **Author** — write a spec, a plan, or production code | **keyed on the unit's `depth:`** — `opus` at D3, `sonnet` at D0–D2 |
 | **Decide** — settle each gate question or hand it to the owner (`adw-init.md` Phase 2) | `opus`; `sonnet` when every unit is D0–D1. A wrong `decided` builds unseen |
-| **Drive** — run `/pr-ready <N> apply` end to end for one PR (tier, review cycles, the post-review re-pass or its reuse on an unchanged head, evidence, verdict, cleanup) and return its machine line; or run `/pr-ready` §4 and §8 alone (with §5 once the PR exists) for adw-build §3.4's verify pass and return its block | `sonnet` |
-| **Adjudicate** — triage a returned finding against `review-core.md` §3.1's bar (`code-review.md` Phase 6) | the tier of the session running `/code-review` — the §3.6 driver, `sonnet`. It is a check against a written bar, a Find job. A finding the bar does not dispose of clears the escalation gate and goes to the **human** as `blocked` with a default; no tier is dispatched to decide it, and no rule in `code-review.md` or `review-core.md` dispatches one |
+| **Drive** — run `/adw:pr-ready <N> apply` end to end for one PR (tier, review cycles, the post-review re-pass or its reuse on an unchanged head, evidence, verdict, cleanup) and return its machine line; or run `/adw:pr-ready` §4 and §8 alone (with §5 once the PR exists) for adw-build §3.4's verify pass and return its block | `sonnet` |
+| **Adjudicate** — triage a returned finding against `review-core.md` §3.1's bar (`code-review.md` Phase 6) | the tier of the session running `/adw:code-review` — the §3.6 driver, `sonnet`. It is a check against a written bar, a Find job. A finding the bar does not dispose of clears the escalation gate and goes to the **human** as `blocked` with a default; no tier is dispatched to decide it, and no rule in `code-review.md` or `review-core.md` dispatches one |
 
 Write the tier out even where it equals the session's; **an omitted `model:` is a defect
 regardless of which tier it would have inherited.** A *fix cycle* is not a new dispatch —
@@ -1026,57 +1026,54 @@ duplications are deliberate. If the table changes, change §4 and §5 with it.
 
 ## 9. The contract source
 
-**This file is not in the repo that runs it.** The contract lives in one repository, `adw`, and
-every consuming repo carries a loader stub plus its own `repo-profile.md`. The stub fetches the
-contract before reading it, so a stale contract is not a state a run can be in.
+**This file is not in the repo that runs it.** The contract ships as one Claude Code plugin, `adw`
+(marketplace `adw`, repo `adw`). A consuming repo enables it in its committed `.claude/settings.json`
+(`extraKnownMarketplaces`, `enabledPlugins`) and carries its own `repo-profile.md`. Nothing is
+fetched or copied per run.
 
 ```
-adw repo                     consuming repo
-  commands/adw-core.md         .claude/commands/adw-core.md   ← 6-line loader stub
-  commands/adw-init.md         .claude/commands/adw-init.md   ← stub
-  commands/adw-build.md        .claude/commands/adw-build.md  ← stub
-  commands/adw-build-*.md      (no stub: adw-build.md says when to read each part)
-  commands/pr-ready.md         .claude/commands/pr-ready.md   ← stub
-  commands/review-core.md      .claude/commands/review-core.md ← stub
-  commands/code-review.md      .claude/commands/code-review.md ← stub
-  commands/cleanup.md          .claude/commands/cleanup.md    ← stub
-  commands/adw-dispatch.md     .claude/commands/adw-dispatch.md ← stub
-  docs/00-design.md            .claude/repo-profile.md        ← the per-repo half, authored here
-                               .claude/adw/fetch.sh           ← the fetch, gitignored cache
-                               docs/adw/{specs,plans}/        ← this repo's own artifacts
+adw repo (the plugin)          what a run uses
+  skills/<name>/SKILL.md         /adw:init, /adw:build, /adw:dispatch, /adw:cleanup, /adw:pr-ready,
+                                 /adw:code-review: each prints the plugin identity and names the file below
+  commands/adw-*.md, pr-ready.md, review-core.md, code-review.md, cleanup.md   the contract text
+  scripts/                       the scripts the contract runs
+  agents/adw-reader.md           the read-only role (§8), `adw:adw-reader`
+  hooks/                         the guard, the Stop and compaction hooks, the version check
+  docs/00-design.md              rationale (design §N)
+consuming repo
+  .claude/settings.json          the plugin's two entries
+  .claude/repo-profile.md        the per-repo half, authored there
+  docs/adw/{specs,plans}/        that repo's own artifacts
 ```
 
-`<cache>` below is `.claude/adw/cache` in the consuming repo — where `fetch.sh` puts the contract.
+**`<plugin>` is the plugin's root folder, as an absolute path.** An entry skill prints it on its first
+line (`plugin-root <path>`, from `scripts/adw-contract.py`), and the SessionStart hook puts it in
+every session's context, so it survives a compaction. Wherever this contract says `<plugin>/…`, use
+that path. A brief that sends an agent to read a contract file or run a script writes `<plugin>` out
+as the absolute path: a subagent has not seen the line.
 
-**`CONTRACT_SHA` is `git -C <cache> log -1 --format=%h`.** One repository, one commit, one sha. It
-is pinned once at `/adw-init` Phase 0 or `/adw-build` Phase 0 and printed on the run report's
-`note contract` line (§7). A run that starts on one contract version finishes on it; the cache is
-not re-fetched mid-run.
+**`CONTRACT_SHA` is the `contract <sha7>` line of `python3 <plugin>/scripts/adw-contract.py`**: the
+commit the installed plugin came from. It is pinned once at `/adw:init` Phase 0 or `/adw:build` Phase 0
+and printed on the run report's `note contract` line (§7). The same run also prints `adw plugin
+<version>` (the `plugin-version` line). A run that starts on one contract version finishes on it:
+Claude Code updates a plugin only between sessions, so the files do not change under a run.
 
-**There is no freshness check any more.** Until the extraction each repo carried its own copy of
-these files and a check compared them against `origin`. That check ran *after* the skill text was
-already loaded, said in its own words that it "cannot self-correct", printed a note and ran anyway
-— and it shipped inside the very file that might be stale. Runs 6 and 7 executed a superseded
-contract with that check in place (design §10 v2.8). Fetching before reading moves the question to
-a point where it can still be answered.
+**The version check replaces the old fetch.** The SessionStart hook `hooks/adw-version.py` compares the
+installed `version` with the one on the adw repo's default branch and, when the plugin is behind or
+origin does not answer, puts one line in the session's context:
+`⚠ ADW plugin <installed> is behind <latest>: run /plugin marketplace update`, or
+`⚠ ADW plugin <installed>: could not check for updates (no answer from origin)`. When this session's
+context carries such a line, the run report, the approval surface and the PR evidence block carry it
+as it is. The run may proceed. A session whose context has no such line prints nothing.
 
-**One residual case, and it is reported at the point of loading.** If the network fails and a cache
-already exists, `fetch.sh` reuses that cache and **exits 2**, printing `CACHED — NOT VERIFIED`.
-The run may proceed, but the loader stub requires it to carry
-`⚠ contract from cache, not verified against origin (<sha>)` on the run report, the approval
-surface and the PR evidence block — and never to print that sha as if it were verified. This is
-narrower than the old check in the way that matters: it fires before a single rule has been read,
-and it names an unverified contract rather than a stale one it cannot do anything about. A hard
-failure with no cache at all is **exit 1**, and the run stops.
-
-**What is still per-repo.** `repo-profile.md`, authored in the consuming repo and never fetched.
+**What is still per-repo.** `repo-profile.md`, authored in the consuming repo and never shipped by the plugin.
 Every file above cites it as `repo-profile §N` with frozen anchors §1–§18 (§19, §20, §21, §22, §23 and §24 optional). A contract file that
 needs a value which could differ between two repos is wrong: the value belongs in the profile. The
 failing test is always the same — could this exact sentence be true in a repo with a different
 stack? If not, it names a value, and the value moves.
 
-**A contract change is now one PR in one repository** and is live in every consuming repo on their
-next run. That is the whole benefit and the whole risk: there is no per-repo staging step, so a
+**A contract change is one PR in one repository** and is live in every consuming repo once its
+plugin updates (a PR that changes a shipped file also raises `version` in `.claude-plugin/plugin.json`). That is the whole benefit and the whole risk: there is no per-repo staging step, so a
 contract PR is a production change everywhere at once. Review it as one.
 
 ## 10. Card tracker (optional, never blocks)
@@ -1088,7 +1085,7 @@ stop (Intake, below, is the one exception): no retry, no question, the run goes 
 - **Ref.** Taken from the intent text, and only when the text says which tracker: a Trello URL
   (`trello.com/c/<id>/…`) or "Trello" followed by a shortlink/id, a `linear.app` issue URL or "Linear"
   followed by a key (`ABC-123`). A bare `ABC-123` is not a ref (`UTF-8` and `SHA-256` look the same).
-  `/adw-init` writes it to every header as `card: trello:<id>` or
+  `/adw:init` writes it to every header as `card: trello:<id>` or
   `card: linear:<KEY>` (§2). A bare card number (`#167`) is not a ref: print
   `⚠ card #167: not a ref — status will not be kept up to date` and write no `card:`. Extend mode
   (§1.1) writes the `card:` the intent's existing specs carry, or none if they carry none; a ref in
@@ -1101,7 +1098,7 @@ stop (Intake, below, is the one exception): no retry, no question, the run goes 
   session): `⚠ card <ref>: <trello|linear> MCP not connected — status will not be kept up to date`
   (or `card not found` in place of `MCP not connected`).
 - **Intake: the intent is the card.** When the WHOLE intent text is one ref (a Trello URL or shortlink,
-  a `linear.app` issue URL, `Linear <KEY>`), `/adw-init` builds the intent from the card; a ref inside
+  a `linear.app` issue URL, `Linear <KEY>`), `/adw:init` builds the intent from the card; a ref inside
   longer text keeps the rules above. This is the one place a tracker problem stops the run, because
   there is no intent without the read: tracker off → `⚠ card <ref>: cannot read — paste the intent as
   text`, and stop.
@@ -1126,8 +1123,8 @@ stop (Intake, below, is the one exception): no retry, no question, the run goes 
 
   | When | Move to | Comment |
   |---|---|---|
-  | `/adw-build` Phase 0 step 9, after every refusal and halt | `repo-profile §22` `started` | `adw <slug> started: <units>` |
-  | `/adw-build` Phase 5, before the run report prints, when every PR of the run is `merged` (`merge: auto`, §2) | `repo-profile §22` `done` | the PR numbers with their URLs |
+  | `/adw:build` Phase 0 step 9, after every refusal and halt | `repo-profile §22` `started` | `adw <slug> started: <units>` |
+  | `/adw:build` Phase 5, before the run report prints, when every PR of the run is `merged` (`merge: auto`, §2) | `repo-profile §22` `done` | the PR numbers with their URLs |
   | the same point, when at least one PR is `ready`, or some PR is `merged` and another is `blocked` (not every PR `merged`) | `repo-profile §22` `review` | the PR numbers with their URLs and states |
 
   Blocked-only, or `failed`, with nothing merged: the comment, no move. A run whose final PR the owner merges by hand

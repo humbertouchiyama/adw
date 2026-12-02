@@ -2,8 +2,8 @@
 """adw-version.py: the ADW plugin's version check, run by SessionStart (hooks/hooks.json).
 
 It compares the installed plugin version (`<plugin root>/.claude-plugin/plugin.json`) with the one
-on the default branch of the adw repo, in one network call with a 3 second timeout, and prints at
-most one warning line:
+on the default branch of the adw repo, in one network call with a 3 second timeout, and prints the plugin root into the session's context and, at
+most, one warning line:
 
   ⚠ ADW plugin <installed> is behind <latest>: run /plugin marketplace update
   ⚠ ADW plugin <installed>: could not check for updates (no answer from origin)
@@ -147,15 +147,14 @@ def main():
     line = warning(network=not compact)
     if compact and line and "could not check" in line:
         line = None  # nothing cached at the session's start: a compaction does not add noise
+    context = ("ADW plugin root (what the contract calls `<plugin>`): %s" % plugin_root())
+    out = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": context}}
     if line:
-        print(json.dumps({
-            "systemMessage": line,
-            "hookSpecificOutput": {
-                "hookEventName": "SessionStart",
-                "additionalContext": "ADW version check. If this session runs an ADW command, print this line, as it "
-                                     "is, on that run's report: " + line,
-            },
-        }, ensure_ascii=False))
+        out["systemMessage"] = line
+        out["hookSpecificOutput"]["additionalContext"] = (
+            context + "\nADW version check. If this session runs an ADW command, print this line, as it "
+            "is, on that run's report: " + line)
+    print(json.dumps(out, ensure_ascii=False))
     return 0
 
 

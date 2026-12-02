@@ -6,7 +6,7 @@ the human, the intent they started is that approval, and the run does not wait.
 
 This repository holds **the contract**: the prompt files a coding agent reads to run the pipeline,
 and the design document that explains why each rule is there. It holds no product code and belongs
-to no product. Repositories that run ADW fetch it; they do not copy it.
+to no product. Repositories that run ADW enable it as a Claude Code plugin; they do not copy it.
 
 ## What is here
 
@@ -15,16 +15,16 @@ to no product. Repositories that run ADW fetch it; they do not copy it.
 | `commands/adw-core.md` | The shared contract. Spec headers, naming, the depth ladder, packaging, the approval and handoff surfaces. Read at Phase 0 by both commands below. |
 | `commands/adw-init.md` | Intent → triage → human-approved unit cut → per-unit specs. |
 | `commands/adw-build.md` | Specs → worktrees → gates → independent verification → PRs → review loop. The entry file: its section map says when to read each part file. |
-| `commands/adw-build-*.md` | The parts of `/adw-build`, read when their phase starts: `start` (Phase 0 to 2), `loop` (Phase 3), `visual` (§3.2a), `smoke` (§3.8), `close` (Phase 4 and 5). |
+| `commands/adw-build-*.md` | The parts of `/adw:build`, read when their phase starts: `start` (Phase 0 to 2), `loop` (Phase 3), `visual` (§3.2a), `smoke` (§3.8), `close` (Phase 4 and 5). |
 | `commands/pr-ready.md` | Independently verify an open PR is actually mergeable. |
 | `commands/review-core.md` | Shared machinery for the two review skills. |
 | `commands/code-review.md` | Review a PR against the consuming repo's conventions. |
 | `commands/cleanup.md` | Clear stale worktrees, branches and disposable state. |
 | `commands/adw-dispatch.md` | Hand an intent to a new herdr pane beside the caller, with a brief, a ledger row and an optional one-line reply. |
 | `scripts/adw-dispatch.py` | The mechanics of `adw-dispatch`: pane placement, the reply, the ledger, and `prompt`, which types the owner's line into a child's pane and refuses one that could answer its approval surface. Run from the fetch cache. |
-| `scripts/adw-state.py` | `/adw-build`'s per-PR state, by code: `boundary` evaluates §3's six progress conditions on a row log in `<git-common-dir>/adw-runs/<slug>/`, `evidence` writes one evidence-block row and checks the body it reads back, `label` adds a label and reads it back. Each prints one line the orchestrator acts on. |
-| `scripts/adw-cleanup.py` | `/cleanup`'s worktree and branch buckets (its Phase 2 table) and their removal. It prints the plan and saves it, and `--execute` deletes only what that saved plan showed, after classifying again. §18's disposable state stays in `/cleanup`'s prose: its commands are repo-specific. |
-| `scripts/adw-run-clean.py` | Removes what one `/adw-build` run left on disk (its worktrees, and the Xcode DerivedData they left) and nothing else. Run from the fetch cache at `adw-build` Phase 5. |
+| `scripts/adw-state.py` | `/adw:build`'s per-PR state, by code: `boundary` evaluates §3's six progress conditions on a row log in `<git-common-dir>/adw-runs/<slug>/`, `evidence` writes one evidence-block row and checks the body it reads back, `label` adds a label and reads it back. Each prints one line the orchestrator acts on. |
+| `scripts/adw-cleanup.py` | `/adw:cleanup`'s worktree and branch buckets (its Phase 2 table) and their removal. It prints the plan and saves it, and `--execute` deletes only what that saved plan showed, after classifying again. §18's disposable state stays in `/adw:cleanup`'s prose: its commands are repo-specific. |
+| `scripts/adw-run-clean.py` | Removes what one `/adw:build` run left on disk (its worktrees, and the Xcode DerivedData they left) and nothing else. Run from the fetch cache at `adw-build` Phase 5. |
 | `scripts/adw-merge-gate.py` | The auto-merge gate: `check` reads every merge condition fresh from GitHub and the profile and prints `pass` or `hold <n> <reason>`; `trial` merges a moved base into the head in a throwaway worktree; `discard` removes it; `merge` is the only way a run merges: it runs `check` again (or, with `--sub` and `--owner`, the sub-PR's and the owner's checks), refuses the production branch, and then merges. Run from the fetch cache at `adw-build` §3.7 and `code-review` 7a. |
 | `scripts/adw-gate.py` | `skip`: adw-init Phase 2's skip test. It reads the decide pass's reply, the approval surface and the profile, and prints `skip` or `wait <n> <reason>`, so the run does not judge the four conditions of the one human gate itself. Run from the fetch cache. |
 | `scripts/adw-visual-pack.py` | Builds the design sign-off pack: one HTML page with before, after and goal images for every visual row of a run. Run from the fetch cache at `adw-build` Phase 5. |
@@ -37,7 +37,8 @@ to no product. Repositories that run ADW fetch it; they do not copy it.
 | `.claude-plugin/` | `plugin.json` (the plugin's name and its one `version`) and `marketplace.json` (this repo as a marketplace with one plugin, `adw`). See "Installing it as a plugin". |
 | `hooks/` | The plugin's hooks, registered by `hooks/hooks.json`: `adw-guard.py` denies `git stash`, a typed `gh pr merge`, typing into a herdr pane, and a subagent's EnterWorktree, and for an `adw-reader` agent also commits, pushes and `gh` writes; `adw-continue.py` and `adw-compact.py` keep a run going across a stop and a compaction; `adw-version.py` warns at session start when the plugin is behind this repo. |
 | `agents/adw-reader.md` | The read-only role the contract dispatches its lanes, refuters and read-only relays as. In the plugin it is `adw:adw-reader`. |
-| `install/` | The loader stubs and the fetch script, for a repo that has not moved to the plugin yet. They retire with the contract's move into the plugin. |
+| `skills/` | The six entry skills: `/adw:init`, `/adw:build`, `/adw:dispatch`, `/adw:cleanup`, `/adw:pr-ready`, `/adw:code-review`. Each prints the plugin identity and tells the session which `commands/` file to read in full. |
+| `scripts/adw-contract.py` | Prints the plugin root, its version and the commit it came from: the run's `CONTRACT_SHA`. |
 | `scripts/check-version-bump.py` | Fails a PR that changes a file the plugin ships without raising `version` in `plugin.json`. Run by `reviewing-contract-prs`. |
 | `.claude/skills/reviewing-contract-prs/` | The skill that reviews a PR to this repo: an anchor checker, three review lanes and one refuter on the first review, then one delta lane, one report. |
 
@@ -58,8 +59,9 @@ in another repo, and moving them into `docs/00-design.md` is an open cleanup.
 ## Installing it as a plugin
 
 This repo is a Claude Code plugin marketplace (`.claude-plugin/marketplace.json`) with one plugin,
-`adw`. The plugin carries the agents and the hooks, so nobody copies or registers a hook by hand.
-(The contract itself still loads through the stubs below until it moves into the plugin.)
+`adw`. The plugin carries the contract, the skills that start it, the agents and the hooks, so nobody
+copies a contract file or registers a hook by hand. `commands/` is a plain folder of contract files the
+skills point at: the manifest sets `"commands": []`, so it registers no slash commands.
 
 In the consuming repo's committed `.claude/settings.json`:
 
@@ -104,69 +106,27 @@ one line to the user, and the run report carries it:
 
 It prints nothing when the plugin is current, and it never blocks a session.
 
-A repo uses the plugin **or** the copied hooks, never both: both would register the guard, the Stop
-hook and the compaction hook twice. `fetch.sh` reads `"adw@adw"` in `.claude/settings.json`: when the
-plugin is enabled it stops checking the copied hooks and the copied agent, and it reports a settings
-file that still registers `.claude/adw/hooks/`. The copy install copies only `adw-guard.py`,
-`adw-continue.py` and `adw-compact.py`; `adw-version.py` and `hooks/hooks.json` belong to the plugin.
-A repo whose `fetch.sh` predates this change looks for hooks under `install/` and finds none: recopy
-`fetch.sh` (the old script prints the command, because the file differs).
-
-Two names differ from a repo that copies the files. The agent is `adw:adw-reader`, and the guard
-treats both names alike (probed on Claude Code 2.1.334: a plugin agent reaches the hook as
-`adw:adw-reader`). `${CLAUDE_PLUGIN_ROOT}` expands inside skill text, as it does in a hook command.
+The agent is `adw:adw-reader` (the contract's `adw-reader` means either name; the guard treats both
+alike). `${CLAUDE_PLUGIN_ROOT}` expands inside skill text and hook commands, not inside a contract file
+a skill reads, so the contract says `<plugin>` and the session takes the path from the identity line
+the entry skill prints (`plugin-root <path>`); the SessionStart hook also puts it in every session's
+context.
 
 ## Installing it in a repo
 
-```bash
-# from the root of the consuming repo
-mkdir -p .claude/adw .claude/commands
-curl -fsSL https://raw.githubusercontent.com/humbertouchiyama/adw/main/install/fetch.sh \
-  -o .claude/adw/fetch.sh && chmod +x .claude/adw/fetch.sh
-bash .claude/adw/fetch.sh
-cp .claude/adw/cache/install/stubs/*.md .claude/commands/
-mkdir -p .claude/adw/hooks && cp .claude/adw/cache/hooks/adw-guard.py .claude/adw/cache/hooks/adw-continue.py .claude/adw/cache/hooks/adw-compact.py .claude/adw/hooks/
-mkdir -p .claude/agents && cp .claude/adw/cache/agents/*.md .claude/agents/
-echo '.claude/adw/cache/' >> .gitignore
-```
+Once per machine: `gh auth login`, `gh auth setup-git`, and `claude plugin install adw@adw --scope user`
+(see above). In the repo, commit the two `.claude/settings.json` entries shown above, add
+`.claude/repo-profile.md` (below) and nothing else: no stubs, no hooks, no agent file, no cache.
 
-Then register the hook in the repo's `.claude/settings.json`. Add the entry to the `hooks` object
-the file already has; do not replace the file:
-
-```json
-{
-  "hooks": {
-    "PreToolUse": [
-      { "matcher": "Bash|EnterWorktree",
-        "hooks": [{ "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/adw/hooks/adw-guard.py\"" }] }
-    ],
-    "Stop": [
-      { "hooks": [{ "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/adw/hooks/adw-continue.py\"" }] }
-    ],
-    "SessionStart": [
-      { "matcher": "compact",
-        "hooks": [{ "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/adw/hooks/adw-compact.py\"" }] }
-    ]
-  }
-}
-```
-
-The hook enforces with code the Never rules that prompts broke: `git stash` (the stash is shared by
+The hooks enforce with code the Never rules that prompts broke: `git stash` (the stash is shared by
 every worktree), a `gh pr merge` the model types (every run merge goes through `adw-merge-gate.py
 merge`, which checks first), typing into a herdr pane (a line for a child goes through
 `adw-dispatch.py prompt`), and EnterWorktree from a subagent. `adw-continue.py` blocks a stop, once,
 when the last message prints `Next: nothing — building` or `gate skipped —` and calls no tool: the
 run says it goes on, so it must. `adw-compact.py` runs after a compaction inside a run (an
-`adw-runs/<slug>/` folder or an `adw-*` worktree) and names the contract files to read again. It binds the main session and every
-subagent. The owner's own `! <command>` lines never reach it. `/adw-dispatch` often runs from a
-global command (`~/.claude/commands/`), in a session that has no repo settings: to cover those
-sessions, register the same entry in `~/.claude/settings.json`, with the absolute path of a copy
-of the hook.
-
-**If `.claude/commands/` already holds real command files, diff before you overwrite.** The `cp`
-above replaces them. A repo that had customised one of these — a `code-review.md` carrying its own
-convention rules, say — loses that content silently. AXCMedApp's was 297 lines of Kotlin rules; they
-had to be rehomed into its `audit.sh` and `repo-profile §16` before the stub could land.
+`adw-runs/<slug>/` folder or an `adw-*` worktree) and names the contract files to read again. They
+bind the main session and every subagent. The owner's own `! <command>` lines never reach them. A
+plugin enabled at user scope covers a `/adw:dispatch` run from any folder.
 
 Then write `.claude/repo-profile.md`. Start from `docs/repo-profile-EXAMPLE.md` and replace every
 value; the section numbers are anchors and must not be renumbered. A contract file that cites a
@@ -175,43 +135,34 @@ optional §19, §20, §21, §22, §23 and §24 are the exception: a profile may 
 `adw-core.md` §2 (§20), `adw-build-smoke.md` §3.8 (§21), `adw-core.md` §10 (§22), `adw-build-visual.md` §3.2a (§23)
 and `adw-core.md` §4.1 (§24) say what the absence does.
 
-### The loader is a copy, and copies drift
+## Migrating a repo from the stubs
 
-`fetch.sh`, the stubs, the hooks and the agent definitions are the one part of ADW that is **not** fetched — they are tracked
-files in your repo mirroring `install/` here. The hooks have to be: `settings.json` runs them before
-any fetch, so a hook that lived in the gitignored cache would be missing on a fresh clone. So they drift exactly the way the contract used to. AXCMedApp
-ran a revision-old loader for a day: its stubs did not know exit 2 existed, so an unverified cache
-would have run as verified.
+A repo that ran the stubs and `fetch.sh` moves once:
 
-`fetch.sh` now compares itself and your stubs against the freshly-fetched `install/`, and your three
-hooks and your agent against `hooks/` and `agents/` (and
-checks that `.claude/settings.json` runs each hook) on every
-successful fetch and prints one line when they differ. It never rewrites them — diff first, then
-copy. This is a report, not a gate: it is the honest residual of keeping a bootstrap out-of-band.
+1. Do the machine steps above, then commit the two `.claude/settings.json` entries.
+2. Delete `.claude/adw/fetch.sh`, `.claude/adw/cache/`, `.claude/adw/stubs.manifest`, the stubs in
+   `.claude/commands/` (`adw-init.md`, `adw-build.md`, `adw-dispatch.md`, `adw-core.md`, `pr-ready.md`,
+   `review-core.md`, `code-review.md`, `cleanup.md`, `adw.md`), `.claude/adw/hooks/`, the three copied
+   `hooks` entries in `settings.json` (the plugin registers them), `.claude/agents/adw-reader.md`, and
+   the `.gitignore` line for `.claude/adw/cache/`. A stub the repo had customised: diff it first, and
+   move what it said into the profile.
+3. The commands are now `/adw:init`, `/adw:build`, `/adw:dispatch`, `/adw:cleanup`, `/adw:pr-ready`
+   and `/adw:code-review`. A global `~/.claude/settings.json` entry that guarded `/adw-dispatch` points
+   at the plugin's `hooks/adw-guard.py` instead.
 
 ## How a run resolves the contract
 
-The stub in `.claude/commands/` is a short loader. It runs `fetch.sh`, which clones or updates
-`.claude/adw/cache/` (gitignored), and then tells the agent to read the real file out of that
-cache. **The fetch happens before the contract is read.** A run pins one commit sha at Phase 0 and
-finishes on it; the cache is not re-fetched mid-run.
-
-`fetch.sh` exits **0** when it fetched, **2** when the fetch failed and it fell back to an existing
-cache of unknown age, and **1** when there is no usable contract at all. A fetch lock another run
-still holds after 60 seconds is exit 2 with a cache and exit 1 without one, never a fetch without the
-lock; a lock older than 10 minutes is a killed run's, and the next fetch removes it. The stub branches on all
-three: exit 2 proceeds but must carry `⚠ contract from cache, not verified against origin` onto
-every surface the run prints; exit 1 stops. `ADW_REPO` and `ADW_REF` are honoured on every run, not
-only the first clone.
-
-The previous design copied these files into each repo and compared them against `origin` at
-Phase 0. That check ran *after* the text had loaded, could not correct itself, and shipped inside
-the file that might be stale. Two runs executed a superseded contract with it in place. Fetching
-first moves the question to a point where the answer still changes what happens.
+An entry skill runs `scripts/adw-contract.py` when it loads, which prints the plugin root, the plugin
+version and the commit the install came from, then tells the session to read the contract file in
+full. A run pins that commit at Phase 0 and finishes on it: Claude Code updates a plugin between
+sessions, not during one. `hooks/adw-version.py` is the freshness check: when the installed `version`
+is behind this repo's default branch, or origin does not answer, its one warning line goes on the run
+report. It cannot stop a run, and it is the only check, so the version rule below is what keeps it
+honest.
 
 ## Changing the contract
 
-One PR here. It is live in every consuming repo on their next run — no staging step, no per-repo
+One PR here. It is live in every consuming repo once its plugin updates — no staging step, no per-repo
 sync. That is the benefit and the risk in one sentence, so review a contract PR as a production
 change everywhere at once.
 

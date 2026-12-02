@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The mechanics of /adw-dispatch (commands/adw-dispatch.md).
+"""The mechanics of /adw:dispatch (commands/adw-dispatch.md).
 
 The contract decides WHAT to dispatch and writes the brief. This script does the parts that
 must be identical every time: place the pane beside the caller, carry PATH, submit a reply,

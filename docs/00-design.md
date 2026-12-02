@@ -2313,3 +2313,28 @@ gate can catch the third occurrence.
   a class in the files it is already editing does not fix the class.** v2.17c recorded fixing
   the proper-noun leak and the five-vs-seven undercount; both survived in files that sweep did
   not open. Grep the class repo-wide, not the diff.
+
+---
+
+### 2026-12-02 — the contract ships as a Claude Code plugin (plugin version 2.0.0)
+
+A new entry; nothing above is rewritten. The loader stubs, `install/fetch.sh` and the per-repo
+`.claude/adw/cache` retire. The contract, the scripts, the agent and the hooks ship as the `adw`
+plugin; a consuming repo commits two `settings.json` entries and its own profile.
+
+- **Why.** The stubs were copies, and copies drifted (a repo ran a revision-old loader for a day).
+  The plugin is Claude Code's own distribution path: one install per machine, `version` as the update
+  trigger, hooks registered by `hooks/hooks.json`.
+- **What the per-run fetch gave, and what replaces it.** The pinned contract sha stays: `adw-contract.py`
+  prints it from `installed_plugins.json`, and the run report and the evidence block keep their
+  `contract <sha7>` row (the analyzer's before/after split reads it). The exit-2 "cached, not verified"
+  line becomes the SessionStart version check's line, which the run report carries the same way.
+  The approval surface and the evidence block keep their text.
+- **Commands.** Plugin skills are namespaced, so `/adw-init` is `/adw:init`, and likewise build,
+  dispatch, cleanup, pr-ready and code-review. There is no short alias.
+- **Probed on Claude Code 2.1.334.** A plugin agent is `subagent_type: adw:adw-reader` and a hook sees
+  `agent_type: adw:adw-reader`. `${CLAUDE_PLUGIN_ROOT}` and `` !`cmd` `` expand in skill text, not in a
+  contract file a skill reads, so the contract says `<plugin>` and the skill prints the path.
+- **What it costs.** A PR that changes a shipped file must raise `version`, or nobody gets it
+  (`scripts/check-version-bump.py`). Auto-update is off by default for a private marketplace:
+  `autoUpdate: true` in each repo's settings turns it on.

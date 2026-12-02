@@ -1,5 +1,5 @@
 ---
-description: "Code review PR against project conventions. Usage: /code-review <PR_NUMBER> [light|full|panel] [apply] [interactive] [merge] [since:<sha>]"
+description: "Code review PR against project conventions. Usage: /adw:code-review <PR_NUMBER> [light|full|panel] [apply] [interactive] [merge] [since:<sha>]"
 argument-hint: "<PR> [light|full|panel] [apply] [interactive] [merge] [since:<sha>]"
 ---
 
@@ -14,7 +14,7 @@ argument-hint: "<PR> [light|full|panel] [apply] [interactive] [merge] [since:<sh
 > lives in `repo-profile §13`–`§17`. This file quotes the one-line rule and links `→ review-core §N`
 > or `→ repo-profile §N`.
 >
-> **This file lives in the `adw` repository and is fetched, not copied** (adw-core §9). It is repo-agnostic: every value that could differ between repos is in the consuming repo's `repo-profile.md`.
+> **This file ships in the ADW plugin, not in this repo** (adw-core §9). It is repo-agnostic: every value that could differ between repos is in the consuming repo's `repo-profile.md`.
 
 **Input**: `$ARGUMENTS` — first token is PR number; remaining tokens are optional flags in any order.
 
@@ -26,9 +26,9 @@ argument-hint: "<PR> [light|full|panel] [apply] [interactive] [merge] [since:<sh
 | `panel` | force the widest path — 3 parallel angled lanes (4a-panel) + project checks, and the refutation pass over every lane claim (review-core §9). This is the human's "look harder at this one" lever; the auto-triage reaches it at score `>= 12` on its own |
 | `apply` | terminal action becomes "fix → verify → **commit → push** → ask-merge" instead of "post review comment". **`apply` IS the commit+push consent** (code-review declares §8 auto-ship): §4 green → push to the PR branch, no further gate. Re-runs push again as new commits. **Merge stays gated on the word "merge"**; §7 stops still fall back to comment-only. |
 | `interactive` | explicit signal that a human is watching → escalations surface via `AskUserQuestion` instead of the report/terminal gate (**review-core §5**). Never inferred from `apply`. |
-| `since:<sha>` | scope the review to what changed **after** `<sha>` instead of the whole PR (Phase 2). For a re-review after fixes: `/pr-ready` §3 passes cycle 1's head SHA so cycle 2 grades only the fix. Caller-supplied only — a run never narrows its own scope. |
+| `since:<sha>` | scope the review to what changed **after** `<sha>` instead of the whole PR (Phase 2). For a re-review after fixes: `/adw:pr-ready` §3 passes cycle 1's head SHA so cycle 2 grades only the fix. Caller-supplied only — a run never narrows its own scope. |
 
-Examples: `/code-review 393`, `/code-review 393 full`, `/code-review 393 light apply`, `/code-review 393 apply interactive`.
+Examples: `/adw:code-review 393`, `/adw:code-review 393 full`, `/adw:code-review 393 light apply`, `/adw:code-review 393 apply interactive`.
 
 **Context**: `repo-profile §15` states this repo's stack and what a review weights above style
 polish; `§2` names its standards docs. Reviews focus on **convention adherence, correctness, and
@@ -67,23 +67,23 @@ avoidable: nothing in Phases 1–8 has to happen in the caller's window.
 
 **So the first question is whether you are the driver.**
 
-- **You were dispatched as a subagent by a caller that named this skill** (`/adw-build` §3.6's
-  review driver, `/pr-ready` §3, or an explicit "run `/code-review` as a driver") → **you are the
+- **You were dispatched as a subagent by a caller that named this skill** (`/adw:build` §3.6's
+  review driver, `/adw:pr-ready` §3, or an explicit "run `/adw:code-review` as a driver") → **you are the
   driver.** Skip to Phase 1 and run the whole pipeline here. Do not dispatch again; a driver that
   dispatches a driver is a loop.
-- **Otherwise — a human or an orchestrator typed `/code-review <args>` in this session** →
+- **Otherwise — a human or an orchestrator typed `/adw:code-review <args>` in this session** →
   **dispatch one driver and stop.** Launch a single Agent (`subagent_type: general-purpose`,
   `model: sonnet`) with:
 
-  > You are the review driver for `/code-review <the full argument string, verbatim>`.
-  > Read `.claude/adw/cache/commands/code-review.md`, `.claude/adw/cache/commands/review-core.md`
+  > You are the review driver for `/adw:code-review <the full argument string, verbatim>`.
+  > Read `<plugin>/commands/code-review.md`, `<plugin>/commands/review-core.md` (`<plugin>` written out as an absolute path)
   > and `.claude/repo-profile.md` **in full**, then run Phases 1–8 of code-review yourself. You are
   > the driver — do not dispatch another driver. Return **only** the Phase-7 terminal report,
   > verbatim, and nothing else: no preamble, no summary of your own, no recap of what you read.
   > If Phase 1 exits at the eligibility gate, that exit note is the report — return it verbatim,
   > open-finding lines included, then `Phases: 1 — exited at the eligibility gate`.
-  > The contract was fetched at `<CONTRACT_SHA>` with `fetch.sh` exit `<0|2>`; on exit 2 the report
-  > must carry `⚠ contract from cache, not verified against origin (<sha>)`.
+  > The contract is the plugin's at `<CONTRACT_SHA>`; when this run carries an `⚠ ADW plugin` version line, the report
+  > must carry it as it is.
   > Wait for every agent you dispatch by `review-core.md` §10 (one blocking call, re-issued per its step 4), never by polling;
   > end every brief you write with `review-core.md` §11's lines, pasted;
   > if §10 step 5 applies, return its `REVIEW NOT COMPLETE` text instead of the report.
@@ -143,7 +143,7 @@ mergeability, the merge — which need none of that state, and the report says s
    ```bash
    gh pr view <PR_NUMBER> --json headRefName,baseRefName,title,body,number,url,state,isDraft,headRefOid
    ```
-   Eligibility gate — exit with terminal note if `state != OPEN` or `isDraft == true`. If a prior `### Code review` comment exists (`gh pr view <N> --json comments`) AND its body contains the current `headRefOid` short SHA → exit "already reviewed at this SHA", **and print every `[Blocking]` that any of the PR's `### Code review` comments lists under `🔧 To fix`**, verbatim, marked `listed, not graded — /pr-ready <N> grades them`, or `none listed` when there are none. All comments, not only the matching one: a `— remediation` comment that carries the SHA may list none, and reading it alone would print `none listed` over an earlier comment's `Blocking`. A silent exit reads as "reviewed and clean" when the comments it defers to may say the opposite — on Plantoes-app PR #1264 (2026-09-18) a `since:` pass left two `Blocking` unpushed under a blast-radius stop, and the next run would have exited here on that SHA with neither on screen. Otherwise warn-only (re-running on a new SHA is legitimate). **A `since:` pass skips this check**: `/pr-ready` §3's closure check runs at the head cycle 2 just pushed, and cycle 2's `— remediation` comment names that SHA. **So does a run that carries the word `merge`** (the merge-consent re-run after a clean `apply` run stamped this SHA): it skips this exit and goes to Phase 7 steps 6–7, because a clean `apply` run ends at the merge gate and the SHA it stamped would otherwise make that gate unreachable.
+   Eligibility gate — exit with terminal note if `state != OPEN` or `isDraft == true`. If a prior `### Code review` comment exists (`gh pr view <N> --json comments`) AND its body contains the current `headRefOid` short SHA → exit "already reviewed at this SHA", **and print every `[Blocking]` that any of the PR's `### Code review` comments lists under `🔧 To fix`**, verbatim, marked `listed, not graded — /adw:pr-ready <N> grades them`, or `none listed` when there are none. All comments, not only the matching one: a `— remediation` comment that carries the SHA may list none, and reading it alone would print `none listed` over an earlier comment's `Blocking`. A silent exit reads as "reviewed and clean" when the comments it defers to may say the opposite — on Plantoes-app PR #1264 (2026-09-18) a `since:` pass left two `Blocking` unpushed under a blast-radius stop, and the next run would have exited here on that SHA with neither on screen. Otherwise warn-only (re-running on a new SHA is legitimate). **A `since:` pass skips this check**: `/adw:pr-ready` §3's closure check runs at the head cycle 2 just pushed, and cycle 2's `— remediation` comment names that SHA. **So does a run that carries the word `merge`** (the merge-consent re-run after a clean `apply` run stamped this SHA): it skips this exit and goes to Phase 7 steps 6–7, because a clean `apply` run ends at the merge gate and the SHA it stamped would otherwise make that gate unreachable.
 
 4. Store `headRefName`, `baseRefName`, `title`, `body`, `url`. Set `WT=.claude/worktrees/pr-<PR_NUMBER>`.
 
@@ -185,7 +185,7 @@ Two rules make the narrowing safe:
   code it did not edit (PR #751's H2: two locally-correct hunks ~30 lines apart, the second
   made unreachable by the first). Hunk-scoped reading is what misses that class.
 - **Never self-selected.** `since:` is passed in by a caller that knows what it already
-  reviewed (`/pr-ready` §3 hands it cycle 1's head SHA). A run may not narrow its own scope
+  reviewed (`/adw:pr-ready` §3 hands it cycle 1's head SHA). A run may not narrow its own scope
   because the diff looked repetitive — a first pass is always the full PR.
 
 Why this exists: an unscoped second pass re-reviews code the first pass already cleared,
@@ -215,7 +215,7 @@ contract's, not the profile's — a profile tunes which signals score and by how
 the bars sit.
 
 **Size floor: more than 15 changed source files → `panel`, whatever the score.** A source file is a
-file of `changedFiles[]` that maps to a `layers[]` layer (Phase 2). `/pr-ready` §2 applies the same
+file of `changedFiles[]` that maps to a `layers[]` layer (Phase 2). `/adw:pr-ready` §2 applies the same
 floor when it computes the tier it passes in. A `since:` pass is exempt: it takes the single 4a lane
 whatever the path (4a). The profile's size rows add at
 most a few points, so without this floor a large diff in an area the profile does not score gets
@@ -592,7 +592,7 @@ Findings array is now complete. **Read `.agent/review-calibration.md` from the m
 **The decide-or-escalate pass IS review-core §3, applied over the triage output** (not a separate step): before any finding stays an escalation, run it through the **§3.1 bar** — fail either gate, or fall to either resolution rule, and it is a `toFix` (applied in `apply` mode subject to the §7 stops; surfaced as a recommended fix in review-only mode) or a `reject`. Most "your call" items resolve to `toFix`.
 
 **Under `since:`, match every finding against cycle 1's review** before it is posted. The lanes
-stay blind to it (`/pr-ready` §3: earlier findings never enter a lane prompt); the match happens
+stay blind to it (`/adw:pr-ready` §3: earlier findings never enter a lane prompt); the match happens
 here, after the lanes return. Cycle 1's findings are the finding lines of every `### Code review`
 comment on the PR, read fresh (`gh pr view <N> --json comments`), the `— remediation` ones included:
 the comment template names no sha, so the comments themselves are the record. A finding whose
@@ -607,7 +607,7 @@ A match never drops a `Blocking` that cycle 1 marked fixed: a Blocking that is b
 **Under `since:`, mark every finding `on delta line` or not**, before Phase 8 removes `$WT`: a
 finding is on a delta line when its `line` falls in the `+` side of
 `git -C "$WT" diff -U0 $SCOPE_BASE...HEAD -- <file>`, read from each `@@ … +<start>,<count> @@`
-header (`<count>` omitted means 1). Print the mark on the finding's report line. `/pr-ready` §3's
+header (`<count>` omitted means 1). Print the mark on the finding's report line. `/adw:pr-ready` §3's
 closure check decides convergence from these marks and has no worktree to recompute them.
 
 **Specifically, these are NOT escalations — decide them:** which of two correct fixes is cleaner (pick one, note the other in the commit); whether a Warning is worth fixing (apply if small, reject if not); whether a convention you can read in one of `repo-profile §2`'s standards docs applies (read it); whether to fix something cheap and reversible (fix it, and say `— say "revert <x>" to undo`); whether a nice-to-have belongs here (reject: "out of scope — file it").
@@ -691,9 +691,9 @@ Phase 7 always runs.
 
 **`apply` is the commit+push consent → review-core §8 declared auto-ship.** Step 4 (commit + push) runs automatically once §4 verification is green — no gate, no "shall I push?" (step 5's comment follows it). **The merge (steps 6–7) is NOT covered**: only the explicit word "merge" (or the Merge option under `interactive`) authorizes it. A declared no-browser skip routes visual QA to the human and blocks only the merge, never the apply/commit/push. A §7 safety stop overrides all of this → fall back to comment-only (7b) and say why.
 
-1. **Apply fixes** in `$WT`, with the Edit and Write tools, one file at a time. Never apply a fix with a script that rewrites files (`python`, `sed -i`, a heredoc): a permission check refuses it, and 6 such refusals left two PRs `blocked` with their fixes unapplied (2026-09-20 to 10-01). **If `toFix` is empty** (a clean PR run with `apply`): there is nothing to apply, verify, commit or push — skip the rest of steps 1–5 (an empty index would make `git commit` error). **If any §7 blast-radius path or unresolved escalation is in play, take the review-comment path (7b) and post nothing here** — 7b posts the one comment. Otherwise **still post a comment**, then go to the merge gate (steps 6–7). The comment is 7b's "No findings → collapse" template, header exactly `### Code review`, with one extra line after the `**👍 OK**` line: `- Reviewed at <short-sha>`, where `<short-sha>` is the `headRefOid` short SHA re-read here and confirmed equal to the one read in Phase 1 (mismatch ⟹ the branch moved under you → re-fetch and re-review once; a second mismatch → §7 stop, post nothing). **A clean review is never silent**: with no comment, the PR carries no evidence it was reviewed at all, and `/pr-ready` §5's timestamp floor reads the cleanest PRs as unreviewed and returns `blocked` (Plantoes-app PR #1318, 2026-09-21). The SHA is what lets Phase 1's "already reviewed at this SHA" check match on a re-run. For each `toFix`: edit, then re-run the relevant Phase 5 detection to confirm the violation is gone. If a fix balloons in scope, re-adjudicate it to *escalate* and note why.
+1. **Apply fixes** in `$WT`, with the Edit and Write tools, one file at a time. Never apply a fix with a script that rewrites files (`python`, `sed -i`, a heredoc): a permission check refuses it, and 6 such refusals left two PRs `blocked` with their fixes unapplied (2026-09-20 to 10-01). **If `toFix` is empty** (a clean PR run with `apply`): there is nothing to apply, verify, commit or push — skip the rest of steps 1–5 (an empty index would make `git commit` error). **If any §7 blast-radius path or unresolved escalation is in play, take the review-comment path (7b) and post nothing here** — 7b posts the one comment. Otherwise **still post a comment**, then go to the merge gate (steps 6–7). The comment is 7b's "No findings → collapse" template, header exactly `### Code review`, with one extra line after the `**👍 OK**` line: `- Reviewed at <short-sha>`, where `<short-sha>` is the `headRefOid` short SHA re-read here and confirmed equal to the one read in Phase 1 (mismatch ⟹ the branch moved under you → re-fetch and re-review once; a second mismatch → §7 stop, post nothing). **A clean review is never silent**: with no comment, the PR carries no evidence it was reviewed at all, and `/adw:pr-ready` §5's timestamp floor reads the cleanest PRs as unreviewed and returns `blocked` (Plantoes-app PR #1318, 2026-09-21). The SHA is what lets Phase 1's "already reviewed at this SHA" check match on a re-run. For each `toFix`: edit, then re-run the relevant Phase 5 detection to confirm the violation is gone. If a fix balloons in scope, re-adjudicate it to *escalate* and note why.
 
-2. **Verify → review-core §4** (smart verification — branches on `layers[]`). Stage the touched files first (`git -C "$WT" add <files>`) — the audit's staged mode reads only the index; step 4 commits exactly that set. Run from inside the worktree; each gate must pass with zero errors before push. **A docs / `.claude` / `.agent`-only remediation reports `verification: N/A — docs-only` (§4) — never a fabricated green.** Any failure → safety stop (§7). **Run every obligated gate except the ones `repo-profile §5` marks `[slow]`.** `/pr-ready` §4 runs those at the pushed head (review-core §4). Write each marked gate as `<gate> skipped: slow` in the comment's `Verified:` field, list it under **⏳ Coverage** as `<gate> skipped: slow — /pr-ready <N> runs it`, and name it in the `Next:` line before any merge invite: `Next: run /pr-ready <N> (<gate> skipped: slow), then say "merge"`.
+2. **Verify → review-core §4** (smart verification — branches on `layers[]`). Stage the touched files first (`git -C "$WT" add <files>`) — the audit's staged mode reads only the index; step 4 commits exactly that set. Run from inside the worktree; each gate must pass with zero errors before push. **A docs / `.claude` / `.agent`-only remediation reports `verification: N/A — docs-only` (§4) — never a fabricated green.** Any failure → safety stop (§7). **Run every obligated gate except the ones `repo-profile §5` marks `[slow]`.** `/adw:pr-ready` §4 runs those at the pushed head (review-core §4). Write each marked gate as `<gate> skipped: slow` in the comment's `Verified:` field, list it under **⏳ Coverage** as `<gate> skipped: slow — /adw:pr-ready <N> runs it`, and name it in the `Next:` line before any merge invite: `Next: run /adw:pr-ready <N> (<gate> skipped: slow), then say "merge"`.
 
 3. **Browser smoke (UI changes only) → review-core §4.** If `toFix` touched `src/`, click the affected flow, or (when no browser is available) declare the skip and add "human visual QA required" to the merge gate — never let the missing browser block the apply/commit/push.
 
@@ -701,12 +701,12 @@ Phase 7 always runs.
    ```
    fix(review): apply code-review remediation
 
-   Address blocking findings + high-ROI warnings from /code-review.
+   Address blocking findings + high-ROI warnings from /adw:code-review.
    See PR comment for full triage.
 
    Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
    ```
-   **Re-runs are normal.** A later `/code-review <N> apply` on the same PR produces a **new** commit + push — never amend, never force-push (§1.3). Before pushing, re-check `headRefOid` against the SHA read in Phase 1; a mismatch means the branch moved under you → re-fetch and rebase (`--force-with-lease` rejection = safety stop, §7).
+   **Re-runs are normal.** A later `/adw:code-review <N> apply` on the same PR produces a **new** commit + push — never amend, never force-push (§1.3). Before pushing, re-check `headRefOid` against the SHA read in Phase 1; a mismatch means the branch moved under you → re-fetch and rebase (`--force-with-lease` rejection = safety stop, §7).
 
 5. **Post review comment** (new comment, not edit) — the §Output-contract buckets:
    ```
@@ -726,7 +726,7 @@ Phase 7 always runs.
 
    **⏳ Coverage** — mechanically generated, NOT counted in <M>
    - <gate> not run: <why> — obligated by repo-profile §6 for this diff
-   - <gate> skipped: slow — /pr-ready <N> runs it
+   - <gate> skipped: slow — /adw:pr-ready <N> runs it
    - <§16.4 check> assigned to lane <X>, no verdict returned
    - refuted: <file:line> <claim> — <named guard / why unreachable>
    ```
@@ -746,7 +746,7 @@ Phase 7 always runs.
    - **`interactive` set** → surface via `AskUserQuestion` (recommended default first-listed).
    On confirm, one Bash call, the reviewed head's full sha written out as a literal (the head this report reviewed; `$MERGE_FLAG`'s word from step 6):
    ```bash
-   R="$(git rev-parse --show-toplevel)"; C="$R/.claude/adw/cache/scripts/adw-merge-gate.py"; test -f "$C" || C="$R/scripts/adw-merge-gate.py"
+   R="$(git rev-parse --show-toplevel)"; C="<plugin>/scripts/adw-merge-gate.py"
    python3 "$C" merge --owner --repo "$(gh repo view --json nameWithOwner --jq .nameWithOwner)" --pr <PR_NUMBER> --head <reviewed head sha> --base <baseRefName> --profile "$R/.claude/repo-profile.md" --flag <squash|merge|rebase> --delete-branch
    ```
    The script refuses the production branch (`repo-profile §3`), a moved base and a head that moved since the review, then runs `gh pr merge --match-head-commit` and reads the PR back. `merged <sha7>` is the merge. Any `hold …` line is no merge: print it as the `Next:` line with its default (a moved head → re-run the review). Never type `gh pr merge` in its place: where the repo installed the `adw-guard` hook (README, "Installing it in a repo") it is denied, and an owner who wants it anyway types `! gh pr merge …` at the prompt. Never force-merge, never bypass branch protection.
@@ -785,7 +785,7 @@ EOF
 )"
 ```
 
-`/pr-ready` §5 collects the `- **[Blocking]**` lines of this template from every `### Code review` comment: keep that exact prefix.
+`/adw:pr-ready` §5 collects the `- **[Blocking]**` lines of this template from every `### Code review` comment: keep that exact prefix.
 
 **No findings → collapse** to the OK + empty-decision buckets: `### Code review` / `**👍 OK** — no issues. Checked <the same list as above>.` / `**⏳ Your decision** — none.` **7a's empty-`toFix` path posts this same template**, plus the `- Reviewed at <short-sha>` line 7a step 1 specifies, on its own line after the `**👍 OK**` line. A clean 7b run outside 7a carries no SHA line, so Phase 1's re-run check does not match it and a re-run re-reviews. Either way a clean run leaves a visible comment.
 

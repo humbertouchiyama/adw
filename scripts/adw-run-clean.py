@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Remove what one /adw-build run left on disk, and nothing else (commands/adw-build.md Phase 5).
+"""Remove what one /adw:build run left on disk, and nothing else (commands/adw-build.md Phase 5).
 
 The run names everything it creates after its slug, so the slug is the whole scope:
 

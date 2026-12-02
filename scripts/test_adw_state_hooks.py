@@ -25,7 +25,7 @@ class Continue(unittest.TestCase):
     def test_blocks_once_on_a_building_handoff_with_no_tool_call(self):
         out = run(CONTINUE, {"last_assistant_message": "specs  3\nNext: nothing — building u1 · u3\n", "stop_hook_active": False})
         self.assertEqual(out["decision"], "block")
-        self.assertIn("/adw-build", out["reason"])
+        self.assertIn("/adw:build", out["reason"])
         self.assertIsNone(run(CONTINUE, {"last_assistant_message": "Next: nothing — building u1", "stop_hook_active": True}))
 
     def test_blocks_on_a_skipped_gate(self):
@@ -33,7 +33,7 @@ class Continue(unittest.TestCase):
         self.assertIn("Phase 3", out["reason"])
 
     def test_lets_other_stops_through(self):
-        for text in ("Next: /adw-build my-slug", "I said Next: nothing — building is wrong here", "", "done"):
+        for text in ("Next: /adw:build my-slug", "I said Next: nothing — building is wrong here", "", "done"):
             with self.subTest(text=text):
                 self.assertIsNone(run(CONTINUE, {"last_assistant_message": text, "stop_hook_active": False}))
         self.assertIsNone(run(CONTINUE, "not json"))

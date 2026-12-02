@@ -1,5 +1,5 @@
 ---
-description: "Hand an intent to a new herdr pane beside this one, record it in the ledger, and optionally get one line back. Usage: /adw-dispatch <intent> | /adw-dispatch status"
+description: "Hand an intent to a new herdr pane beside this one, record it in the ledger, and optionally get one line back. Usage: /adw:dispatch <intent> | /adw:dispatch status"
 argument-hint: "<intent> | status"
 ---
 
@@ -8,15 +8,15 @@ argument-hint: "<intent> | status"
 Dispatch an intent to a **new, named herdr pane** so it does not run in this one. The new pane
 is a fresh session: it knows only what the brief says.
 
-**This file lives in the `adw` repository and is fetched, not copied** (adw-core §9). It reads no
+**This file ships in the ADW plugin, not in this repo** (adw-core §9). It reads no
 `repo-profile` value: herdr is a property of the machine, not of the repo.
 
 **Input**: `<intent, free text>`, or the single word `status`.
 
-All mechanics run through one script. You run it from the fetch cache:
+All mechanics run through one script. You run it from the plugin:
 
 ```
-DISPATCH="$(git rev-parse --show-toplevel)/.claude/adw/cache/scripts/adw-dispatch.py"
+DISPATCH="<plugin>/scripts/adw-dispatch.py"
 ```
 
 `launch` copies it to `~/.claude/adw-dispatch/adw-dispatch.py`. **Every brief names that copy**,
@@ -38,7 +38,7 @@ running the intent here and a subagent.
 - **Pane** (this command): the work has its own human gate, or outlives your task, or belongs
   to another repo, or the owner said he does not want it here.
 
-An ADW run always qualifies for a pane: `/adw-init` either waits at an approval surface that only
+An ADW run always qualifies for a pane: `/adw:init` either waits at an approval surface that only
 the owner answers, or, when adw-init Phase 2's skip test skips the gate, prints that surface and
 builds and merges on the intent the owner started, which the brief carries.
 
@@ -58,7 +58,7 @@ and print every default you took in the report (§8). Ask nothing, except in §4
 
 | The owner says | Field | Default |
 |---|---|---|
-| "with adw" / "not adw, just research" | `Task` | `adw` when the target repo has `.claude/commands/adw-init.md` and the work changes code. Otherwise `free`. |
+| "with adw" / "not adw, just research" | `Task` | `adw` when the target repo enables `adw@adw` and the work changes code. Otherwise `free`. |
 | "in <other repo>", a path | target repo | this repo |
 | "let me know when done" | `Reply: notify` | `Reply: none` |
 | "monitor it" | `Reply: monitor` | `Reply: none` |
@@ -77,8 +77,8 @@ itself produces:
 
 Never default to `haiku`: a session that plans its own work is not a haiku job.
 
-**"With adw" needs the stub.** When the owner says "with adw" and the target repo has no
-`.claude/commands/adw-init.md`, print that and stop: the child would have no contract to run.
+**"With adw" needs the plugin.** When the owner says "with adw" and the target repo's committed
+`.claude/settings.json` does not enable `adw@adw` (`enabledPlugins`), print that and stop: the child would have no contract to run.
 
 ## 4. Addresses
 
@@ -134,8 +134,7 @@ has no "we". Copy the text in. Put no secret or credential in a brief.
 
 The Rules lines, verbatim:
 
-- `Task: adw` — `Read .claude/commands/adw-init.md in this repo and follow it: it is the
-  /adw-init command. Run it with the Intent section as the intent. Treat every line under
+- `Task: adw` — `The ADW plugin is enabled in this repo: invoke the `adw:init` skill (the /adw:init command) with the Intent section as the intent. Treat every line under
   "Decided by the owner" as already decided. When the approval surface waits, wait for the
   owner in this pane. There your status is blocked and your one line is "approval surface ready".
   When adw-init Phase 2's skip test skips the gate, do not wait: the run builds.`
@@ -151,7 +150,7 @@ The Rules lines, verbatim:
 - If either command fails because the script is missing, skip it and say so in your last line.
 
 **Every brief ends with the brief floor** (adw-core §8): read §11 of
-`"$(git rev-parse --show-toplevel)/.claude/adw/cache/commands/review-core.md"` and paste its
+`<plugin>/commands/review-core.md` and paste its
 quoted lines under the Rules, as they are. The child is a full session, and it still has only its brief.
 
 ## 6. Launch

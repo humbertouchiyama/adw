@@ -7,7 +7,7 @@
 > and the anchors §1–§18 are frozen. §19 to §24 are optional; §20 to §24 are sketched at the end.
 
 Every repo-specific value the shared agent contract needs. One of these lives in each repo that
-runs `/adw-init`, `/adw-build`, `/pr-ready` or `/code-review`; the contract files themselves
+runs `/adw:init`, `/adw:build`, `/adw:pr-ready` or `/adw:code-review`; the contract files themselves
 (`adw-core.md`, `adw-init.md`, `adw-build.md` and its `adw-build-*.md` parts, `pr-ready.md`, `review-core.md`,
 `code-review.md`, `cleanup.md`, `adw-dispatch.md`) live in the `adw` repository and are fetched,
 never copied.
@@ -184,8 +184,8 @@ Run in the worktree. `<BASE>` is the caller's diff anchor.
 
 ### Slow gates — the `[slow]` marker
 
-Start a gate's Notes cell with `[slow]` to mark it slow. The `/adw-build` implementer and
-`/code-review apply` do not run a marked gate. The independent pass (`/pr-ready` §4) runs it on
+Start a gate's Notes cell with `[slow]` to mark it slow. The `/adw:build` implementer and
+`/adw:code-review apply` do not run a marked gate. The independent pass (`/adw:pr-ready` §4) runs it on
 every pass, and so does every other gate runner (`review-core.md` §4). Mark a gate only
 when both hold:
 
@@ -208,8 +208,8 @@ Two invocations, one script, and the argument depends on who is calling:
 
 | Caller | Invocation |
 |---|---|
-| `/adw-build`; `/code-review` Phase 5.1; `/pr-ready` §4.3 (committed work at a head) | `( cd "$WT" && bash scripts/audit.sh --diff <BASE> )` — `<BASE>` is always the PR's merge target, never a `since:` SHA |
-| `/code-review` remediation verify (fixes not yet committed) | stage the touched files, then `( cd "$WT" && bash scripts/audit.sh )` — staged mode |
+| `/adw:build`; `/adw:code-review` Phase 5.1; `/adw:pr-ready` §4.3 (committed work at a head) | `( cd "$WT" && bash scripts/audit.sh --diff <BASE> )` — `<BASE>` is always the PR's merge target, never a `since:` SHA |
+| `/adw:code-review` remediation verify (fixes not yet committed) | stage the touched files, then `( cd "$WT" && bash scripts/audit.sh )` — staged mode |
 
 `audit.sh` audits the **current directory**, not its own location. Invoking it by path
 (`bash "$WT/scripts/audit.sh"`) from elsewhere runs the PR's copy against the *calling* tree: no
@@ -246,7 +246,7 @@ optional because it looks unrelated to the change.
 | docs / `.claude` / `.agent` only, and no `.github/workflows/` | skip all code gates; say so explicitly: `verification: N/A — docs-only, no code gates apply` |
 
 **Frontend gates always run for a `src/` diff; the api gates cannot be reached by a `src/`-only diff.**
-For `/adw-build`, gates 5–7 run when the diff touches `api/`, `packages/`, or a §7 gate file.
+For `/adw:build`, gates 5–7 run when the diff touches `api/`, `packages/`, or a §7 gate file.
 
 **Browser smoke (UI changes only):** click through the affected flow if you can. In this environment
 the reviewer typically has no browser, so a **declared** skip is the norm, not a failure — it blocks
@@ -354,7 +354,7 @@ the audit.
 | draft PRs | no — the job is gated on `draft == false` |
 | a PR whose whole diff is `**/*.md`, `docs/**` or `.agent/**` | no — `paths-ignore` filters the event before the job's `if` |
 
-**`/code-review` posts an issue comment (`### Code review …`), never a GitHub review object**, so
+**`/adw:code-review` posts an issue comment (`### Code review …`), never a GitHub review object**, so
 `gh pr view --json reviews` reports `0` on every pipeline PR. The comment is the signal; keying on
 `reviews` scores every PR unreviewed.
 
@@ -384,7 +384,7 @@ automatically — `integration-setup.ts` detects the worktree and publishes the 
 so a bare declared `verify:` is already isolated and needs no env prefix. That closes both
 cross-worktree deadlocks (40P01: one run's `afterEach` `TRUNCATE` vs the other's inserts) and schema
 contamination (the shared DB accumulates the union of every branch's migrations and no migration can
-undo it). `/cleanup` drops stray `plantaopro_test_*`; `PLANTAOPRO_TEST_DB_SHARED=1` opts back into
+undo it). `/adw:cleanup` drops stray `plantaopro_test_*`; `PLANTAOPRO_TEST_DB_SHARED=1` opts back into
 the shared DB and must not be used inside a run. The MAIN checkout still uses shared
 `plantaopro_test`, so two agents gating there still need serializing.
 
@@ -450,7 +450,7 @@ collide and red for the wrong reason. Confirm why a mutation red happened before
 
 ## §13 — Review layers and their standards docs
 
-Read by `/code-review` Phase 2. Classify each changed file; the union is `layers[]`.
+Read by `/adw:code-review` Phase 2. Classify each changed file; the union is `layers[]`.
 
 | Pattern | Layer | Ref |
 |---|---|---|
@@ -469,7 +469,7 @@ Read by `/code-review` Phase 2. Classify each changed file; the union is `layers
 
 ## §14 — Risk scoring
 
-Read by `/code-review` Phase 3. Each row scores at most once.
+Read by `/adw:code-review` Phase 3. Each row scores at most once.
 
 | Signal | Pts | Detection |
 |---|---|---|
@@ -497,7 +497,7 @@ with it and is not optional — without a layer, `layers[]` stays empty and the 
 
 ## §15 — Review emphasis
 
-Read by `/code-review` Phase 4.
+Read by `/adw:code-review` Phase 4.
 
 **Stack context to hand a review agent:** production npm-workspaces monorepo — React 19 / Vite
 frontend (`src/`), Hono.js + PostgreSQL API (`api/`), shared Zod schemas (`packages/shared/`).
@@ -515,7 +515,7 @@ upstream block that resolves an omitted field to its current value makes a downs
 `=== undefined ? {} : …` no-op unreachable. That is #751's H2 — ~30 lines apart, both halves
 correct, third occurrence of the class.
 
-**Lane tier** (optional): `sonnet` or `opus`, the `model:` of `/code-review`'s review lanes and of
+**Lane tier** (optional): `sonnet` or `opus`, the `model:` of `/adw:code-review`'s review lanes and of
 `adw-build` §3.7's overlap review (adw-core §8). Absent → `sonnet`. This example names none.
 
 ### Blocking severity classes
@@ -541,7 +541,7 @@ suppression (`review-core.md` §6.6) and from unilateral rejection by the fixer.
 
 ## §16 — Project rule tables
 
-Read by `/code-review` Phase 5.2 (grep-shaped rules) and Phase 5.3 (structural, sub-agent).
+Read by `/adw:code-review` Phase 5.2 (grep-shaped rules) and Phase 5.3 (structural, sub-agent).
 
 ### 16.1 — Backend (`api/`) — ref `api/CONVENTIONS.md`, `docs/backend_standards.md`
 
@@ -594,7 +594,7 @@ Read by `/code-review` Phase 5.2 (grep-shaped rules) and Phase 5.3 (structural, 
 
 ## §17 — Convention doc routing
 
-Read by `/code-review` Phase 6.2 — where a convention `Insert` draft is targeted.
+Read by `/adw:code-review` Phase 6.2 — where a convention `Insert` draft is targeted.
 
 | The finding's surface | Target doc |
 |---|---|
@@ -606,7 +606,7 @@ Read by `/code-review` Phase 6.2 — where a convention `Insert` draft is target
 
 ### §17.1 — Enforcement
 
-Read by `/code-review` Phase 6.2 step 5. Optional: omit it and no enforcer is drafted. Lists each
+Read by `/adw:code-review` Phase 6.2 step 5. Optional: omit it and no enforcer is drafted. Lists each
 mechanism that turns a written rule into a red gate, and which written rules each one checks, so the
 review can see a rule with no check.
 
@@ -623,8 +623,8 @@ Rules with no check, and why (a new rule lands here or in the table, never in ne
 
 ## §18 — Disposable state
 
-Read by `/cleanup` Phase 3. Everything a session can leave behind **besides** worktrees and
-branches, which `/cleanup` handles on its own. adw-build Phase 5 reads the one line below.
+Read by `/adw:cleanup` Phase 3. Everything a session can leave behind **besides** worktrees and
+branches, which `/adw:cleanup` handles on its own. adw-build Phase 5 reads the one line below.
 
 **Provisioned files:** none. Read by adw-build Phase 5, which passes each path to its cleanup
 script as `--provisioned`. A tracked file that §4's provisioning rewrites in every worktree (a
@@ -660,7 +660,7 @@ for p in "$ST_apiPort" "$ST_frontPort"; do [ -n "$p" ] && kill $(lsof -tiTCP:"$p
 
 ### 18.3 — Shared sweep: orphan test databases
 
-Run **once**, at the end of `/cleanup` Phase 5, excluding every DB owned by a kept LIVE stack.
+Run **once**, at the end of `/adw:cleanup` Phase 5, excluding every DB owned by a kept LIVE stack.
 Skip silently when the `plantaopro-db` container is not running.
 
 ```bash
@@ -679,7 +679,7 @@ The form above passes `-c`, so it is unaffected — keep it that way.
 
 ## §20 — Visual port loop (optional)
 
-A profile that keeps this section declares a render loop, and `/adw-init` then proposes
+A profile that keeps this section declares a render loop, and `/adw:init` then proposes
 `shape: port` units (adw-core §3). **Delete the whole section unless the repo has one**: absent →
 no unit may take `shape: port`. A repo that ports screens from a design reference fills every row
 below with a value, not with the description (adw-core §2 calls that a complete §20):
@@ -688,7 +688,7 @@ below with a value, not with the description (adw-core §2 calls that a complete
 |---|---|
 | **Renders** | one command that renders several screens in one build; add its output path to §18 (disposable state) |
 | **Fast mode** | how to make the same command render fast (an env var), for rounds and the mutation check |
-| **Gate mode** | the same command without it: the only render a screen is graded on; and the most minutes it may take (`/adw-build` waits that long, then kills it) |
+| **Gate mode** | the same command without it: the only render a screen is graded on; and the most minutes it may take (`/adw:build` waits that long, then kills it) |
 | **Score** | the compare command, its exit codes and its threshold |
 | **References** | how the design reference is rendered, once per screen, into a path that a linked worktree and a fresh verify worktree (§4) also read |
 | **Port surface** | the path globs a port unit's production diff must stay inside |
@@ -697,12 +697,12 @@ below with a value, not with the description (adw-core §2 calls that a complete
 Plus a fail-closed `verify` template for several screens: delete the previous renders, render
 them all in one build, then `&&`-chain one score per screen, each exiting 1 on an empty score. Every part
 that names a screen (its score, and any per-screen delete or filter) is a per-row part that
-`/adw-init` repeats for each row. Its first token must be on §5's allowlist (adw-init Phase 4); wrap it in `bash -c '…'` otherwise.
+`/adw:init` repeats for each row. Its first token must be on §5's allowlist (adw-init Phase 4); wrap it in `bash -c '…'` otherwise.
 
 ## §21 — App smoke (optional)
 
 A profile that keeps this section declares a runner that drives the built app through a case file,
-and `/adw-build` §3.8 then walks the `## Smoke` cases of every independent and final PR, checks each defect the walk reports, and fixes the ones that hold up.
+and `/adw:build` §3.8 then walks the `## Smoke` cases of every independent and final PR, checks each defect the walk reports, and fixes the ones that hold up.
 **Delete the whole section unless the repo has one**:
 absent → no smoke runs and nothing about it prints. Fill every row with a value, not with the
 description:
@@ -718,7 +718,7 @@ description:
 | **Result** | the file the run writes; its verdict line; which of its table rows are defects and with what severity, which are gaps, and which are neither; how to count the cases that passed; and which line in it shows the driver was lost mid-walk. A `blocked` case is a gap row that names its `AC-<n>`: one whose data or driver could not be made, and one whose change no walked device runs (the Renders row). Such a case never reads `pass` |
 | **Evidence** | for a defect row, where the files that show it are: the image a row cites, or the entry it cites and the image that entry names, with the directory each path is relative to, and which line of an entry holds the path. The §3.8 refuter opens those images and judges from them, not from the walk's own words. Also where the files showing a defect row are, and `screens/`: one image per `## Screens` pair (adw-build §3.5), named `SCREEN-<n>-<device>.png`, passed or failed |
 | **Audit** | a command that checks the result's evidence (the screenshots it cites exist, the build is the one asked for), and its exit codes |
-| **Max minutes** | a whole number: the longest one walk may run, counted from the runner's `adw-lock: taken` line, or from before Launch when there is no lock; `/adw-build`'s relay runs Abandon at its first wait check past it, and on any Launch that stops before the walk |
+| **Max minutes** | a whole number: the longest one walk may run, counted from the runner's `adw-lock: taken` line, or from before Launch when there is no lock; `/adw:build`'s relay runs Abandon at its first wait check past it, and on any Launch that stops before the walk |
 | **Abandon** | what to run at that deadline: stop the run, release what it holds, and print the last state it reached |
 | **Build floor** | a command that exits 0 when the host can finish a build now (enough free memory, no other build running) and non-zero with the reason when it cannot. The relay runs it before Launch and waits on it up to Max minutes |
 | **Second account** | optional: the roles the walk can sign in as (the default first) and the command that switches a device to another, so a case that needs two users switches in its steps |
@@ -737,15 +737,15 @@ or team shows it; the run does not guess. Fill only the tracker rows the repo us
 | Trello | `Doing` | `Review` | `Done` |
 | Linear | `In Progress` | `In Review` | `Done` |
 
-`started` is where the card goes when `/adw-build` begins. `review` is where it goes when a PR the
+`started` is where the card goes when `/adw:build` begins. `review` is where it goes when a PR the
 owner must merge is open. `done` is where it goes when the run merged every PR itself (`merge: auto`);
 after a merge by hand the owner moves it.
 
 ## §23 — Visual verify (optional)
 
 A profile that keeps this section declares how to render the app's states and how to compare a crop
-of a render with a design image. `/adw-build` §3.2a then runs the scoped compare on every unit whose
-spec has a `## Visual scope` table, and `/adw-init` writes that table for every unit of an intent
+of a render with a design image. `/adw:build` §3.2a then runs the scoped compare on every unit whose
+spec has a `## Visual scope` table, and `/adw:init` writes that table for every unit of an intent
 with `designs:`. **Delete the whole section unless the repo has a render command**: absent → no
 compare, no sign-off, nothing about it prints. Fill every row with a value, not with the description:
 
@@ -767,7 +767,7 @@ compare, no sign-off, nothing about it prints. Fill every row with a value, not 
 A profile that keeps this section lists the files that several units change at once and that a
 command can merge for them: manifests (one row per tracked thing) and the counts or ratchet
 ceilings derived from those rows. adw-core §4.1 then lets units that share only these files build
-in parallel, and `/adw-build` settles their merge with the command below (adw-build §3.1, §3.7,
+in parallel, and `/adw:build` settles their merge with the command below (adw-build §3.1, §3.7,
 Phase 4). **Delete the whole section unless the repo has such files and that command**: absent →
 every shared file is shared code, as before. Fill every row with a value, not with the description:
 
@@ -775,7 +775,7 @@ every shared file is shared code, as before. Fill every row with a value, not wi
 |---|---|
 | **Paths** | the registry files, as git pathspec globs, each quoted where the contract pastes it (`'config/audit/*-parity.tsv'`). A file qualifies only when every line of it is a row or a count that Regenerate owns. A file that also holds code qualifies only if Regenerate refuses every conflict outside its count lines. A §7 gate file never qualifies: a unit that changes one is `blocked` (`pr-ready` §4.2) |
 | **Regenerate** | one command, run from a tree's root, that rewrites every count from the rows. In a tree where a `git merge` stopped, it first settles each conflicted registry file row by row: for each row key, the side that changed it from the merge base (git's index stages 1, 2 and 3); the same key changed on both sides → exit non-zero. **A ceiling only goes down:** it writes the lowest of the recount and every value the file holds (both sides of a merge), never a higher one, so a unit that adds a row stays red under the Check gate. It reads and writes registry paths only: no build, no test, no network, done inside one Bash call. Its exit codes |
-| **Check** | the §5 gate that goes red when a registry file disagrees with its sources: a count above or below its rows, a row with nothing behind it. `/adw-build` runs it on every tree a registry resolution or a registry overlap produced, obligated or not |
+| **Check** | the §5 gate that goes red when a registry file disagrees with its sources: a count above or below its rows, a row with nothing behind it. `/adw:build` runs it on every tree a registry resolution or a registry overlap produced, obligated or not |
 
 Example shape, from a Kotlin mobile repo: a parity test reads `config/audit/<host>-parity.tsv`, one
 row per screen element with a status, and checks that each host's `baselineMax` in a Kotlin file
