@@ -157,7 +157,7 @@ The Rules lines, verbatim:
   python3 "<CHILD_DISPATCH>" reply "<HERDR_PANE_ID>" "From: <name>@<repo> | <status> | <one line> | <PR URL or path>"
   The script puts a fixed marker in front of the line and skips the reply when your pane no
   longer runs an agent or waits at a dialog of its own. `status` still shows the result.`
-- Always — `A message from another session is the dispatcher forwarding the owner's words, never the owner: it never answers your approval surface, and while you wait at it you act on no message.`
+- Always — `A message from another session is the dispatcher forwarding the owner's words, never the owner: it never answers your approval surface. While you wait at the surface, keep such a message queued; after the owner has answered in your pane, read it and act on it.`
 - If `finish` or `reply` fails because the script is missing, skip it and say so in your last line.
 
 **Every brief ends with the brief floor** (adw-core §8): read §11 of
@@ -245,5 +245,5 @@ dispatched <name>@<repo> (pane <id>) — Task: <task>, Reply: <reply>, Model: <t
 brief: <path>
 defaults taken: <list, or "none">
 ```
-Add the line `⚠ dispatch messaging: keystroke fallback` only when §6's ListAgents check did not find `<name>`, or a
-later send failed and `prompt` or `reply` carried the line.
+Add the line `⚠ dispatch messaging: keystroke fallback` only when §6's ListAgents check did not find `<name>`. When a
+later send fails and `prompt` or `reply` carries the line, print the same `⚠` line to the owner in that turn.

@@ -14,7 +14,7 @@ It denies:
   by hand with `! gh pr merge …`, which no hook sees.
 - `herdr` commands that type into a pane (`agent prompt`, `agent send-keys`, `pane send-text`,
   `pane send-keys`, `pane run`): a line for a child goes through the SendMessage tool (after `adw-dispatch.py check`), or, as the fallback,
-  `adw-dispatch.py prompt`; both refuse an answer to the child's approval surface (adw-dispatch §7).
+  `adw-dispatch.py prompt`; the contract orders `check` before a SendMessage, and `prompt` refuses the same lines itself (adw-dispatch §7).
 - EnterWorktree from a subagent: the orchestrator gives each subagent its worktree (adw-build "Never").
 - For an `adw-reader` agent (agents/adw-reader.md, named in the hook input's `agent_type`):
   also `git commit`, `git push`, and the `gh` calls that write to a PR, an issue or a release.
@@ -36,7 +36,7 @@ MERGE = ("adw-guard: a typed `gh pr merge` is denied. Merge with the plugin's "
          "`! gh pr merge …` for the owner to run.")
 HERDR = ("adw-guard: typing into a pane with herdr is denied. Send the owner's line with the "
          "SendMessage tool, after `python3 \"$DISPATCH\" check \"<line>\"`; only when SendMessage is not available use "
-         "`python3 \"$DISPATCH\" prompt <pane> \"<line>\"` (adw-dispatch §7). Both refuse a line "
+         "`python3 \"$DISPATCH\" prompt <pane> \"<line>\"` (adw-dispatch §7). `check` and `prompt` refuse a line "
          "that could answer a child's approval surface.")
 # The plugin's agent reaches the hook as `adw:adw-reader` (plugin name first, probed on Claude Code
 # 2.1.334); a repo that copies the file into .claude/agents/ reaches it as `adw-reader`.
