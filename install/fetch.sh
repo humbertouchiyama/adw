@@ -38,7 +38,7 @@ loader_drift() {
     cmp -s "$cmds/$n" "$s" 2>/dev/null || drift="$drift commands/$n"
   done
   # The hooks are copies too (.claude/adw/hooks/): settings.json runs them before any fetch.
-  for h in "$up"/hooks/*; do
+  for h in "$CACHE"/hooks/*; do
     [ -f "$h" ] || continue
     n=$(basename "$h")
     [ -f "$DIR/hooks/$n" ] || { missing="$missing hooks/$n(missing)"; continue; }
@@ -48,7 +48,7 @@ loader_drift() {
       || drift="$drift hooks/$n(not-in-settings.json)"
   done
   # The agent definitions are copies too (.claude/agents/): the contract dispatches them by name.
-  for g in "$up"/agents/*.md; do
+  for g in "$CACHE"/agents/*.md; do
     [ -f "$g" ] || continue
     n=$(basename "$g")
     [ -f "$DIR/../agents/$n" ] || { missing="$missing agents/$n(missing)"; continue; }
@@ -59,7 +59,7 @@ loader_drift() {
   [ -n "$drift" ] || return 0
   echo "adw: the LOADER is behind $REPO —$drift" >&2
   echo "adw: these are copies, not fetched, so nothing else reports this. Diff before overwriting:" >&2
-  echo "adw:   cp '$up/fetch.sh' '$DIR/fetch.sh' && cp '$up'/stubs/*.md '$cmds'/ && mkdir -p '$DIR/hooks' '$DIR/../agents' && cp '$up'/hooks/* '$DIR/hooks'/ && cp '$up'/agents/*.md '$DIR/../agents'/" >&2
+  echo "adw:   cp '$up/fetch.sh' '$DIR/fetch.sh' && cp '$up'/stubs/*.md '$cmds'/ && mkdir -p '$DIR/hooks' '$DIR/../agents' && cp '$CACHE'/hooks/* '$DIR/hooks'/ && cp '$CACHE'/agents/*.md '$DIR/../agents'/" >&2
 }
 
 # Serialize concurrent runs in the same repo: two sessions resetting one cache can

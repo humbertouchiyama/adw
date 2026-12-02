@@ -38,6 +38,7 @@ gh pr list --state open --limit 100 --json number,headRefName,headRefOid \
   done
 PRDIR="$(mktemp -d)" && git archive pr/<N> | tar -x -C "$PRDIR" && echo "pr dir: $PRDIR"
 python3 <skill dir>/check-anchors.py origin/<base> pr/<N>
+python3 scripts/check-version-bump.py origin/<base> pr/<N>
 ```
 
 On any `STALE` line, run the first two lines and the loop once more. If it persists, stop: no lane
@@ -50,6 +51,10 @@ the reader cannot find stops the run. It is a deterministic gate result, so it s
 (`commands/review-core.md` §9: audit findings are never claims). The exception is an anchor in
 `OPTIONAL` in `check-anchors.py`: the contract documents a fallback for it, so a `NEW` line for it
 is a `Warning` when the citing line itself carries that fallback, and `Blocking` when it does not.
+`check-version-bump.py` exits 1 when the PR changes a file the plugin ships and does not raise
+`version` in `.claude-plugin/plugin.json`, or when `marketplace.json` carries a second version: a
+`Blocking` finding, because nobody receives the change (a run degrades silently, and the gate
+skips the refuter like a `NEW` anchor line). Exit 2 means it could not run: Coverage says `failed`.
 `OLD` lines were already broken at the merge-base. `OPT` lines are old citations of an `OPTIONAL`
 anchor. Neither is a finding. Print both under Coverage.
 
@@ -148,7 +153,7 @@ Warning
 Refuted (<n>)
 - file:line — claim — the line that breaks it
 Coverage
-- anchors: <n> NEW, <n> OLD, <n> OPT (output lines of check-anchors.py), or `failed` · lanes: A <ran|failed> B <ran|failed> C <ran|failed> (a delta prints `delta <ran|failed>`, and B, C `skipped (delta)`) · refuter <ran|failed> · open PRs checked: <lane C's or the delta lane's PRS CHECKED line, or `none: failed`>
+- anchors: <n> NEW, <n> OLD, <n> OPT (output lines of check-anchors.py), or `failed` · lanes: A <ran|failed> B <ran|failed> C <ran|failed> (a delta prints `delta <ran|failed>`, and B, C `skipped (delta)`) · version bump <ok|missing|failed> · refuter <ran|failed> · open PRs checked: <lane C's or the delta lane's PRS CHECKED line, or `none: failed`>
 - OLD and OPT lines: <the lines from check-anchors.py, verbatim, or none>
 - unverified claims in the PR body: <lane C's UNVERIFIED line, or `none: C failed`; `not checked (delta)` on a delta>
 ```
