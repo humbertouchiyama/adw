@@ -710,10 +710,11 @@ unbuilt  none
 sign-off <pack> — <u> units · <r> rows: pass <p> · fail <f> · unscored <s> · no image <i>   ← only while a PR waits at sign-off pending (adw-build §3.2a); the page banner counts screens (one per state), this line counts rows; ends · <m> images missing when the script counted any
 ⏱ run    machine 2h38m · your gate 20h04m   ← unconditional (§7.1)
 note     contract <short-sha>               ← unconditional, always the first note line
+⚠ ADW plugin <installed> is behind <latest>: run /plugin marketplace update   ← only when the session context carries that line (the plugin's version hook): print it as it is, right after the contract note; the line `could not check for updates` is printed the same way
 note     review #NNN — <what ran instead of /code-review>   ← only when a PR skipped it
 note     window <N>k — compact before resuming             ← only when ≥400k
 note     tier <uNN> <word> author=<tier> impl=<tier>       ← only for units built below opus (§8)
-⚠ agent type adw-reader missing — copy agents/ (README)   ← only when a dispatch fell back (§8)
+⚠ agent type adw-reader missing — enable the plugin or copy agents/ (README)   ← only when a dispatch fell back (§8)
 note     orchestrator <tier> — restart the next run with claude --model sonnet   ← only when the session ran above sonnet (§8)
 note     level <uNN>+<uNN> built concurrently              ← only when a DAG level ran >1 unit
 note     card <ref> — <what was not kept up to date, and why>   ← only when the tracker was off or a call failed (§10)
@@ -947,7 +948,8 @@ that has not loaded `review-core.md` reads that one section once per run
 every brief it writes. Those rules lived only in files the dispatched agent never reads.
 
 **A role that changes nothing is dispatched as `subagent_type: adw-reader`** (agents/
-`adw-reader.md`, copied to the consuming repo's `.claude/agents/`): a review lane, a refuter, a
+`adw-reader.md`, copied to the consuming repo's `.claude/agents/`, or shipped by the ADW plugin, where
+the Agent tool lists it as `adw:adw-reader`: use the name it lists; `adw-reader` below means either): a review lane, a refuter, a
 grader, a relay that runs one fixed command that changes nothing. adw-build's smoke relay (§21's Launch takes
 locks, writes run folders and can dispatch a runner) and its screenshot relay (its script pushes and
 posts) are `general-purpose`. Its definition allows only Read, Grep, Glob, Bash and
@@ -956,8 +958,8 @@ that role `git commit`, `git push` and every `gh` write. Read-only becomes a pro
 type, not a line in its brief, which still carries the brief floor. An agent that writes code, edits
 a PR body or dispatches agents of its own (an implementer, a driver, a fix agent) stays
 `general-purpose`. Where the Agent call fails because the repo has no `adw-reader` definition,
-dispatch the same brief as `general-purpose` once and print `⚠ agent type adw-reader missing — copy
-agents/ (README)` on the run report. An agent that only reads and returns text, with no
+dispatch the same brief as `general-purpose` once and print `⚠ agent type adw-reader missing — enable
+the plugin or copy agents/ (README)` on the run report. An agent that only reads and returns text, with no
 report file to write (adw-init's triage and decide passes, its spec refuters), is `subagent_type:
 Explore`.
 

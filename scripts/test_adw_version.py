@@ -65,8 +65,38 @@ class Version(unittest.TestCase):
         out = self.run_hook(None, "1.0.0")
         self.assertIn("unreadable", out["systemMessage"])
 
-    def test_a_compaction_does_not_check(self):
+    def test_a_compaction_repeats_the_cached_answer_and_makes_no_call(self):
+        # nothing cached yet: silent, and the (reachable) origin is not asked
         self.assertIsNone(self.run_hook("1.0.0", "9.0.0", event={"source": "compact"}))
+        self.assertFalse(os.path.exists(os.path.join(self.data, "latest-version.json")))
+        # the session start cached "behind": the compaction repeats it, even when the cache is old
+        self.run_hook("1.0.0", "9.0.0")
+        with open(os.path.join(self.data, "latest-version.json"), "w") as f:
+            json.dump({"at": 0, "version": "9.0.0"}, f)
+        out = self.run_hook("1.0.0", "2.0.0", event={"source": "compact"})
+        self.assertIn("behind 9.0.0", out["systemMessage"])
+
+    def test_a_failing_gh_falls_back_to_the_public_raw_url(self):
+        fake = os.path.join(self.tmp, "bin")
+        os.makedirs(fake)
+        with open(os.path.join(fake, "gh"), "w") as f:
+            f.write("#!/bin/sh\necho 'gh: not logged in' >&2\nexit 1\n")
+        os.chmod(os.path.join(fake, "gh"), 0o755)
+        raw = os.path.join(self.tmp, "raw", "o", "r", "main", ".claude-plugin")
+        os.makedirs(raw)
+        self.put(os.path.join(raw, "plugin.json"), "3.0.0")
+        out = self.run_hook("1.0.0", None, url=False, PATH=fake + os.pathsep + os.environ["PATH"],
+                            ADW_RAW_BASE="file://" + os.path.join(self.tmp, "raw"), ADW_PLUGIN_REPO="o/r")
+        self.assertIn("behind 3.0.0", out["systemMessage"])
+
+    def test_a_failed_check_is_remembered_for_five_minutes(self):
+        gone = "file://" + os.path.join(self.tmp, "nope.json")
+        self.assertIn("could not check", self.run_hook("1.0.0", None, ADW_VERSION_URL=gone)["systemMessage"])
+        # origin is back, but the failure is fresh: the same line, no new call
+        self.assertIn("could not check", self.run_hook("1.0.0", "1.0.0")["systemMessage"])
+        with open(os.path.join(self.data, "latest-version.json"), "w") as f:
+            json.dump({"at": 0, "failed": True}, f)
+        self.assertIsNone(self.run_hook("1.0.0", "1.0.0"))
 
     def test_a_fresh_answer_is_reused_and_a_stale_one_is_not(self):
         self.run_hook("1.0.0", "1.0.0")

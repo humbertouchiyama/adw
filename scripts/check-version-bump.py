@@ -6,8 +6,7 @@
 Claude Code picks up a new plugin version by the `version` in `.claude-plugin/plugin.json`: push
 changes without raising it and nobody receives them (plugins/host-marketplace). So between
 `<base>...<head>`, if any file the plugin ships changed (commands/, contract/, skills/, agents/,
-hooks/, scripts/ except tests, .claude-plugin/marketplace.json's plugin entries), the head's version
-must be greater than the base's. Also: no plugin entry in marketplace.json may carry its own
+hooks/, scripts/ except tests), the head's version must be greater than the base's. Also: no plugin entry in marketplace.json may carry its own
 `version` (two sources for one number).
 
 Exit 0 ok (prints one line) · 1 a bump is missing or a second version exists · 2 could not run.

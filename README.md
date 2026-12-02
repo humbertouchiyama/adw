@@ -80,8 +80,9 @@ decide how this behaves:
   an interactive session, with a random delay of up to ten minutes. Without it, update by hand:
   `/plugin marketplace update adw`, or `claude plugin update adw@adw` from a shell.
 - **`enabledPlugins` does not install the plugin.** Each person runs
-  `claude plugin install adw@adw --scope project` once per machine. The install is per user, so a
-  worktree shares it.
+  `claude plugin install adw@adw --scope user` once per machine, so every clone and every `adw-*`
+  worktree has it. (A `--scope project` install must be repeated in each clone, and a worktree is
+  its own checkout.)
 - **A private repo needs a git credential helper**, not a token variable: run `gh auth login` and
   `gh auth setup-git` once per machine. With no helper the background update fails quietly and the old
   copy stays. (`GITHUB_TOKEN` alone does not authenticate it.)
@@ -103,6 +104,14 @@ one line to the user, and the run report carries it:
 
 It prints nothing when the plugin is current, and it never blocks a session.
 
+A repo uses the plugin **or** the copied hooks, never both: both would register the guard, the Stop
+hook and the compaction hook twice. `fetch.sh` reads `"adw@adw"` in `.claude/settings.json`: when the
+plugin is enabled it stops checking the copied hooks and the copied agent, and it reports a settings
+file that still registers `.claude/adw/hooks/`. The copy install copies only `adw-guard.py`,
+`adw-continue.py` and `adw-compact.py`; `adw-version.py` and `hooks/hooks.json` belong to the plugin.
+A repo whose `fetch.sh` predates this change looks for hooks under `install/` and finds none: recopy
+`fetch.sh` (the old script prints the command, because the file differs).
+
 Two names differ from a repo that copies the files. The agent is `adw:adw-reader`, and the guard
 treats both names alike (probed on Claude Code 2.1.334: a plugin agent reaches the hook as
 `adw:adw-reader`). `${CLAUDE_PLUGIN_ROOT}` expands inside skill text, as it does in a hook command.
@@ -116,7 +125,7 @@ curl -fsSL https://raw.githubusercontent.com/humbertouchiyama/adw/main/install/f
   -o .claude/adw/fetch.sh && chmod +x .claude/adw/fetch.sh
 bash .claude/adw/fetch.sh
 cp .claude/adw/cache/install/stubs/*.md .claude/commands/
-mkdir -p .claude/adw/hooks && cp .claude/adw/cache/hooks/* .claude/adw/hooks/
+mkdir -p .claude/adw/hooks && cp .claude/adw/cache/hooks/adw-guard.py .claude/adw/cache/hooks/adw-continue.py .claude/adw/cache/hooks/adw-compact.py .claude/adw/hooks/
 mkdir -p .claude/agents && cp .claude/adw/cache/agents/*.md .claude/agents/
 echo '.claude/adw/cache/' >> .gitignore
 ```
@@ -174,7 +183,8 @@ any fetch, so a hook that lived in the gitignored cache would be missing on a fr
 ran a revision-old loader for a day: its stubs did not know exit 2 existed, so an unverified cache
 would have run as verified.
 
-`fetch.sh` now compares itself, your stubs and your hooks against the freshly-fetched `install/`, `hooks/` and `agents/` (and
+`fetch.sh` now compares itself and your stubs against the freshly-fetched `install/`, and your three
+hooks and your agent against `hooks/` and `agents/` (and
 checks that `.claude/settings.json` runs each hook) on every
 successful fetch and prints one line when they differ. It never rewrites them — diff first, then
 copy. This is a report, not a gate: it is the honest residual of keeping a bootstrap out-of-band.
