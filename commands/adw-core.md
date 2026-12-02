@@ -710,7 +710,7 @@ unbuilt  none
 sign-off <pack> — <u> units · <r> rows: pass <p> · fail <f> · unscored <s> · no image <i>   ← only while a PR waits at sign-off pending (adw-build §3.2a); the page banner counts screens (one per state), this line counts rows; ends · <m> images missing when the script counted any
 ⏱ run    machine 2h38m · your gate 20h04m   ← unconditional (§7.1)
 note     contract <short-sha> · adw plugin <version>   ← unconditional, always the first note line
-⚠ ADW plugin <installed> is behind <latest>: run /plugin marketplace update   ← only when the session context carries that line (the plugin's version hook): print it as it is, right after the contract note; the line `could not check for updates` is printed the same way
+⚠ ADW plugin <installed> is behind <latest>: run /plugin marketplace update   ← only when the session context carries that line (the plugin's version hook), or the skill's identity output carries `⚠ ADW plugin: contract sha unknown …`: print it as it is, right after the contract note; the line `could not check for updates` is printed the same way
 note     review #NNN — <what ran instead of /adw:code-review>   ← only when a PR skipped it
 note     window <N>k — compact before resuming             ← only when ≥400k
 note     tier <uNN> <word> author=<tier> impl=<tier>       ← only for units built below opus (§8)

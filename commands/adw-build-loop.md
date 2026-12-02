@@ -1030,7 +1030,7 @@ that label alone.
    sub-PR first, then this procedure from step 0 again, at the `verified` row its re-pass wrote. No
    line, a `code` line or `test failed` → step 1: Phase 1 serialized siblings that share code, so a
    `code` line is a miss, and a conflict it causes fails step 1's merge (`hold call`) as any conflict does.
-1. The merge, by the merge gate script (`scripts/adw-merge-gate.py` in the contract cache), alone in
+1. The merge, by the merge gate script (`<plugin>/scripts/adw-merge-gate.py`), alone in
    its own Bash call, with the sha written out as a literal: the evidence block's `verified` row
    (§3.4), which a run wrote from `$VSHA`.
    ```bash
