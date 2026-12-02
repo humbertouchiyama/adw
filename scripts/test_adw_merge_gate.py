@@ -238,6 +238,23 @@ class TestFlag(Gate):
         self.fx["contents"][".claude/repo-profile.md?ref=develop"] = profile(auto="off")
         self.assertHold(1)
 
+    def split_base(self, auto, rules=False):
+        """The base branch carries the split profile (a folder listing and its files), not the single file."""
+        del self.fx["contents"][".claude/repo-profile.md?ref=develop"]
+        rows = [{"type": "file", "name": "build.md", "path": ".claude/adw/profile/build.md"},
+                {"type": "file", "name": "shared.md", "path": ".claude/adw/profile/shared.md"}]
+        self.fx["contents"][".claude/adw/profile?ref=develop"] = json.dumps(rows)
+        self.fx["contents"][".claude/adw/profile/shared.md?ref=develop"] = profile(auto=auto)
+        self.fx["contents"][".claude/adw/profile/build.md?ref=develop"] = "## §5 — Gates\nfive\n"
+
+    def test_a_split_base_profile_is_read_from_its_folder(self):
+        self.split_base("on")
+        self.assertPass()
+
+    def test_kill_switch_off_in_a_split_base_profile_holds(self):
+        self.split_base("off")
+        self.assertHold(1)
+
     def test_merge_template_line_holds(self):
         self.fx["contents"][SPEC + "?ref=" + HEAD] = spec(merge="auto | hold")
         self.assertHold(1)

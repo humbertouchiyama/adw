@@ -2,8 +2,10 @@
 
 > **This is a worked example, not a template to ship as-is.** It is the live profile of the
 > repository ADW was built in: a full-stack TypeScript monorepo (React 19 + Vite, Hono + PostgreSQL
-> 16 + Drizzle, one shared npm workspace). Copy it to `.claude/repo-profile.md` in your repo and
-> replace **every** value. Keep the section numbers: the contract cites them as `repo-profile §N`
+> 16 + Drizzle, one shared npm workspace). Cut it into the folder layout with
+> `python3 <plugin>/scripts/adw_profile.py split --from docs/repo-profile-EXAMPLE.md --to <your repo root>`
+> (`.claude/adw/profile/{shared,build,review}.md`, plus §16 and §17 as `.claude/rules/adw-rules-*.md`; adw-core §9
+> has the table), then replace **every** value. Keep the section numbers: the contract cites them as `repo-profile §N`
 > and the anchors §1–§18 are frozen. §19 to §24 are optional; §20 to §24 are sketched at the end.
 
 Every repo-specific value the shared agent contract needs. One of these lives in each repo that

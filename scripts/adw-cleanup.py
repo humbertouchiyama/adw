@@ -34,6 +34,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import adw_profile  # noqa: E402
+
 PR_READY_AGE = 2 * 3600
 
 
@@ -229,8 +232,7 @@ def main(argv):
             print("adw-cleanup: no saved plan at %s: run with --save-plan, show the plan, then --execute" % plan_file, file=sys.stderr)
             return 2
     try:
-        with open(a.profile, encoding="utf-8") as f:
-            bases = bases_from(f.read())
+        bases = bases_from(adw_profile.read_profile(a.profile))
     except OSError as e:
         print("adw-cleanup: cannot read %s: %s" % (a.profile, e.strerror), file=sys.stderr)
         return 2

@@ -38,6 +38,7 @@ to no product. Repositories that run ADW enable it as a Claude Code plugin; they
 | `hooks/` | The plugin's hooks, registered by `hooks/hooks.json`: `adw-guard.py` denies `git stash`, a typed `gh pr merge`, typing into a herdr pane, and a subagent's EnterWorktree, and for an `adw-reader` agent also commits, pushes and `gh` writes; `adw-continue.py` and `adw-compact.py` keep a run going across a stop and a compaction; `adw-version.py` warns at session start when the plugin is behind this repo. |
 | `agents/adw-reader.md` | The read-only role the contract dispatches its lanes, refuters and read-only relays as. In the plugin it is `adw:adw-reader`. |
 | `skills/` | The six entry skills: `/adw:init`, `/adw:build`, `/adw:dispatch`, `/adw:cleanup`, `/adw:pr-ready`, `/adw:code-review`. Each prints the plugin identity and tells the session which `commands/` file to read in full. |
+| `scripts/adw_profile.py` | The profile loader: `read_profile` joins a profile folder (or the single legacy file) for the scripts that parse it by section; `path`, `list` and `split` for a session and for the one-time cut. |
 | `scripts/adw-contract.py` | Prints the plugin root, its version and the commit it came from: the run's `CONTRACT_SHA`. |
 | `scripts/check-version-bump.py` | Fails a PR that changes a file the plugin ships without raising `version` in `plugin.json`. Run by `reviewing-contract-prs`. |
 | `.claude/skills/reviewing-contract-prs/` | The skill that reviews a PR to this repo: an anchor checker, three review lanes and one refuter on the first review, then one delta lane, one report. |
@@ -129,12 +130,31 @@ run says it goes on, so it must. `adw-compact.py` runs after a compaction inside
 bind the main session and every subagent. The owner's own `! <command>` lines never reach them. A
 plugin enabled at user scope covers a `/adw:dispatch` run from any folder.
 
-Then write `.claude/repo-profile.md`. Start from `docs/repo-profile-EXAMPLE.md` and replace every
-value; the section numbers are anchors and must not be renumbered. A contract file that cites a
-section your profile does not answer will stop the run, which is the intended failure. The
-optional §19, §20, §21, §22, §23 and §24 are the exception: a profile may omit them, and `code-review.md` (§19),
-`adw-core.md` §2 (§20), `adw-build-smoke.md` §3.8 (§21), `adw-core.md` §10 (§22), `adw-build-visual.md` §3.2a (§23)
-and `adw-core.md` §4.1 (§24) say what the absence does.
+Then write the profile. Start from `docs/repo-profile-EXAMPLE.md`: `python3 <plugin>/scripts/adw_profile.py split --from
+docs/repo-profile-EXAMPLE.md --to .` cuts it into the layout below, and you replace every value. The section numbers
+are anchors and must not be renumbered. A contract file that cites a section your profile does not answer will stop
+the run, which is the intended failure. The optional §19, §20, §21, §22, §23 and §24 are the exception: a profile may
+omit them, and `code-review.md` (§19), `adw-core.md` §2 (§20), `adw-build-smoke.md` §3.8 (§21), `adw-core.md` §10
+(§22), `adw-build-visual.md` §3.2a (§23) and `adw-core.md` §4.1 (§24) say what the absence does.
+
+### The profile layout
+
+The profile is a folder, `.claude/adw/profile/`, plus two rules files. Every file keeps its `## §N` headings, so each
+`repo-profile §N` citation names the same section it always did, whichever file holds it.
+
+| File | Sections |
+|---|---|
+| `.claude/adw/profile/shared.md` | the header, §1 identity, §2 paths, §3 branches, §4 provisioning, §8 blast radius, §10 environment faults, §12 one test, §18 disposable state |
+| `.claude/adw/profile/build.md` | §5 gates, §6 layer map, §7 gate files, §9 CI coverage, §11 trap domains, §20 to §24 |
+| `.claude/adw/profile/review.md` | §13 review layers, §14 risk scoring, §15 review emphasis, §19 review angles |
+| `.claude/rules/adw-rules-project.md`, `adw-rules-conventions.md` | §16 project rule tables, §17 convention doc routing |
+
+§16 and §17 are the repo's own rules, not ADW's, so Claude Code loads them in every session of the repo, ADW or not.
+They carry no `paths:` frontmatter, because a path-scoped rule loads only when a matching file is touched and a review
+must always see them. A repo may narrow a rule to a directory by adding `paths:` itself, and the contract still reads
+the file by name. A repo not yet split keeps the single `.claude/repo-profile.md`; every script and every command
+accepts either (`scripts/adw_profile.py` joins the files before the section parse). To split a profile that exists:
+`python3 <plugin>/scripts/adw_profile.py split --from .claude/repo-profile.md --to .`, then delete the old file.
 
 ## Migrating a repo from the stubs
 
@@ -150,6 +170,7 @@ A repo that ran the stubs and `fetch.sh` moves once:
 3. The commands are now `/adw:init`, `/adw:build`, `/adw:dispatch`, `/adw:cleanup`, `/adw:pr-ready`
    and `/adw:code-review`. A global `~/.claude/settings.json` entry that guarded `/adw-dispatch` points
    at the plugin's `hooks/adw-guard.py` instead.
+4. Split the profile when you are ready ("The profile layout"); until then the single file keeps working.
 
 ## How a run resolves the contract
 

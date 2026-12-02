@@ -483,7 +483,7 @@ not this one: §3.6's driver runs it inside `/adw:pr-ready <N> apply`. This sess
 when it returns. Its brief carries:
 
 - the absolute paths of `pr-ready.md` and `review-core.md` in the plugin's
-  `commands/` folder (`<plugin>/commands/`, absolute), and of `.claude/repo-profile.md`, and this order: "Read
+  `commands/` folder (`<plugin>/commands/`, absolute), and of `<profile>`, and this order: "Read
   `pr-ready.md` §1, §4 and §8, then `review-core.md` and the profile, as §1 says. Run §1's setup,
   §4 and §8 with the values below, and nothing else of that file. Before the PR exists there is no
   `<N>`: skip §1's `gh pr view` and its state check, and use the head branch as `<headRefName>`."
@@ -1180,7 +1180,7 @@ its next unit. No label is added for a hold.
    variables do not survive between Bash calls.
    ```bash
    R="$(git rev-parse --show-toplevel)"; C="<plugin>/scripts/adw-merge-gate.py"
-   python3 "$C" check --repo "$(gh repo view --json nameWithOwner --jq .nameWithOwner)" --pr <N> --profile "$R/.claude/repo-profile.md" --spec-path <spec path> [--spec-path <spec path> …]
+   python3 "$C" check --repo "$(gh repo view --json nameWithOwner --jq .nameWithOwner)" --pr <N> --profile "$R/.claude/adw/profile" --spec-path <spec path> [--spec-path <spec path> …]
    ```
    One line comes back. `pass` → step 2. `hold <n> <reason>` → write `merge      hold <n> — <reason>
    · at <head sha7>` and stop. `hold 0 gate error: …` (exit 2) is a hold like any other, and so is
@@ -1214,7 +1214,7 @@ its next unit. No label is added for a hold.
 4. **The merge, one Bash call**: step 1's first line, then the script's `merge`, alone, with the sha
    written out as a literal (the `verified` row's):
    ```bash
-   python3 "$C" merge --repo "$(gh repo view --json nameWithOwner --jq .nameWithOwner)" --pr <N> --head <full sha> --base <INTENT_BASE> --profile "$R/.claude/repo-profile.md" --spec-path <spec path> [--spec-path <spec path> …]
+   python3 "$C" merge --repo "$(gh repo view --json nameWithOwner --jq .nameWithOwner)" --pr <N> --head <full sha> --base <INTENT_BASE> --profile "$R/.claude/adw/profile" --spec-path <spec path> [--spec-path <spec path> …]
    ```
    with `timeout: 600000`, and the same `--spec-path` list as step 1. The script runs step 1's check
    again first: the trial can take long (a lock wait, a cold build, the gates), and the owner may
@@ -1288,7 +1288,7 @@ the merge gate above, and every Bash call starts with the first line of the gate
   /adw:pr-ready <N>`.
 - **(e)** The merge: the gate's step 4 call with `--owner` in place of the check's inputs, and the
   `verified` row's sha, alone in its own Bash call:
-  `python3 "$C" merge --owner --repo "$(gh repo view --json nameWithOwner --jq .nameWithOwner)" --pr <N> --head <full sha> --base <INTENT_BASE> --profile "$R/.claude/repo-profile.md"`.
+  `python3 "$C" merge --owner --repo "$(gh repo view --json nameWithOwner --jq .nameWithOwner)" --pr <N> --head <full sha> --base <INTENT_BASE> --profile "$R/.claude/adw/profile"`.
   It runs no check and no label test (the owner's word is the consent), and it still refuses the
   production branch, a moved base and a moved head. `merged <sha7>` → write the `merge` row as the
   gate's step 5 does, without its label, and with `owner-merged` in place of `merged`; after (c) it

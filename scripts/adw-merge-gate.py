@@ -58,7 +58,12 @@ import sys
 import time
 from urllib.parse import quote
 
-PROFILE_PATH = ".claude/repo-profile.md"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import adw_profile  # noqa: E402
+
+PROFILE_PATH = ".claude/repo-profile.md"          # a repo not yet split
+PROFILE_DIR = ".claude/adw/profile"                 # the split profile: every *.md in it
+RULES_DIR = ".claude/rules"                         # §16 and §17 may sit here as adw-rules*.md
 POLL = float(os.environ.get("ADW_GATE_POLL_SECONDS", "30"))
 UNKNOWN_QUERIES = 5
 PENDING_QUERIES = 16
@@ -93,6 +98,14 @@ def gh(*args: str, missing_ok: bool = False) -> str | None:
             return None
         raise GateError("gh %s: %s" % (" ".join(args[:2]), (p.stderr.strip().splitlines() or ["exit %d" % p.returncode])[-1]))
     return p.stdout
+
+
+def read_local_profile(path: str) -> str:
+    """--profile names a file or the profile folder (adw_profile.read_profile)."""
+    try:
+        return adw_profile.read_profile(path)
+    except OSError as e:
+        raise GateError("cannot read %s: %s" % (path, e.strerror or e))
 
 
 def contents(repo: str, path: str, ref: str) -> str | None:
@@ -217,8 +230,28 @@ def flag(pr, local: Profile, basep: Profile | None, specs: dict[str, str | None]
             raise Hold(1, "auto-merge default is %s in %s" % (prof.auto, where))
 
 
+def listing(repo: str, path: str, ref: str, pattern: re.Pattern) -> list[str]:
+    """File paths in one directory of `repo` at `ref` whose name matches `pattern`; none when it is absent."""
+    out = gh("api", "repos/%s/contents/%s?ref=%s" % (repo, quote(path), ref), missing_ok=True)
+    if out is None:
+        return []
+    try:
+        rows = json.loads(out)
+    except ValueError:
+        return []
+    return sorted(r["path"] for r in rows if isinstance(r, dict) and r.get("type") == "file" and pattern.match(r.get("name", "")))
+
+
 def base_profile(a, pr) -> Profile | None:
-    text = contents(a.repo, PROFILE_PATH, pr["baseRefName"])
+    """The profile as the PR's base branch has it: the split folder (plus the rules files) when that
+    exists, else the single file."""
+    ref = pr["baseRefName"]
+    paths = listing(a.repo, PROFILE_DIR, ref, re.compile(r".*\.md$"))
+    if paths:
+        paths += listing(a.repo, RULES_DIR, ref, re.compile(r"adw-rules.*\.md$"))
+        texts = [contents(a.repo, p, ref) for p in paths]
+        return Profile("\n\n".join(t for t in texts if t is not None))
+    text = contents(a.repo, PROFILE_PATH, ref)
     return Profile(text) if text is not None else None
 
 
@@ -483,8 +516,7 @@ def parse_comments(out: str) -> list[dict]:
 def check(a) -> None:
     pr = json.loads(gh("pr", "view", str(a.pr), "--repo", a.repo, "--json",
                        "number,baseRefName,headRefOid,labels,body,mergeable,mergeStateStatus"))
-    with open(a.profile, encoding="utf-8") as f:
-        local = Profile(f.read())
+    local = Profile(read_local_profile(a.profile))
     specs = {p: contents(a.repo, p, pr["headRefOid"]) for p in a.spec_path}
     basep = base_profile(a, pr)
     flag(pr, local, basep, specs)
@@ -543,8 +575,7 @@ def merge(a) -> int:
             raise Hold(3, "verified %s is not the head %s" % (m.group(1)[:7], a.head[:7]))
         return do_merge(a, "--squash")
     needs(a, "profile") if a.owner else needs(a, "profile", "spec_path", "base")
-    with open(a.profile, encoding="utf-8") as f:
-        local = Profile(f.read())
+    local = Profile(read_local_profile(a.profile))
     if not a.owner:
         check(a)
     pr = view(a, "baseRefName,headRefOid,labels")

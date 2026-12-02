@@ -6,7 +6,7 @@ argument-hint: "<PR> [light|full|panel] [apply] [interactive] [merge] [since:<sh
 # Code Review
 
 > **Phase 1 reads [`review-core.md`](review-core.md) and
-> the consuming repo's `.claude/repo-profile.md` first.** This skill owns only its *unique* signal
+> the consuming repo's `<profile>` first.** This skill owns only its *unique* signal
 > — arg parsing, the classification and scoring **procedure**, the review lanes,
 > triage routing, the output contract. All shared machinery (setup/worktree, ledger, adjudication,
 > verification, escalation, calibration, safety stops) lives in `review-core.md`; every repo-specific
@@ -14,7 +14,7 @@ argument-hint: "<PR> [light|full|panel] [apply] [interactive] [merge] [since:<sh
 > lives in `repo-profile §13`–`§17`. This file quotes the one-line rule and links `→ review-core §N`
 > or `→ repo-profile §N`.
 >
-> **This file ships in the ADW plugin, not in this repo** (adw-core §9). It is repo-agnostic: every value that could differ between repos is in the consuming repo's `repo-profile.md`.
+> **This file ships in the ADW plugin, not in this repo** (adw-core §9). It is repo-agnostic: every value that could differ between repos is in the consuming repo's profile (`<profile>`, adw-core §9).
 
 **Input**: `$ARGUMENTS` — first token is PR number; remaining tokens are optional flags in any order.
 
@@ -58,7 +58,7 @@ Each phase produces a typed output the next phase consumes. `apply` selects whic
 
 ## Phase 0 — Driver dispatch
 
-**This file plus `review-core.md` plus the consuming repo's `repo-profile.md` are ~100k bytes.**
+**This file plus `review-core.md` plus the consuming repo's profile files are ~100k bytes.**
 Whatever window reads them carries them on every later turn and re-reads them in full after a
 compaction. The review's own turns — reading the diff, adjudicating findings, drafting the comment —
 land in that same window. On a measured review session the orchestrator side was **40% of the run's
@@ -77,7 +77,7 @@ avoidable: nothing in Phases 1–8 has to happen in the caller's window.
 
   > You are the review driver for `/adw:code-review <the full argument string, verbatim>`.
   > Read `<plugin>/commands/code-review.md`, `<plugin>/commands/review-core.md` (`<plugin>` is the absolute plugin path, here and in every snippet below)
-  > and `.claude/repo-profile.md` **in full**, then run Phases 1–8 of code-review yourself. You are
+  > and `<profile>` **in full**, then run Phases 1–8 of code-review yourself. You are
   > the driver — do not dispatch another driver. Return **only** the Phase-7 terminal report,
   > verbatim, and nothing else: no preamble, no summary of your own, no recap of what you read.
   > If Phase 1 exits at the eligibility gate, that exit note is the report — return it verbatim,
@@ -131,7 +131,7 @@ mergeability, the merge — which need none of that state, and the report says s
 
 ## Phase 1 — Setup
 
-1. **Read [`review-core.md`](review-core.md) and the consuming repo's `.claude/repo-profile.md`**
+1. **Read [`review-core.md`](review-core.md) and the consuming repo's `<profile>`**
    end-to-end. The first governs the shared machinery this skill references by section; the second
    holds every repo-specific value it references as `repo-profile §N`. Neither is auto-included —
    `.claude/commands/*.md` are prompt templates with no transclusion, so an unread pointer is a rule
@@ -747,7 +747,7 @@ Phase 7 always runs.
    On confirm, one Bash call, the reviewed head's full sha written out as a literal (the head this report reviewed; `$MERGE_FLAG`'s word from step 6):
    ```bash
    R="$(git rev-parse --show-toplevel)"; C="<plugin>/scripts/adw-merge-gate.py"
-   python3 "$C" merge --owner --repo "$(gh repo view --json nameWithOwner --jq .nameWithOwner)" --pr <PR_NUMBER> --head <reviewed head sha> --base <baseRefName> --profile "$R/.claude/repo-profile.md" --flag <squash|merge|rebase> --delete-branch
+   python3 "$C" merge --owner --repo "$(gh repo view --json nameWithOwner --jq .nameWithOwner)" --pr <PR_NUMBER> --head <reviewed head sha> --base <baseRefName> --profile "$R/.claude/adw/profile" --flag <squash|merge|rebase> --delete-branch
    ```
    The script refuses the production branch (`repo-profile §3`), a moved base and a head that moved since the review, then runs `gh pr merge --match-head-commit` and reads the PR back. `merged <sha7>` is the merge. Any `hold …` line is no merge: print it as the `Next:` line with its default (a moved head → re-run the review). Never type `gh pr merge` in its place: where the repo installed the `adw-guard` hook (README, "Installing it in a repo") it is denied, and an owner who wants it anyway types `! gh pr merge …` at the prompt. Never force-merge, never bypass branch protection.
 

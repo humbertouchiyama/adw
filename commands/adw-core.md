@@ -6,7 +6,7 @@ description: "Shared ADW contract — spec headers, naming, depth ladder, packag
 
 **This file ships in the ADW plugin, not in this repo** (§9). It is repo-agnostic:
 every command, path, branch and gate it needs is declared per-repo in the consuming repo's
-`.claude/repo-profile.md`, cited throughout as `repo-profile §N` against frozen anchors §1–§18,
+`<profile>`, cited throughout as `repo-profile §N` against frozen anchors §1–§18,
 plus six optional ones a profile may omit: §19 (code-review lanes), §20 (visual port loop, §3),
 §21 (app smoke, adw-build §3.8), §22 (card tracker, §10), §23 (visual verify, adw-build §3.2a) and
 §24 (registry files, §4.1).
@@ -1028,7 +1028,7 @@ duplications are deliberate. If the table changes, change §4 and §5 with it.
 
 **This file is not in the repo that runs it.** The contract ships as one Claude Code plugin, `adw`
 (marketplace `adw`, repo `adw`). A consuming repo enables it in its committed `.claude/settings.json`
-(`extraKnownMarketplaces`, `enabledPlugins`) and carries its own `repo-profile.md`. Nothing is
+(`extraKnownMarketplaces`, `enabledPlugins`) and carries its own profile (`<profile>`, below). Nothing is
 fetched or copied per run.
 
 ```
@@ -1042,7 +1042,8 @@ adw repo (the plugin)          what a run uses
   docs/00-design.md              rationale (design §N)
 consuming repo
   .claude/settings.json          the plugin's two entries
-  .claude/repo-profile.md        the per-repo half, authored there
+  .claude/adw/profile/*.md       the per-repo half, authored there (`<profile>`)
+  .claude/rules/adw-rules*.md    its §16 and §17, which every session of the repo then also loads
   docs/adw/{specs,plans}/        that repo's own artifacts
 ```
 
@@ -1066,7 +1067,22 @@ origin does not answer, puts one line in the session's context:
 context carries such a line, the run report, the approval surface and the PR evidence block carry it
 as it is. The run may proceed. A session whose context has no such line prints nothing.
 
-**What is still per-repo.** `repo-profile.md`, authored in the consuming repo and never shipped by the plugin.
+**`<profile>` is the repo's profile, and a reader reads all of it.** It is the folder `.claude/adw/profile/`: every
+`*.md` file in it (`shared.md`, `build.md`, `review.md`), each keeping its `## §N` headings, plus `§16` and `§17` in
+`.claude/rules/adw-rules*.md` (project rule tables and convention doc routing: Claude Code loads those rules in every
+session of the repo, with no `paths:`, and a command still reads them by name). A repo not yet split has one file,
+`.claude/repo-profile.md`, and that file is `<profile>`. The entry skill prints the files to read as `profile <path>` lines
+(`python3 "<plugin>/scripts/adw_profile.py" list`); a brief that sends an agent to the profile pastes that list. A
+citation `repo-profile §N` names the section whichever file holds it. Where each section lives:
+
+| File | Sections |
+|---|---|
+| `shared.md` | the header, §1 identity and layout, §2 paths, §3 branches, §4 worktree provisioning, §8 blast-radius paths, §10 environment faults, §12 running a single test, §18 disposable state |
+| `build.md` | §5 gates, §6 layer map, §7 gate files, §9 CI coverage, §11 trap domains, §20 visual port loop, §21 app smoke, §22 card tracker, §23 visual verify, §24 registry files |
+| `review.md` | §13 review layers, §14 risk scoring, §15 review emphasis, §19 review angles |
+| `.claude/rules/adw-rules-project.md`, `adw-rules-conventions.md` | §16 project rule tables, §17 convention doc routing |
+
+**What is still per-repo.** The profile, authored in the consuming repo and never shipped by the plugin.
 Every file above cites it as `repo-profile §N` with frozen anchors §1–§18 (§19, §20, §21, §22, §23 and §24 optional). A contract file that
 needs a value which could differ between two repos is wrong: the value belongs in the profile. The
 failing test is always the same — could this exact sentence be true in a repo with a different

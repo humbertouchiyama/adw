@@ -2358,3 +2358,20 @@ carries `⚠ dispatch messaging: keystroke fallback`.
   marked keystroke report. No hook gates SendMessage: `check` is ordered by the contract only.
 - **Blocked children.** A child that stops `blocked` also calls PushNotification with its one line, so it
   does not wait unseen; when the tool is missing it says so.
+
+### 2026-12-02 — the profile splits into a folder (plugin version 2.2.0)
+
+A new entry; nothing above is rewritten. `repo-profile.md` (827 lines in one repo, 1,258 in another, 21 sections, cited
+about 250 times) becomes a folder, and the `§N` ids stay, so no citation changes.
+
+- **The cut.** `shared.md`: the header and §1 §2 §3 §4 §8 §10 §12 §18. `build.md`: §5 §6 §7 §9 §11 §20 to §24.
+  `review.md`: §13 §14 §15 §19. §16 and §17 move to `.claude/rules/adw-rules-*.md`. Checked against both real profiles: a
+  split followed by a join gives back every section, byte for byte up to blank lines (`adw_profile.py`; run on temporary
+  copies, the repos untouched). Shared is about a third of each profile.
+- **Rules without `paths:`.** The plan (C4) was to path-scope §16 and §17. A rule with `paths:` loads only when a
+  matching file is read or written, and a review of a diff must see every rule table before it touches a file. So they
+  load in every session; a repo can narrow one itself.
+- **One loader.** Three scripts parse the profile by section (`adw-merge-gate`, `adw-gate`, `adw-cleanup`); each reads
+  it through `adw_profile.read_profile`, which takes a folder or the old single file, so a repo can migrate on its own
+  schedule. `adw-merge-gate` also reads the profile at the PR's base branch from GitHub (folder listing first, file
+  second). The other three scripts the plan named never read the profile file; they take values as flags.
