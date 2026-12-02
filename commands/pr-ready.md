@@ -701,5 +701,6 @@ copy of these rules that should exist is this one.
 (adw-core §8's Drive row) whose brief is this command with `apply`, the three overrides and
 `PRIOR`, and it consumes §7's Layer 2, the `pass: reused` line and §5's open-findings lines — Layer 1 is suppressed in the brief. Run
 that way, §3's `/code-review` invocation, the lanes it dispatches, §4's relay verifier and §5's
-grader all nest under the driver: a subagent can invoke skills and dispatch agents. §3.4 still reaches §4 directly for the
-pre-PR `v1` pass, where there is no review to drive. Measured reason in adw-build §3.6.
+grader all nest under the driver: a subagent can invoke skills and dispatch agents. §3.4 dispatches a driver too, for the
+pre-PR `v1` pass and any pass with no review to drive: its brief runs §1's setup, §4 and §8 (§5 too once
+the PR exists), and it returns its own block, not §7's lines. Measured reason in adw-build §3.6.

@@ -14,7 +14,8 @@ to no product. Repositories that run ADW fetch it; they do not copy it.
 |---|---|
 | `commands/adw-core.md` | The shared contract. Spec headers, naming, the depth ladder, packaging, the approval and handoff surfaces. Read at Phase 0 by both commands below. |
 | `commands/adw-init.md` | Intent → triage → human-approved unit cut → per-unit specs. |
-| `commands/adw-build.md` | Specs → worktrees → gates → independent verification → PRs → review loop. |
+| `commands/adw-build.md` | Specs → worktrees → gates → independent verification → PRs → review loop. The entry file: its section map says when to read each part file. |
+| `commands/adw-build-*.md` | The parts of `/adw-build`, read when their phase starts: `start` (Phase 0 to 2), `loop` (Phase 3), `visual` (§3.2a), `smoke` (§3.8), `close` (Phase 4 and 5). |
 | `commands/pr-ready.md` | Independently verify an open PR is actually mergeable. |
 | `commands/review-core.md` | Shared machinery for the two review skills. |
 | `commands/code-review.md` | Review a PR against the consuming repo's conventions. |
@@ -106,7 +107,7 @@ Then write `.claude/repo-profile.md`. Start from `docs/repo-profile-EXAMPLE.md` 
 value; the section numbers are anchors and must not be renumbered. A contract file that cites a
 section your profile does not answer will stop the run, which is the intended failure. The
 optional §19, §20, §21, §22, §23 and §24 are the exception: a profile may omit them, and `code-review.md` (§19),
-`adw-core.md` §2 (§20), `adw-build.md` §3.8 (§21), `adw-core.md` §10 (§22), `adw-build.md` §3.2a (§23)
+`adw-core.md` §2 (§20), `adw-build-smoke.md` §3.8 (§21), `adw-core.md` §10 (§22), `adw-build-visual.md` §3.2a (§23)
 and `adw-core.md` §4.1 (§24) say what the absence does.
 
 ### The loader is a copy, and copies drift
