@@ -246,9 +246,17 @@ class TestFlag(Gate):
         self.fx["contents"][".claude/adw/profile?ref=develop"] = json.dumps(rows)
         self.fx["contents"][".claude/adw/profile/shared.md?ref=develop"] = profile(auto=auto)
         self.fx["contents"][".claude/adw/profile/build.md?ref=develop"] = "## §5 — Gates\nfive\n"
+        if rules:
+            self.fx["contents"][".claude/rules?ref=develop"] = json.dumps(
+                [{"type": "file", "name": "adw-rules-project.md", "path": ".claude/rules/adw-rules-project.md"}])
+            self.fx["contents"][".claude/rules/adw-rules-project.md?ref=develop"] = "## §16 — Project rule tables\nsixteen\n"
 
     def test_a_split_base_profile_is_read_from_its_folder(self):
         self.split_base("on")
+        self.assertPass()
+
+    def test_a_split_base_profile_with_a_rules_file_is_read(self):
+        self.split_base("on", rules=True)
         self.assertPass()
 
     def test_kill_switch_off_in_a_split_base_profile_holds(self):

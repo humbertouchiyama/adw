@@ -1043,7 +1043,7 @@ adw repo (the plugin)          what a run uses
 consuming repo
   .claude/settings.json          the plugin's two entries
   .claude/adw/profile/*.md       the per-repo half, authored there (`<profile>`)
-  .claude/rules/adw-rules*.md    its §16 and §17, which every session of the repo then also loads
+  .claude/rules/adw-rules-{project,conventions}.md   its §16 and §17, which every session of the repo then also loads
   docs/adw/{specs,plans}/        that repo's own artifacts
 ```
 
@@ -1069,7 +1069,7 @@ as it is. The run may proceed. A session whose context has no such line prints n
 
 **`<profile>` is the repo's profile, and a reader reads all of it.** It is the folder `.claude/adw/profile/`: every
 `*.md` file in it (`shared.md`, `build.md`, `review.md`), each keeping its `## §N` headings, plus `§16` and `§17` in
-`.claude/rules/adw-rules*.md` (project rule tables and convention doc routing: Claude Code loads those rules in every
+`.claude/rules/adw-rules-project.md` and `adw-rules-conventions.md` (project rule tables and convention doc routing: Claude Code loads those rules in every
 session of the repo, with no `paths:`, and a command still reads them by name). A repo not yet split has one file,
 `.claude/repo-profile.md`, and that file is `<profile>`. The entry skill prints the files to read as `profile <path>` lines
 (`python3 "<plugin>/scripts/adw_profile.py" list`); a brief that sends an agent to the profile pastes that list. A

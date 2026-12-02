@@ -3,7 +3,7 @@
 removal (Phase 5 steps 2-4 and 7), done by code. The model never decides by itself that a branch is
 safe to delete.
 
-  python3 adw-cleanup.py --repo <any checkout> --profile <repo-profile.md> [--current <path>]
+  python3 adw-cleanup.py --repo <any checkout> --profile <profile folder or file> [--current <path>]
       [--save-plan] [--exclude <worktree dir name or branch> ...] [--execute]
 
 Without --execute it only prints the plan, one line per item:

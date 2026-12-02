@@ -3,7 +3,7 @@
 
 A repo's profile is either the folder `.claude/adw/profile/` (every `*.md` in it, each keeping its
 `## §N` headings) or, in a repo not yet split, the single file `.claude/repo-profile.md`. §16 and §17
-may sit in `.claude/rules/` instead (`adw-rules*.md`). Every script that parses the profile by section
+may sit in `.claude/rules/` instead (`adw-rules-project.md`, `adw-rules-conventions.md`). Every script that parses the profile by section
 reads it through `read_profile`, so a folder works wherever a file did.
 
   python3 adw_profile.py path  [--repo <root>]   the folder if it exists, else the legacy file, else the folder
@@ -41,17 +41,18 @@ HEADING = re.compile(r"^## §(\d+)\b", re.M)
 
 
 def repo_root(start="."):
-    p = subprocess.run(["git", "-C", start, "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                       capture_output=True, text=True)
+    """The checkout the caller is in (a worktree on a branch that edits the profile reads its own copy)."""
+    p = subprocess.run(["git", "-C", start, "rev-parse", "--show-toplevel"], capture_output=True, text=True)
     if p.returncode == 0 and p.stdout.strip():
-        return os.path.dirname(p.stdout.strip())
+        return p.stdout.strip()
     return os.path.abspath(start)
 
 
 def resolve(path):
     """The folder or file a --profile value names. A folder that does not exist falls back to the
     legacy single file beside it (`<repo>/.claude/repo-profile.md`): a repo not yet split."""
-    if os.path.isdir(path) or os.path.isfile(path):
+    path = os.path.abspath(path)
+    if os.path.isfile(path) or (os.path.isdir(path) and _sections_in(path)):
         return path
     norm = os.path.normpath(path)
     tail = os.path.normpath(FOLDER)
@@ -62,6 +63,21 @@ def resolve(path):
     return path
 
 
+def _has_heading(f):
+    try:
+        with open(f, encoding="utf-8") as fh:
+            return HEADING.search(fh.read()) is not None
+    except OSError:
+        return False
+
+
+def _sections_in(folder):
+    """The `*.md` files in a profile folder that hold at least one `## §N` heading. A file with none
+    (notes, a README) is not part of the profile: its lines would join the section before it."""
+    return [f for f in sorted(glob.glob(os.path.join(folder, "*.md")), key=lambda f: (os.path.basename(f) != "shared.md", f))
+            if _has_heading(f)]
+
+
 def files(path):
     """Every file that makes up the profile at `path`, in the order they are joined."""
     path = resolve(path)
@@ -69,12 +85,12 @@ def files(path):
         return [path]
     if os.path.isdir(path):
         # shared.md first: it carries the header that sits above §1. The rest by name.
-        found = sorted(glob.glob(os.path.join(path, "*.md")), key=lambda f: (os.path.basename(f) != "shared.md", f))
+        found = _sections_in(path)
         norm = os.path.normpath(path)
         rules = []
         if norm.endswith(os.path.normpath(FOLDER)):
             root = norm[: -len(os.path.normpath(FOLDER))]
-            rules = sorted(glob.glob(os.path.join(root, RULES, "adw-rules*.md")))
+            rules = [os.path.join(root, RULES, n) for n in RULE_FILES.values() if os.path.isfile(os.path.join(root, RULES, n))]
         return found + rules
     return []
 
@@ -87,7 +103,10 @@ def read_profile(path):
     parts = []
     for f in fs:
         with open(f, encoding="utf-8") as fh:
-            parts.append(fh.read().rstrip("\n"))
+            text = fh.read()
+        if os.path.basename(os.path.dirname(f)) == "rules":
+            text = re.sub(r"\A---\n.*?\n---\n", "", text, count=1, flags=re.S)  # Claude Code's rule frontmatter (`paths:`)
+        parts.append(text.rstrip("\n"))
     return "\n\n".join(parts) + "\n"
 
 

@@ -266,8 +266,9 @@ The **union** of both skills' high-blast-radius path lists. When applied remedia
 universal and every profile carries them, because they are properties of the pipeline rather than of
 the stack:
 
-- **`.claude/commands/*.md`, `.claude/skills/**`, `.claude/*.md`** — every future agent run, this
-  file included. The root glob is what covers the profile files (`.claude/adw/profile/`) themselves, the per-repo gate and
+- **`.claude/commands/*.md`, `.claude/skills/**`, `.claude/*.md`, `.claude/adw/profile/**`,
+  `.claude/rules/adw-rules-*.md`** — every future agent run, this file included. The profile entries are what cover the
+  profile files themselves (the root glob does not reach a nested folder), the per-repo gate and
   environment-fault contract read at runtime — same blast radius as a command file, and outside this
   list until PR #1175 pushed to it under no stop.
 - **`.github/workflows/**` (or the repo's CI definition)** — ships to an environment. No gate reads

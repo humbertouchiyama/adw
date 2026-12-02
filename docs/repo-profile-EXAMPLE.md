@@ -322,9 +322,9 @@ and document the stop reason (review-core §7).
 - `packages/shared/` — front + back consume; needs `npm run pack:shared` + version bump.
 - `api/src/middleware/` — auth / security.
 - Root configs — `package.json`, `tsconfig*.json`, `vite.config*`, `drizzle.config*`.
-- `.claude/commands/*.md`, `.claude/skills/**`, `.claude/*.md` — every future agent run. The root
-  glob is what covers this file, the per-repo gate and environment-fault contract read at runtime —
-  same blast radius as a command file.
+- `.claude/commands/*.md`, `.claude/skills/**`, `.claude/*.md`, `.claude/adw/profile/**`,
+  `.claude/rules/adw-rules-*.md` — every future agent run. The profile entries are what cover the profile files, the
+  per-repo gate and environment-fault contract read at runtime — same blast radius as a command file.
 - `.github/workflows/**` — ships to an environment. No gate reads these files, and the two failure
   modes are releasing broken code and stopping every release, both landing after review is over.
 - Any standards doc named in §2.
@@ -483,7 +483,7 @@ Read by `/adw:code-review` Phase 3. Each row scores at most once.
 | `api/src/routes/` touched | +2 | Route/endpoint changes |
 | Root config touched (`package.json`, `tsconfig*.json`, `vite.config*`, `drizzle.config*`) | +3 | Build/type/migration tooling |
 | `.github/workflows/` touched | +5 | Ships to an environment, and NO other gate reads these files. Crosses the threshold alone, deliberately |
-| `.claude/commands/`, `.claude/skills/` or a root `.claude/*.md` | +3 | Affects every future agent run — the root glob covers `.claude/repo-profile.md`, this file |
+| `.claude/commands/`, `.claude/skills/` or a root `.claude/*.md` | +3 | Affects every future agent run — the `.claude/adw/profile/**` and `.claude/rules/adw-rules-*.md` entries cover the profile files |
 | New feature (>3 added files) | +2 | `git diff --diff-filter=A --name-only` |
 | >500 lines changed | +2 | `--stat` |
 | >10 files changed | +1 | `--name-only` count |

@@ -483,7 +483,7 @@ not this one: §3.6's driver runs it inside `/adw:pr-ready <N> apply`. This sess
 when it returns. Its brief carries:
 
 - the absolute paths of `pr-ready.md` and `review-core.md` in the plugin's
-  `commands/` folder (`<plugin>/commands/`, absolute), and of `<profile>`, and this order: "Read
+  `commands/` folder (`<plugin>/commands/`, absolute), and of every profile file (the `profile` lines this session was given, written out as absolute paths), and this order: "Read
   `pr-ready.md` §1, §4 and §8, then `review-core.md` and the profile, as §1 says. Run §1's setup,
   §4 and §8 with the values below, and nothing else of that file. Before the PR exists there is no
   `<N>`: skip §1's `gh pr view` and its state check, and use the head branch as `<headRefName>`."

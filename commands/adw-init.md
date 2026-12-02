@@ -212,7 +212,7 @@ session's most expensive tier (run-1 spent 10.5 min of top-tier triage on a one-
 
 > Read the design doc named in `<profile>` §2, its §3.1–§3.2, and
 > `<plugin>/commands/adw-core.md` §2–§4 (`<plugin>` written out as an absolute path). The
-> plugin's contract is pinned for this run: do not update it. Read `<profile>` itself first.
+> plugin's contract is pinned for this run: do not update it. Read the profile files (`<profile>`: the paths listed here, written out from the `profile` lines you were given) first.
 > Intent: `<intent verbatim>` (plus `designs:` — the list, one path or URL per line — when the intent has one). Explore the repo read-only. Propose:
 > 1. the unit cut per §3.1 — vertical by behaviour; a layer cut only when one layer
 >    contains the entire behaviour; the rule is symmetric (merge freely — five copy fixes
@@ -337,7 +337,7 @@ row left blank at the gate takes its default when the owner types `approve` (adw
 The orchestrator composes the pass's prompt from this text:
 
 > Read-only: do not write (you are dispatched as `subagent_type: Explore`). Intent `<slug>`. First read the proposal, the D0 draft spec if any, and
-> `<profile>`. For each question below return one line: `Q<N> | decided: <answer>` or
+> the profile files (`<profile>`: the paths listed here, written out from the `profile` lines you were given). For each question below return one line: `Q<N> | decided: <answer>` or
 > `Q<N> | ask`. It is `ask` only when <Phase 0.7's ask rule and its three worked pairs, pasted>; a question you cannot judge is `ask`.
 > `<Q<N> — question — triage's default>`, one per line
 

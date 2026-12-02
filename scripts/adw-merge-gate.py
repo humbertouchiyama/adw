@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """adw-merge-gate.py: the auto-merge gate of adw-build §3.7 (design docs/specs/2026-10-30-adw-auto-merge-design.md §4.2).
 
-  python3 adw-merge-gate.py check --repo <owner/repo> --pr <N> --profile <local repo-profile.md>
+  python3 adw-merge-gate.py check --repo <owner/repo> --pr <N> --profile <profile folder or file>
       --spec-path <repo path> [--spec-path ...]
 
 Every condition is read fresh from GitHub or the profile, never from the run's memory. It prints one line:
@@ -27,10 +27,10 @@ removes it, never with --force: a tree with any change past the merge stays, and
 The merge itself is the script's too, so no merge into a base runs without the gate:
 
   python3 adw-merge-gate.py merge --repo <owner/repo> --pr <N> --head <full sha> --base <branch>
-      --profile <local repo-profile.md> --spec-path <repo path> [--spec-path ...] [--flag squash|merge|rebase]
+      --profile <profile folder or file> --spec-path <repo path> [--spec-path ...] [--flag squash|merge|rebase]
   python3 adw-merge-gate.py merge --sub --repo <owner/repo> --pr <N> --head <full sha> --slug <slug>
   python3 adw-merge-gate.py merge --owner --repo <owner/repo> --pr <N> --head <full sha>
-      --profile <local repo-profile.md> [--base <branch>] [--flag squash|merge|rebase] [--delete-branch]
+      --profile <profile folder or file> [--base <branch>] [--flag squash|merge|rebase] [--delete-branch]
 
 The gate mode (independent and final PRs, adw-build §3.7) runs `check` again, then needs the base to equal
 --base, the head to equal --head and no `adw:hold` label. `--sub` (a sub-PR into its integration branch)
@@ -63,7 +63,7 @@ import adw_profile  # noqa: E402
 
 PROFILE_PATH = ".claude/repo-profile.md"          # a repo not yet split
 PROFILE_DIR = ".claude/adw/profile"                 # the split profile: every *.md in it
-RULES_DIR = ".claude/rules"                         # §16 and §17 may sit here as adw-rules*.md
+RULES_DIR = ".claude/rules"                         # §16 and §17 may sit here as adw-rules-project.md and adw-rules-conventions.md
 POLL = float(os.environ.get("ADW_GATE_POLL_SECONDS", "30"))
 UNKNOWN_QUERIES = 5
 PENDING_QUERIES = 16

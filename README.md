@@ -117,7 +117,7 @@ context.
 
 Once per machine: `gh auth login`, `gh auth setup-git`, and `claude plugin install adw@adw --scope user`
 (see above). In the repo, commit the two `.claude/settings.json` entries shown above, add
-`.claude/repo-profile.md` (below) and nothing else: no stubs, no hooks, no agent file, no cache.
+the profile (below) and nothing else: no stubs, no hooks, no agent file, no cache.
 
 The hooks enforce with code the Never rules that prompts broke: `git stash` (the stash is shared by
 every worktree), a `gh pr merge` the model types (every run merge goes through `adw-merge-gate.py
