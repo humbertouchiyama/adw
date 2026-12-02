@@ -10,11 +10,11 @@ Reclaim a session's leftovers: merged/closed worktrees + their local branches, a
 databases, caches, daemons). **Destructive** — so it classifies first, prints a plan, and waits for
 your go-ahead.
 
-`/adw-build` removes what its own run created, at its Phase 5 (adw-build Phase 5). This command
+`/adw:build` removes what its own run created, at its Phase 5 (adw-build Phase 5). This command
 clears the rest: a run that stopped before Phase 5, and every other session's leftovers. An item
 Phase 5 kept as dirty or unpushed stays in this command's Skip buckets too.
 
-**This file lives in the `adw` repository and is fetched, not copied** (adw-core §9). It is repo-agnostic: every value that could differ between repos is in the consuming repo's `repo-profile.md`. Read
+**This file ships in the ADW plugin, not in this repo** (adw-core §9). It is repo-agnostic: every value that could differ between repos is in the consuming repo's `repo-profile.md`. Read
 the consuming repo's `.claude/repo-profile.md` §18 before Phase 3 — it is not auto-included, and
 without it Phase 3 has nothing to classify.
 
@@ -70,7 +70,7 @@ Enumerate: `git -C "$MAIN" worktree list --porcelain` (worktrees), `git -C "$MAI
 
 ```bash
 R="$(dirname "$(/usr/bin/git rev-parse --path-format=absolute --git-common-dir)")"   # the main checkout
-S="$R/.claude/adw/cache/scripts/adw-cleanup.py"; test -f "$S" || S="$R/scripts/adw-cleanup.py"   # the adw repo itself
+S="<plugin>/scripts/adw-cleanup.py"
 python3 "$S" --repo "$R" --profile "$R/.claude/repo-profile.md" --current "$(/usr/bin/git rev-parse --show-toplevel)" --save-plan
 ```
 
@@ -78,7 +78,7 @@ It fetches, reads the PR map, and enumerates worktrees and branches itself, so P
 map and enumeration are needed only for §18's state (Phase 3). It prints one line per worktree and branchless branch: `remove`,
 `needs-you` or `skip`, with the reason. Those lines are the worktree and branch rows of Phase 4's
 plan, verbatim. Any exit but `0` (`2`: not a checkout, no profile, no §3 default base; python's
-`can't open file`: the cache is behind, run `.claude/adw/fetch.sh`) → print what it printed and
+`can't open file`: the plugin is behind, run `/plugin marketplace update`) → print what it printed and
 stop: no worktree or branch is removed, and the table below is never read in its place. The table below is what the script does; it is
 here so the owner can read the rule.
 
@@ -100,7 +100,7 @@ For each worktree under `.claude/worktrees/` (and each **branchless** local bran
 | 9 | Anything else (ahead of base, no merge signal, unknown) | **Skip — not stale** |
 
 - `<base>` = the PR's `baseRefName` when a PR exists, else the first of `$BASES` that resolves.
-- **Row 8b** deliberately consults **no PR state**. A `pr-ready-*` worktree is `/pr-ready`
+- **Row 8b** deliberately consults **no PR state**. A `pr-ready-*` worktree is `/adw:pr-ready`
   §4.3's throwaway verify checkout — detached at a head that already exists on origin, so it
   holds zero unique commits and nothing can be lost by removing it. Keying it on "no open PR
   has this OID" would be wrong in both directions: `blocked`/`failed` units keep their PR
@@ -222,4 +222,4 @@ Nothing committed. This skill only mutates local worktree, branch and §18 state
 
 Rows for a §18 kind this repo does not have are omitted, not printed empty.
 
-Never commit as part of `/cleanup` — it only reclaims local state.
+Never commit as part of `/adw:cleanup` — it only reclaims local state.

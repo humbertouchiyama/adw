@@ -1,12 +1,12 @@
 ---
-description: "Shared machinery for /code-review and /spec-review. Read by each skill at its Phase 1 — not invoked directly."
+description: "Shared machinery for /adw:code-review and /spec-review. Read by each skill at its Phase 1 — not invoked directly."
 ---
 
 # Review Core
 
-Shared machinery for `/code-review` and `/spec-review`. This file is **not a slash command** — it has no arguments and does nothing on its own. Both review skills **Read it at their Phase 1** and follow it (the `port-prototype-pr` → `references/` pattern).
+Shared machinery for `/adw:code-review` and `/spec-review`. This file is **not a slash command** — it has no arguments and does nothing on its own. Both review skills **Read it at their Phase 1** and follow it (the `port-prototype-pr` → `references/` pattern).
 
-**This file lives in the `adw` repository and is fetched, not copied** (adw-core §9). It is repo-agnostic: every value that could differ between repos is in the consuming repo's `repo-profile.md`. Every command,
+**This file ships in the ADW plugin, not in this repo** (adw-core §9). It is repo-agnostic: every value that could differ between repos is in the consuming repo's `repo-profile.md`. Every command,
 path and gate it needs is declared per-repo in the consuming repo's `.claude/repo-profile.md`,
 cited below as `repo-profile §N`. Read that file at Phase 1 too — it is not auto-included either.
 
@@ -57,14 +57,14 @@ is the documented way to corrupt the MAIN checkout, and the failure is silent an
 directory nobody looks at.
 
 This block owns provisioning for **every** worktree the review/build contract stands up, including
-`/adw-build`'s implementer worktree (Phase 2) and `/pr-ready`'s verify worktree (§4.3) — both point
+`/adw:build`'s implementer worktree (Phase 2) and `/adw:pr-ready`'s verify worktree (§4.3) — both point
 here rather than carrying a copy.
 
 Two properties hold in every repo, whatever `repo-profile §4` declares:
 
 - **Provisioning runs from the MAIN checkout, never from `$WT`.** `$MAIN` sits on the base branch,
   so a PR that rewrites provisioning never provisions the checkout that grades it. That pin is what
-  keeps the provisioning script off `/pr-ready` §4.2's gate-file list; break it and the script
+  keeps the provisioning script off `/adw:pr-ready` §4.2's gate-file list; break it and the script
   belongs on that list. Exercising `$WT`'s copy as a *functional test* is fine and often the point —
   just never as the provisioning the gates then run against.
 - **Conditional provisioning is setup, not a fix cycle.** `repo-profile §4` lists the diff-triggered
@@ -165,9 +165,9 @@ Four properties hold in every repo, whatever those sections declare:
   change green reinstates the exact lie the exit code exists to close.
 - Each gate run before a push must pass with **zero errors**. Any failure → safety stop (§7); never
   push partially-passing remediation.
-- **A gate `repo-profile §5` marks `[slow]` runs in the independent pass.** `/code-review apply`
+- **A gate `repo-profile §5` marks `[slow]` runs in the independent pass.** `/adw:code-review apply`
   runs every other obligated gate before a push and lists each marked one as skipped
-  (`code-review.md` 7a step 2). `/pr-ready` §4's verifier runs the marked gates on every pass. Each
+  (`code-review.md` 7a step 2). `/adw:pr-ready` §4's verifier runs the marked gates on every pass. Each
   other runner of this map runs them too: `adw-build` §3.2 names the one role there that leaves them
   to the pass.
 - **A gate script runs the gates where `repo-profile §5` names one.** The obligation is computed as
@@ -272,7 +272,7 @@ the stack:
   list until PR #1175 pushed to it under no stop.
 - **`.github/workflows/**` (or the repo's CI definition)** — ships to an environment. No gate reads
   these files, and the two failure modes are releasing broken code and stopping every release, both
-  landing after review is over. `/code-review` Phase 3 scores this class **+5**, above every other
+  landing after review is over. `/adw:code-review` Phase 3 scores this class **+5**, above every other
   entry; a class argued to be the highest risk in the repo must not be the one that still
   auto-pushes.
 
@@ -295,11 +295,11 @@ An apply flag authorizes **editing the worktree**. Whether it also authorizes co
 
 - **Default: stage-only (fail-safe)** — binds any skill that does not declare its own policy. After apply + verify (§4), **stage the touched files and STOP.** The staged diff is the deliverable; the human ships. Surface commit / push / merge via the §5 surface (default: terminal gate; `interactive`: `AskUserQuestion`) and report `Action: applied + staged — awaiting your commit/push/merge consent`; never a fabricated "pushed"/"merged".
   - A generic affirmation ("do it", "go ahead", "yes") is **not** commit/push/merge consent — it authorizes only the single act just named.
-- **Declared auto-ship policy** — a skill may declare that its apply flag *is* the commit+push consent, because the user typed a word that names the deliverable ("apply the fixes to the PR"). Then, after verify (§4) passes green: commit + push per §1.3, no gate. **`/code-review` declares this** (code-review.md, `apply` row). **`/spec-review` does not** — it stays stage-only.
+- **Declared auto-ship policy** — a skill may declare that its apply flag *is* the commit+push consent, because the user typed a word that names the deliverable ("apply the fixes to the PR"). Then, after verify (§4) passes green: commit + push per §1.3, no gate. **`/adw:code-review` declares this** (code-review.md, `apply` row). **`/spec-review` does not** — it stays stage-only.
   - **Push-consent ≠ merge-consent.** Auto-ship ends at `push`. The §5 merge gate still runs.
   - **§7 still binds.** A blast-radius path or a failed gate falls back to comment-only — an auto-ship policy never overrides a safety stop.
   - **Re-runs push again.** A second `apply` on the same PR is a **new** commit + push (never amend, §1.3) — iterating is expected, not an anomaly.
-- **Merge needs explicit merge consent, always:** the word "merge" / "merge it" in the terminal gate, or selecting the Merge option under `interactive`. Nothing weaker counts — not `apply`, not "do it", not "go ahead". One more form, and only for `adw-build` §3.7's merge gate: the owner's `approve` on an `/adw-init` approval surface that printed `merge   auto` (adw-core §6, §7), or the intent the owner started (a typed `/adw-init` line, an `/adw-build` route to init, or an `/adw-dispatch` brief) when adw-init Phase 2's skip test skipped the gate for a `merge: auto` intent. It covers that intent's PRs once the gate passes, and nothing else.
+- **Merge needs explicit merge consent, always:** the word "merge" / "merge it" in the terminal gate, or selecting the Merge option under `interactive`. Nothing weaker counts — not `apply`, not "do it", not "go ahead". One more form, and only for `adw-build` §3.7's merge gate: the owner's `approve` on an `/adw:init` approval surface that printed `merge   auto` (adw-core §6, §7), or the intent the owner started (a typed `/adw:init` line, an `/adw:build` route to init, or an `/adw:dispatch` brief) when adw-init Phase 2's skip test skipped the gate for a `merge: auto` intent. It covers that intent's PRs once the gate passes, and nothing else.
 
 No apply flag ever implies merge. Every Phase-7 commit/push/merge step is read **through this section**.
 

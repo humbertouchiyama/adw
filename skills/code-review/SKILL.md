@@ -1,0 +1,26 @@
+---
+name: code-review
+description: "Code review a PR against project conventions. Usage: /adw:code-review <PR> [light|full|panel] [apply] [interactive] [merge] [since:<sha>]"
+argument-hint: "<PR> [light|full|panel] [apply] [interactive] [merge] [since:<sha>]"
+---
+
+# /adw:code-review: entry
+
+Plugin identity (run by this skill when it loaded; print nothing for it yourself):
+
+!`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/adw-contract.py"`
+
+`<plugin>` below is the `plugin-root` path above. The contract for this command is in the plugin, not
+in this repo.
+
+1. Read `<plugin>/commands/code-review.md` **in full** before doing anything else. That file is the
+   contract; this one only points at it and binds nothing. Reading a summary of it, or acting on what
+   you remember of it, is the one failure this design cannot detect.
+2. While reading it: every `repo-profile §N` resolves to `.claude/repo-profile.md` in THIS repo, every
+   `design §N` to `<plugin>/docs/00-design.md`, and `CONTRACT_SHA` is the `contract` line above (when that line did not expand, take `<plugin>` from the `ADW plugin root` line the SessionStart hook put in this session's context and run `python3 "<plugin>/scripts/adw-contract.py" sha`).
+3. When the session context carries a line that starts `⚠ ADW plugin`, the run report carries it as it
+   is (adw-core §9).
+
+Never edit anything under `<plugin>`: a change the contract needs is a PR to the `adw` repo.
+
+Input: `$ARGUMENTS`

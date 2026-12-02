@@ -40,10 +40,12 @@ class Version(unittest.TestCase):
         return json.loads(p.stdout) if p.stdout.strip() else None
 
     def test_current_is_silent(self):
-        self.assertIsNone(self.run_hook("1.2.0", "1.2.0"))
+        out = self.run_hook("1.2.0", "1.2.0")
+        self.assertNotIn("systemMessage", out)
+        self.assertIn(self.root, out["hookSpecificOutput"]["additionalContext"])  # the plugin root is always given
 
     def test_ahead_is_silent(self):
-        self.assertIsNone(self.run_hook("1.3.0", "1.2.9"))
+        self.assertNotIn("systemMessage", self.run_hook("1.3.0", "1.2.9"))
 
     def test_behind_warns_the_user_and_the_model(self):
         out = self.run_hook("1.2.0", "1.10.0")
@@ -67,7 +69,7 @@ class Version(unittest.TestCase):
 
     def test_a_compaction_repeats_the_cached_answer_and_makes_no_call(self):
         # nothing cached yet: silent, and the (reachable) origin is not asked
-        self.assertIsNone(self.run_hook("1.0.0", "9.0.0", event={"source": "compact"}))
+        self.assertNotIn("systemMessage", self.run_hook("1.0.0", "9.0.0", event={"source": "compact"}))
         self.assertFalse(os.path.exists(os.path.join(self.data, "latest-version.json")))
         # the session start cached "behind": the compaction repeats it, even when the cache is old
         self.run_hook("1.0.0", "9.0.0")
@@ -96,12 +98,12 @@ class Version(unittest.TestCase):
         self.assertIn("could not check", self.run_hook("1.0.0", "1.0.0")["systemMessage"])
         with open(os.path.join(self.data, "latest-version.json"), "w") as f:
             json.dump({"at": 0, "failed": True}, f)
-        self.assertIsNone(self.run_hook("1.0.0", "1.0.0"))
+        self.assertNotIn("systemMessage", self.run_hook("1.0.0", "1.0.0"))
 
     def test_a_fresh_answer_is_reused_and_a_stale_one_is_not(self):
         self.run_hook("1.0.0", "1.0.0")
         out = self.run_hook("1.0.0", "2.0.0")  # origin moved, but the cached answer is under 15 minutes old
-        self.assertIsNone(out)
+        self.assertNotIn("systemMessage", out)
         with open(os.path.join(self.data, "latest-version.json"), "w") as f:
             json.dump({"at": 0, "version": "1.0.0"}, f)
         out = self.run_hook("1.0.0", "2.0.0")

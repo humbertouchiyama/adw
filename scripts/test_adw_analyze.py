@@ -34,7 +34,7 @@ class Fixture(TmpCase):
             {"name": "adw", "slug": "o/adw", "role": "contract", "checkout": self.adw}]})
         self.write_json(os.path.join(self.reports, "legacy-verdicts.json"),
                         [{"pr": 12, "for": "commands/adw-init.md handoff decide pass", "verdict": "failed", "note": "16 of 22 still stopped"}])
-        recs = [user_prompt("2026-10-20T08:00:00Z", "/adw-build alpha " + MARKER, gitBranch="adw/alpha")]
+        recs = [user_prompt("2026-10-20T08:00:00Z", "/adw:build alpha " + MARKER, gitBranch="adw/alpha")]
         for i in range(25):
             recs.append(assistant(f"2026-10-20T08:{i:02d}:30Z", f"m{i}", text=MARKER,
                                   tools=[tool_use(f"t{i}", "Bash", command="cd .claude/worktrees/adw-alpha-u01 && ./gradlew test")]))

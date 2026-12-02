@@ -1,20 +1,20 @@
 ---
-description: "Part of /adw-build: Phase 0 to 2. Read when adw-build.md says; not invoked directly."
+description: "Part of /adw:build: Phase 0 to 2. Read when adw-build.md says; not invoked directly."
 ---
 
-# /adw-build — Phase 0 to 2: contract, schedule, worktrees
+# /adw:build — Phase 0 to 2: contract, schedule, worktrees
 
-> Part of the `/adw-build` contract; `adw-build.md` is its entry and its section map says when to read
+> Part of the `/adw:build` contract; `adw-build.md` is its entry and its section map says when to read
 > this file. Bare `§N` and `Phase N` here mean that contract's sections, whichever file holds them.
 
 ## Phase 0 — resolve the contract
 
 1. `git fetch origin` — every diff-scoped step below breaks silently on stale refs.
 
-   **Pin the contract.** The loader stub already fetched it before this contract was read (adw-core
-   §9), so there is nothing to check — only something to record:
+   **Pin the contract.** The plugin is already installed (adw-core §9), so there is nothing to check —
+   only something to record:
    ```bash
-   CONTRACT_SHA=$(git -C <cache> log -1 --format=%h)
+   CONTRACT_SHA=$(python3 "<plugin>/scripts/adw-contract.py" sha)
    ```
    **Substitute the resulting value as a literal** wherever it is printed: shell variables do not
    survive between Bash tool calls. It goes on the run report's `note contract` line (adw-core §7)
@@ -67,7 +67,7 @@ description: "Part of /adw-build: Phase 0 to 2. Read when adw-build.md says; not
    base or the default base may merge only when the intent's specs say `merge: auto` and §3.7's
    merge gate passes, and a PR into the production branch never. Non-default `INTENT_BASE`
    prints on the run report `note` row. Three straight runs needed a non-default base; run-5
-   abandoned `/adw-build` for want of it — design v2.8.
+   abandoned `/adw:build` for want of it — design v2.8.
 6. Reconstruct topology: independent PRs (respecting grouped packaging) + chains ordered
    by `after`.
 7. **Recover the cycle counts before anything else in this step** — they are the operative
@@ -95,7 +95,7 @@ description: "Part of /adw-build: Phase 0 to 2. Read when adw-build.md says; not
    gone.
 
    `fix(review):` carries no number (`code-review.md` fixes the literal prefix, and a
-   standalone `/code-review apply` has no ADW cycle to name), so its commit count is an
+   standalone `/adw:code-review apply` has no ADW cycle to name), so its commit count is an
    **upper bound** — several commits sharing one cycle is allowed, and only a tripwire.
    The authoritative count is the **prior session's own evidence block**, which §3.4 wrote
    into the PR body and adw-core §7.2 keeps fetchable forever:
@@ -103,18 +103,18 @@ description: "Part of /adw-build: Phase 0 to 2. Read when adw-build.md says; not
    gh pr view <N> --json body --jq '.body' \
      | sed -n 's/.*cycles .*· review \([0-9]*\)\/.*/\1/p' | head -1   # empty ⇒ no block
    ```
-   **Not the PR's review submissions — there are none to count.** `/code-review` reports via
+   **Not the PR's review submissions — there are none to count.** `/adw:code-review` reports via
    `gh pr comment`, so `.reviews` is empty on every adw PR and a count of it reads `0` on a
    unit that has spent both cycles. §3.6's fetch is a different quantity in a different
    place: an existence *floor* dated against the code head, plus a grade of every `[Blocking]` a
-   review lists under `🔧 To fix` (`/pr-ready` §5), and it runs
-   later in this session's per-unit loop — at resume nothing has fetched it yet.
+   review lists under `🔧 To fix` (`/adw:pr-ready` §5), and it runs
+   later in this session's per-unit loop — at resume nothing has read it yet.
    No block (a PR predating §3.4's block, or a run that died before 3.5) → fall back to the
    `fix(review):` commit count as the upper bound and carry a `note` saying which was used.
    Never fail a unit on the commit count alone.
 
    **The `origin/` ref, never the local one** —
-   `/cleanup` deletes local unit branches whose PR merged or whose upstream is `[gone]`, and
+   `/adw:cleanup` deletes local unit branches whose PR merged or whose upstream is `[gone]`, and
    a missing ref makes `git log` error, `grep -c` print `0`, and the counter silently reset:
    the exact failure this step exists to close. A ref that does not resolve is a **hard stop**
    (`blocked`, "cannot recover cycle counts for uNN"), never a `0`.
@@ -312,6 +312,6 @@ Conditional provisioning — these are setup, not fix cycles:
   `git merge-base --is-ancestor origin/adw/<slug> HEAD` (origin ref; load-bearing on
   resume with a leftover unit branch — the branched-far-behind incident class).
 
-**Next: Phase 3.** Once the first unit's worktree is provisioned, read `adw-build-loop.md` from the
-contract cache, in full, before its first implementer dispatch (§3.1), unless this session read it
+**Next: Phase 3.** Once the first unit's worktree is provisioned, read `adw-build-loop.md` from
+`<plugin>/commands/`, in full, before its first implementer dispatch (§3.1), unless this session read it
 already and has not been compacted since. Phase 2 runs again for each later unit, from this file.

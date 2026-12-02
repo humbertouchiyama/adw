@@ -6,7 +6,7 @@ argument-hint: <PR> [apply] [interactive]
 
 # PR Ready — `ready` is earned, never asserted
 
-**This file lives in the `adw` repository and is fetched, not copied** (adw-core §9). It is repo-agnostic: every value that could differ between repos is in the consuming repo's `repo-profile.md`. Every command,
+**This file ships in the ADW plugin, not in this repo** (adw-core §9). It is repo-agnostic: every value that could differ between repos is in the consuming repo's `repo-profile.md`. Every command,
 path, gate and CI fact it needs is declared per-repo in
 the consuming repo's `.claude/repo-profile.md`, cited below as `repo-profile §N`. Read that file at
 §1 alongside `review-core.md` — neither is auto-included.
@@ -15,21 +15,21 @@ the consuming repo's `.claude/repo-profile.md`, cited below as `repo-profile §N
 
 | Flag | Effect |
 |---|---|
-| (none) | run the review **report-only** (`/code-review` posts findings, applies nothing), then the independence pass and the evidence gate. Nothing is pushed. |
-| `apply` | `/code-review <N> <tier> apply` — findings are fixed and pushed (that flag is `/code-review`'s declared auto-ship policy, `review-core.md` §8). **Never merge consent.** |
+| (none) | run the review **report-only** (`/adw:code-review` posts findings, applies nothing), then the independence pass and the evidence gate. Nothing is pushed. |
+| `apply` | `/adw:code-review <N> <tier> apply` — findings are fixed and pushed (that flag is `/adw:code-review`'s declared auto-ship policy, `review-core.md` §8). **Never merge consent.** |
 | `interactive` | escalations surface via `AskUserQuestion` instead of the terminal gate (`review-core.md` §5). Never inferred from `apply`. |
 
-Examples: `/pr-ready 838` · `/pr-ready 838 apply` · `/pr-ready 839 apply interactive`.
+Examples: `/adw:pr-ready 838` · `/adw:pr-ready 838 apply` · `/adw:pr-ready 839 apply interactive`.
 
 **This command never merges.** Merge needs the explicit word, every time, except behind `adw-build` §3.7's merge gate on an approved `merge   auto` line or an intent the owner started whose gate adw-init Phase 2 skipped (`review-core.md` §8).
 
 ---
 
-## When to reach for this — and when `/code-review` is the better tool
+## When to reach for this — and when `/adw:code-review` is the better tool
 
 **This is an audit, not a pipeline.** It does not loop until a PR is clean: §3 caps it at
 two cycles and §7 ends in a *report*. A user who wants review → fix → verify → merge wants
-`/code-review <N> apply`, which ends in a merge invite. Say so rather than letting the
+`/adw:code-review <N> apply`, which ends in a merge invite. Say so rather than letting the
 misread stand — it is the natural reading of the name.
 
 **§4.3 is only redundant where CI already ran the same gates — read `repo-profile §9` before
@@ -46,10 +46,10 @@ Three things no CI covers in any repo, and they are the whole argument for this 
 | verified-SHA == merged-tree (§6) | no |
 | the gate-file tripwire's A/B control (§4.2) | no |
 
-So: reach for `/pr-ready` when `repo-profile §9` says this PR's shape gets no hosted run (an
+So: reach for `/adw:pr-ready` when `repo-profile §9` says this PR's shape gets no hosted run (an
 opt-in that was not opted into, a base branch outside the trigger list, a draft), when the diff
 reaches a gate CI never runs, or when a session built the PR unattended and the SHA discipline is
-the point. Where CI genuinely covered every §4-obligated gate at the pushed SHA, `/code-review <N>
+the point. Where CI genuinely covered every §4-obligated gate at the pushed SHA, `/adw:code-review <N>
 apply` plus a glance at `gh pr checks` is the cheaper and equally honest path — but check §9 first,
 because "no checks" reads as **absent, not red**, and absent is the default in more repos than not.
 
@@ -57,21 +57,21 @@ because "no checks" reads as **absent, not red**, and absent is the default in m
 
 ## What this owns — and what it does not
 
-`/code-review` already reviews, applies, and **verifies its own fixes** (`review-core.md`
+`/adw:code-review` already reviews, applies, and **verifies its own fixes** (`review-core.md`
 §4 — layer-branched gates, docs-only outcome, never a fake green). This command exists
 for the one thing a reviewer structurally cannot do to itself: **check the result from
 outside**.
 
 | Concern | Owner |
 |---|---|
-| Finding defects, adjudicating, applying fixes, pushing | `/code-review` (`review-core.md` §3, §8) |
+| Finding defects, adjudicating, applying fixes, pushing | `/adw:code-review` (`review-core.md` §3, §8) |
 | Which gates a diff obligates | `review-core.md` §4 — by reference, never restated here |
 | Worktree setup, symlinks, `pack:shared`, cleanup | `review-core.md` §1 |
 | **Fresh checkout at the pushed head, gate files restored from base** | **here, §4** |
 | **A verifier agent that did not write or fix the code** | **here, §4** |
 | **Review evidence, fetched rather than asserted** | **here, §5** |
 | **The void rule — a later commit un-earns `ready`** | **here, §6** |
-| Mutation checks, depth ladders, artifact ratios, chain/sub-PR merges, run clocks | `/adw-build` — pipeline control, not PR verification |
+| Mutation checks, depth ladders, artifact ratios, chain/sub-PR merges, run clocks | `/adw:build` — pipeline control, not PR verification |
 
 The split rule, once, so future edits classify mechanically: **loop body lives here; loop
 control lives in the caller.** Anything that needs to know *why this PR exists* (a unit
@@ -119,12 +119,12 @@ production branch by mistake before the owner saw it (2026-09-20).
 
 Three derived values everything below uses:
 
-- `BASE` — default `origin/<baseRefName>`. **Callers may override it** (`/adw-build`
+- `BASE` — default `origin/<baseRefName>`. **Callers may override it** (`/adw:build`
   passes a merge-base for sub-PRs); an overridden `BASE` is echoed on the verdict line.
 - `PASS` — `v1` for the first independence pass, `v2` for the next, and so on. Every pass
   gets its own worktree so a re-pass never collides with a live one.
 - `REF` — the worktree-name token, default `<N>`. **Callers may override it**, and the ADW
-  caller must: `/adw-build` §3.4 verifies *before* §3.5 opens the PR, so at `v1` there is
+  caller must: `/adw:build` §3.4 verifies *before* §3.5 opens the PR, so at `v1` there is
   no `<N>` to name a path with. It passes its unit token (`<slug>-uNN`). §4.3 and §8 both
   key on `$REF` — one symbol, so the sweep can always match what the checkout created.
   Hardcoding `<N>` here is what stranded three worktrees across three runs (retro
@@ -148,14 +148,14 @@ provenance; it does **not** discharge this rule.
 **One optional value comes only from a caller: `PRIOR`.** It is the last pass of the same `REF`:
 its `PASS` id, its `$VSHA` as a 40-character literal, and every row that pass returned (the
 per-gate table or §4.2's A/B tables, its `baseline red` rows, and any rows the caller adds).
-`/adw-build` §3.6 hands it in. §4.0 uses it. With no `PRIOR`, §4.0 does nothing and §4 runs in
+`/adw:build` §3.6 hands it in. §4.0 uses it. With no `PRIOR`, §4.0 does nothing and §4 runs in
 full, as it does when a person types this command.
 
 `review-core.md` §7 (blast-radius safety stops) binds this command as it binds the others.
 
 ### §2 Tier
 
-Compute `<tier>` (`light` | `full` | `panel`) yourself from `/code-review`'s own Phase 3 scoring
+Compute `<tier>` (`light` | `full` | `panel`) yourself from `/adw:code-review`'s own Phase 3 scoring
 table, its three ranges and its size floor (more than 15 changed files that map to a `repo-profile §13` layer → `panel`), applied to the **code** diff only — score
 `git diff --stat $BASE...origin/<headRefName> -- <repo-profile §2 artifact exclusion pathspec>`.
 
@@ -167,14 +167,14 @@ mutation gate (adw-core §3).
 Left in, a single committed plan can cross the >500-line `full` bar on its own
 and buy a multi-agent pass over documents nobody asked to review.
 
-**Compute all three ranges, never two.** Passing a tier to `/code-review` *forces* it and skips its
+**Compute all three ranges, never two.** Passing a tier to `/adw:code-review` *forces* it and skips its
 Phase 3, so the tier computed here is the only one that ever runs on the ADW path. A `light | full`
 computation makes `panel` — the tier that exists for large diffs — unreachable on the pipeline that
 produces large diffs.
 
 ### §3 Review
 
-`/code-review <N> <tier>` — plus `apply` when the flag was given.
+`/adw:code-review <N> <tier>` — plus `apply` when the flag was given.
 
 **Earlier findings never enter a lane prompt.** A review cycle carries nothing from the reviews
 before it, and that is deliberate: a lane told what an earlier pass found returns that finding and
@@ -201,10 +201,10 @@ hunks ~30 lines apart, the second made unreachable by the first).
 **A second cycle that applied findings is followed by a closure check, never by `blocked`
 outright.** An applied push that nothing re-reviewed has not earned `review clean` — but the
 fix for that is to review the push, not to refuse the PR. The closure check is
-`/code-review <N> light since:<cycle 2's pushed head>` **without `apply`**:
+`/adw:code-review <N> light since:<cycle 2's pushed head>` **without `apply`**:
 
 - **report-only, so it cannot push** — the loop terminates at it by construction, and it is not
-  a third review cycle (`/adw-build` §3 condition 1 counts cycles that can push);
+  a third review cycle (`/adw:build` §3 condition 1 counts cycles that can push);
 - **forced `light`, one lane**, scoped to what cycle 2's fixes changed — the smallest surface the
   loop ever grades;
 - **converged** unless it returns a `Blocking`, or a `Warning` marked `on delta line` — the closure
@@ -225,16 +225,16 @@ fix for that is to review the push, not to refuse the PR. The closure check is
 A finding clearing the escalation bar (`review-core.md` §3.1 — both gates, neither
 resolution rule disposes) → `blocked`, with the question and a recommended default.
 
-A `/code-review` return that is `REVIEW NOT COMPLETE` (`review-core.md` §10 step 5) is not a review:
+A `/adw:code-review` return that is `REVIEW NOT COMPLETE` (`review-core.md` §10 step 5) is not a review:
 never `converged`, never `review clean`. Run §4 anyway, then print `blocked` with
-`default: re-run /pr-ready <N>`.
+`default: re-run /adw:pr-ready <N>`.
 
 ### §4 Independence pass
 
 Judges anchor on confident closing language — no configuration beat AUROC 0.65 at
 detecting false success. So this pass never asks for an opinion; it re-executes.
 
-Everything below runs against the **pushed** head, never a local branch: `/code-review
+Everything below runs against the **pushed** head, never a local branch: `/adw:code-review
 apply` pushes to origin, and a local branch that was never pulled does not advance.
 
 **§4.0 — Reuse the prior pass on an unchanged head.** Only when the caller handed in `PRIOR`
@@ -359,7 +359,7 @@ git -C "$VWT" checkout "$BASE" -- <every repo-profile §7 file>   # no §4.2 hit
 
 `--detach` is required — the head branch may be checked out elsewhere, and a branch-form
 `worktree add` refuses. The path prefix is `pr-ready-`, never `pr-<N>`: that one belongs to
-`/code-review` and may be live in the same session. `$REF`, never a literal `<N>` — §1
+`/adw:code-review` and may be live in the same session. `$REF`, never a literal `<N>` — §1
 explains why, and §8's sweep only works if both sides spell the same symbol.
 
 Provision per `review-core.md` §1.2, which delegates the commands to `repo-profile §4` — the
@@ -375,7 +375,7 @@ the provisioning that the gates then run against.
 
 Then dispatch a **fresh verifier subagent** that re-runs every gate
 `review-core.md` §4 obligates for this diff (`repo-profile §6` maps them), inside `$VWT`.
-That includes every gate `repo-profile §5` marks `[slow]`. The implementer and `/code-review apply`
+That includes every gate `repo-profile §5` marks `[slow]`. The implementer and `/adw:code-review apply`
 leave those gates to this pass (`review-core.md` §4), so the verifier runs them.
 
 - **Pin it to `model: sonnet`.** The verifier re-executes and relays; it never judges. An
@@ -394,7 +394,7 @@ leave those gates to this pass (`review-core.md` §4), so the verifier runs them
   to kill; without the table nothing distinguishes a full pass from a quiet subset.
 
 Any red → the PR is `blocked` with the failing gate's output and
-`default: fix <gate> on <headRefName>, then re-run /pr-ready <N>`. All green → the state is
+`default: fix <gate> on <headRefName>, then re-run /adw:pr-ready <N>`. All green → the state is
 earned, pending §5.
 
 **One red does not block: a baseline red.** A gate is baseline red when it is red at `$BASE` too
@@ -403,7 +403,7 @@ has run at `$VSHA`, run each red gate once more in the same `$VWT` after
 `git -C "$VWT" checkout --detach "$BASE"`, and report the failing test ids of both runs (for a
 gate with no test ids, its error lines with numbers and quoted strings removed). A caller that
 already holds the base run hands it in as `known baseline red: <gate> — <failing ids>`
-(`/adw-build` §3.3), and the verifier compares against that and skips the base run. Every id of the
+(`/adw:build` §3.3), and the verifier compares against that and skips the base run. Every id of the
 `$VSHA` run also fails at `$BASE` → the row reads `baseline red`, it does not block, and the
 machine line ends `· ⚠ baseline red: <gate>`. Any other id, or a base run that fails to install or
 build → the row stays red and blocks. A `baseline red` row carries the base run's ids, so the caller
@@ -454,8 +454,8 @@ from the main checkout because §4.1's `git fetch origin` put the object in the 
 store. Any live checkout of this repo works; a removed one does not.
 
 `0` → **not** `ready`; print `blocked` with
-`default: the review never posted against this head — run /code-review <N> <tier> apply,
-then re-run /pr-ready <N>`.
+`default: the review never posted against this head — run /adw:code-review <N> <tier> apply,
+then re-run /adw:pr-ready <N>`.
 
 **Then grade what the reviews left open.** The count above proves a review *exists*; it never
 asked what the reviews *said*. Field case: Plantoes-app PR #1264 (2026-09-18). A `since:` pass
@@ -471,7 +471,7 @@ gh pr view <N> --json comments --jq '(.comments | length | "read \(.) comments")
 ```
 
 The first output line, `read <n> comments`, proves the fetch ran. `FETCH FAILED` → **not** `ready`;
-print `blocked`, reason `open-findings: fetch failed`, with `default: re-run /pr-ready <N>`. No
+print `blocked`, reason `open-findings: fetch failed`, with `default: re-run /adw:pr-ready <N>`. No
 `[Blocking]` lines → print `open-findings: none — read <n> comments` and go on. Otherwise grade
 each distinct line once, whatever its date and whether or not a later comment says it was fixed:
 a `✅ Done` line cannot be matched to a finding by `file:line`, because lines shift when a fix
@@ -484,7 +484,7 @@ two agents with the findings split evenly, as `review-core.md` §9 splits. Wait 
 `review-core.md` §10 — each brief ends with §10's report-file step, and the wait is the 20-minute
 form, not the verifier's long one. `NOT RUN` → print `blocked` with §10 step 5's text as its
 reason, `REVIEW NOT COMPLETE — grader NOT RUN`, the line `open-findings: NOT RUN` above the machine
-line, and `default: re-run /pr-ready <N>` — never `open-findings: none`, never `clean`. Hand each the findings and `$VSHA` as a literal (§1). It reads code with `git show <sha>:<path>` and
+line, and `default: re-run /adw:pr-ready <N>` — never `open-findings: none`, never `clean`. Hand each the findings and `$VSHA` as a literal (§1). It reads code with `git show <sha>:<path>` and
 `git grep <pattern> <sha>`, never from the checkout it runs in — that checkout may be on base — and
 follows renames (`git log --follow`). Per finding it returns exactly one of:
 
@@ -498,7 +498,7 @@ never cleared on the agent's authority alone (`review-core.md` §9).
 
 Print every result, one line per finding: `closed: <finding file:line> — <guard>` ·
 `open: <finding file:line> — <input>`. Any `open:` → **not** `ready`; print `blocked`, the reason
-naming the count, with `default: fix <first finding> on <headRefName>, then re-run /pr-ready <N>`.
+naming the count, with `default: fix <first finding> on <headRefName>, then re-run /adw:pr-ready <N>`.
 A true finding the owner accepts stays `open:`; the owner merges over `blocked` (§7).
 
 Three mechanical facts the `CODE_TS` snippet depends on, each verified against `gh` and `git`
@@ -511,8 +511,8 @@ rather than assumed:
   that predates the code.
 - Keyed on **timestamp, not comment shape**, deliberately: the floor asks whether the PR
   was reviewed after the last code commit, and a header match would instead ask whether
-  `/code-review` wrote it — discounting a human review, a third-party tool, and any future
-  comment shape. (`/code-review` itself always posts a `### Code review` comment, clean runs
+  `/adw:code-review` wrote it — discounting a human review, a third-party tool, and any future
+  comment shape. (`/adw:code-review` itself always posts a `### Code review` comment, clean runs
   included — 7a step 1.) The grading above keys on the header only to *find* findings: no header, no findings, nothing blocked — the floor stays the timestamp count.
 
 Dating on the code head rather than `$VSHA` is what keeps this consistent with §6: a
@@ -536,7 +536,7 @@ them — voids it:
 
 - re-run §4 against the new head with the next `PASS` id, **always** — §5's open-findings grade
   included, at the new `$VSHA`;
-- plus one `/code-review` cycle **when the delta touches production code**. Docs-only →
+- plus one `/adw:code-review` cycle **when the delta touches production code**. Docs-only →
   re-verify alone. **Not `since:`-scoped**: an owner amendment can be any size, and a `since:`
   pass collapses to one lane with no refuter.
 
@@ -547,7 +547,7 @@ never saw.
 the *review* bullet and to nothing else. The re-verify bullet says `always` and has no
 exemption at any depth:
 
-| delta since `$VSHA` | re-run §4 | `/code-review` cycle |
+| delta since `$VSHA` | re-run §4 | `/adw:code-review` cycle |
 |---|---|---|
 | production code | yes | yes |
 | docs-only | **yes** | no |
@@ -575,7 +575,7 @@ before it reuses a pass, so a void head never reuses one.
 ### §7 Verdict
 
 **Two layers, in this order: prose for the human, then the line for the caller.** The
-machine line below is parsed by `/adw-build`; its shape is frozen. Everything above it is
+machine line below is parsed by `/adw:build`; its shape is frozen. Everything above it is
 written for a person who has not read this file and never will.
 
 **Layer 1 — the plain-language head (2–4 sentences, always).** No `§` refs, no rule names,
@@ -583,11 +583,11 @@ no `verifier-green`. Answer, in this order:
 
 1. **What is this PR?** One clause.
 2. **Is it safe?** What the gates actually said, in words a person can act on.
-3. **What now?** — as a sentence they can **reply with verbatim**. `say "merge" to ship` (a PR with a `verified` row from an `/adw-build` chain: say it to `/adw-build`, whose merge tests a moved base first) ·
-   `say "apply and merge"` · `fix <gate> on <branch>, then re-run /pr-ready <N>`.
+3. **What now?** — as a sentence they can **reply with verbatim**. `say "merge" to ship` (a PR with a `verified` row from an `/adw:build` chain: say it to `/adw:build`, whose merge tests a moved base first) ·
+   `say "apply and merge"` · `fix <gate> on <branch>, then re-run /adw:pr-ready <N>`.
 
 **Layer 1 is for a human-invoked run. A caller that maps the state takes Layer 2 and §5's open-findings lines** —
-`/adw-build` prints its own run-report and PR-body surfaces off `ready`/`blocked` (adw-core §7's templates,
+`/adw:build` prints its own run-report and PR-body surfaces off `ready`/`blocked` (adw-core §7's templates,
 which are strict), so prose emitted into those is a format violation, not a kindness. The
 head is unconditional when a person typed the command, and suppressed when a caller
 consumes the verdict.
@@ -615,7 +615,7 @@ gate, an escalation, a count of `0` — prints none of them, and its reason says
 for a caller too. It tells a reused pass from one that ran. `verified <sha7>` is that pass's `$VSHA`.
 
 **`blocked` is one token covering two unrelated situations, and Layer 1 MUST say which.**
-The token cannot split — `/adw-build` switches on `ready|blocked` — so the disambiguation
+The token cannot split — `/adw:build` switches on `ready|blocked` — so the disambiguation
 lives in the prose or nowhere:
 
 | situation | what the head must convey |
@@ -656,7 +656,7 @@ verdict's job is to stop **the runner** from claiming a clean state it did not v
 ### §8 Cleanup
 
 Remove every `pr-ready-$REF-*` worktree this run created (`$REF` from §1 — the same symbol
-§4.3 named them with). `/code-review`'s own `pr-<N>` worktree is not yours to remove.
+§4.3 named them with). `/adw:code-review`'s own `pr-<N>` worktree is not yours to remove.
 
 **Then assert it, in the same breath — substituting `REF`'s value as a LITERAL** (shell
 variables do not survive between Bash tool calls, and an empty `$REF` makes the pattern
@@ -673,11 +673,11 @@ if git worktree list --porcelain | grep -qF "pr-ready-<the REF literal>-"; then
 `CLEANUP INCOMPLETE` → say so on the verdict line and name the paths. A removal that quietly
 failed looks exactly like a removal that ran, which is how three of these accumulated across
 three runs before a retro counted them (2026-08-01). Sweeping other runs' leftovers is
-`/cleanup`'s job, not yours — but a leftover of *your own* `REF` is yours, and unreported it
+`/adw:cleanup`'s job, not yours — but a leftover of *your own* `REF` is yours, and unreported it
 is a half-executed section reported as a whole one.
 
-**The delegation to `/cleanup` is only real because row 8b exists.** `$VWT` is created
-`--detach`, so `/cleanup` Phase 2 classifies it as a detached worktree — and row 8 parses a
+**The delegation to `/adw:cleanup` is only real because row 8b exists.** `$VWT` is created
+`--detach`, so `/adw:cleanup` Phase 2 classifies it as a detached worktree — and row 8 parses a
 PR number **out of the directory name**, which `pr-ready-<N>-v1` carried and the ADW form
 `pr-ready-<slug>-uNN-v1` does not. Worse, a blocked/failed unit's PR stays **open** at that
 head (adw-build §3.5), so any rule keyed on "no open PR has this OID" is false for exactly
@@ -691,7 +691,7 @@ value across every `PASS` of a unit (§1), and pass `v1` runs before a number ex
 
 ## Callers
 
-`/adw-build` §3.4 and §3.6 delegate here, passing `BASE`, `PASS` **and `REF`** explicitly
+`/adw:build` §3.4 and §3.6 delegate here, passing `BASE`, `PASS` **and `REF`** explicitly
 (§1 makes `REF` a required override for that caller) and adding
 its pipeline-control layer on top (mutation check, progress conditions, chain state, run-report/PR-body
 surfaces). When a rule in this file changes, that is the caller to re-read — and the only
@@ -700,7 +700,7 @@ copy of these rules that should exist is this one.
 **§3.6 does not run this file in its own session.** It dispatches a `model: sonnet` driver
 (adw-core §8's Drive row) whose brief is this command with `apply`, the three overrides and
 `PRIOR`, and it consumes §7's Layer 2, the `pass: reused` line and §5's open-findings lines — Layer 1 is suppressed in the brief. Run
-that way, §3's `/code-review` invocation, the lanes it dispatches, §4's relay verifier and §5's
+that way, §3's `/adw:code-review` invocation, the lanes it dispatches, §4's relay verifier and §5's
 grader all nest under the driver: a subagent can invoke skills and dispatch agents. §3.4 dispatches a driver too, for the
 pre-PR `v1` pass and any pass with no review to drive: its brief runs §1's setup, §4 and §8 (§5 too once
 the PR exists), and it returns its own block, not §7's lines. Measured reason in adw-build §3.6.

@@ -1,10 +1,10 @@
 ---
-description: "Part of /adw-build: §3.2a, visual verify and the design sign-off. Read when adw-build.md says; not invoked directly."
+description: "Part of /adw:build: §3.2a, visual verify and the design sign-off. Read when adw-build.md says; not invoked directly."
 ---
 
-# /adw-build — §3.2a: visual verify
+# /adw:build — §3.2a: visual verify
 
-> Part of the `/adw-build` contract; `adw-build.md` is its entry and its section map says when to read
+> Part of the `/adw:build` contract; `adw-build.md` is its entry and its section map says when to read
 > this file. Bare `§N` and `Phase N` here mean that contract's sections, whichever file holds them.
 
 ### 3.2a Visual verify — render, compare, fix; the owner signs off once, after the last unit
@@ -110,7 +110,7 @@ page, in one Bash call:
 
 ```bash
 R="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"   # the main checkout
-K="$R/.claude/adw/visual/<slug>"; S="$R/.claude/adw/cache/scripts/adw-visual-pack.py"; test -f "$S" || S="$(git rev-parse --show-toplevel)/scripts/adw-visual-pack.py"
+K="$R/.claude/adw/visual/<slug>"; S="<plugin>/scripts/adw-visual-pack.py"
 python3 "$S" --pack "$K" --manifest "$K/manifest.json"
 ```
 
@@ -151,7 +151,7 @@ not a design note, and `ok` beside them is still `ok`:
   scope` (the 5% is headroom for render noise: the verifier renders again). A `no image` row keeps its
   limit, and it stays a reported gap. Commit only that change, one commit per branch, as
   `docs(spec): visual limits`, and push. That commit is docs-only: the PR needs §3.4's verify alone
-  (its verify driver runs `/pr-ready` §4 and §5 at the new head, with the next `PASS` id, and no review cycle), which writes
+  (its verify driver runs `/adw:pr-ready` §4 and §5 at the new head, with the next `PASS` id, and no review cycle), which writes
   its `visual` row with `sign-off <sha7>` and its `verified` row. Where §3.8 applies to that PR (its
   body has cases), run §3.8 again on the new head, with its screenshot relay: §3.7's gate checks the
   walk and the screens at the head (conditions 7 and 8). Its smoke fix count starts again at cycle 1.
@@ -169,7 +169,7 @@ not a design note, and `ok` beside them is still `ok`:
   owner's words) and print the run report again: it asks again.
 
 **The sign-off does not need this session.** Every fact it reads is durable: the `visual` row's
-`sign-off pending`, each PR's `## Visual result` and the pack on disk. A new `/adw-build <slug>`
+`sign-off pending`, each PR's `## Visual result` and the pack on disk. A new `/adw:build <slug>`
 finds the covered PRs open (Phase 0 step 7), builds the pack again from their bodies, and its run
 report asks again.
 
@@ -178,7 +178,7 @@ reported: the PR line carries `· ⚠ visual: <u> unscored, <i> no image`.
 
 **A `fail` row with no `ok` is not converged.** With `Sign-off` `none`, a `fail` row after Max
 rounds makes the unit `blocked`: `visual not converged — <each fail row, with its RMSE and limit>;
-default: look at the images in ## Visual result, then accept those limits, or re-run /adw-init to
+default: look at the images in ## Visual result, then accept those limits, or re-run /adw:init to
 extend this intent with a fix-up unit`. As for a port unit (§3.1), the unit still goes on through
 3.4, 3.5 and 3.6. That red is never fed back as a fix cycle and never classified by §3.3, and the
 unit lands `blocked` with this reason whatever the verifier and the driver return. With `end of

@@ -19,14 +19,14 @@ with or without `.md` and backticks, wrapped across lines or blockquote prefixes
 Not read: comma lists (`§3, §8`), bare numbers (`code-review 4b`), bare `§N`, and a
 citation of a file by its own name. A bold lead that opens with `§N` or `Phase N`
 counts as an anchor even when it is a sentence.
-Scans README.md and every tracked .md under commands/, install/, docs/ and .claude/skills/.
+Scans README.md and every tracked .md under commands/, skills/, docs/ and .claude/skills/.
 Citations inside code fences count: an agent copies fenced text verbatim.
 """
 import re, subprocess, sys
 from collections import Counter
 
 DOCS = {"design": "docs/00-design.md", "repo-profile": "docs/repo-profile-EXAMPLE.md"}
-SCAN_DIRS = ("commands/", "install/", "docs/", ".claude/skills/")
+SCAN_DIRS = ("commands/", "skills/", "docs/", ".claude/skills/")
 # Anchors the contract cites and documents a fallback for when a profile lacks them
 # (code-review.md: "Where a repo carries no `§19`, derive"). Old sites print as OPT.
 OPTIONAL = {("repo-profile", "§19")}

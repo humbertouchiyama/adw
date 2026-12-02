@@ -51,15 +51,18 @@ def run_state(cwd):
 
 def context(slugs, wts, common):
     named = slugs or sorted({re.sub(r"^adw-(?:trial-|close-)?(.+?)(?:-u\d+|-pr\d+)?$", r"\1", w) for w in wts})
-    cache = os.path.join(os.path.dirname(common), ".claude", "adw", "cache", "commands")
+    root = os.environ.get("CLAUDE_PLUGIN_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    cache = os.path.join(root, "commands")  # the plugin's contract folder
     if not os.path.isdir(cache):
-        cache = os.path.join(os.path.dirname(common), "commands")
+        cache = os.path.join(os.path.dirname(common), "commands")  # the adw repo itself
+    plugin_line = "In what you read, `<plugin>` is `%s`." % root
     lines = ["ADW: this repo has an ADW run active in the last 24 h (%s). If this session is running it, "
              "the compaction that just ran dropped the contract text, and the summary above is not the contract." % ", ".join(named),
              "Before your next action, read again from `%s/`:" % cache,
              "- the command you were running: `adw-init.md` from the `## Phase` heading the summary names; or `adw-build.md` "
              "whole, then the part file its section map gives for the phase the summary names (`adw-build-loop.md` in Phase 3);",
-             "- `adw-core.md` §7 (what each surface prints and when the run stops)."]
+             "- `adw-core.md` §7 (what each surface prints and when the run stops).",
+             plugin_line]
     for s in slugs:
         f = os.path.join(common, "adw-runs", s, "proposal.md")
         if os.path.isfile(f):

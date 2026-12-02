@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""adw-state.py: /adw-build's per-PR state transitions, done by code (adw-build §3, §3.4, §3.5).
+"""adw-state.py: /adw:build's per-PR state transitions, done by code (adw-build §3, §3.4, §3.5).
 
 The orchestrator used to count cycles, compare error signatures, write the evidence block and add
 labels from prose, and measured runs drifted: `fix-attempt-4` against a cap of 3, 13 of 28 final
@@ -127,7 +127,7 @@ def evaluate(rows, cur, osc):
     if cur["repeat"] and len(rows) >= 2 and same_triple(rows[-2], cur):
         return 5, "failed", "nothing moved since the last boundary (head, gates, PR state)"
     if cur["count"] > CAP_BOUNDARIES:
-        return 6, "blocked", "boundary %d of a cap of %d: re-run /adw-build %s" % (cur["count"], CAP_BOUNDARIES, cur["slug"])
+        return 6, "blocked", "boundary %d of a cap of %d: re-run /adw:build %s" % (cur["count"], CAP_BOUNDARIES, cur["slug"])
     return None
 
 

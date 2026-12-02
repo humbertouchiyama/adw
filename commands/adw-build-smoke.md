@@ -1,10 +1,10 @@
 ---
-description: "Part of /adw-build: §3.8, the app smoke. Read when adw-build.md says; not invoked directly."
+description: "Part of /adw:build: §3.8, the app smoke. Read when adw-build.md says; not invoked directly."
 ---
 
-# /adw-build — §3.8: app smoke
+# /adw:build — §3.8: app smoke
 
-> Part of the `/adw-build` contract; `adw-build.md` is its entry and its section map says when to read
+> Part of the `/adw:build` contract; `adw-build.md` is its entry and its section map says when to read
 > this file. Bare `§N` and `Phase N` here mean that contract's sections, whichever file holds them.
 
 ### 3.8 App smoke — independent and final PRs: walk, check, fix
@@ -163,8 +163,7 @@ still posts nothing.
 
 ```bash
 R="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"   # the main checkout
-test -f "$R/.claude/adw/cache/scripts/adw-screens.py" || R="$(git rev-parse --show-toplevel)"
-python3 "$R/.claude/adw/cache/scripts/adw-screens.py" --repo "$(gh repo view --json nameWithOwner --jq .nameWithOwner)" --checkout "$R" --pr <N> --head <VSHA> --walk <k> --screens "<D>/screens.md" --dir "<the screens/ directory>" --ref refs/adw-screens
+python3 "<plugin>/scripts/adw-screens.py" --repo "$(gh repo view --json nameWithOwner --jq .nameWithOwner)" --checkout "$R" --pr <N> --head <VSHA> --walk <k> --screens "<D>/screens.md" --dir "<the screens/ directory>" --ref refs/adw-screens
 ```
 
 It prints `screens <comment url> · <n> images` or `screens none — <why>`, and exits 0. Any other exit
@@ -307,7 +306,7 @@ not red). One cycle:
    owner reply, and each reply's head is a new `$VSHA`, so the name is new each time.
    `--keep`, not `--hard`: it refuses, rather than discards, an uncommitted edit. A non-zero exit
    adds `; <worktree> is not back at <sha7>` to the reason.
-5. After the push, `ready` no longer holds: a code commit voids it (`/pr-ready` §6). So the
+5. After the push, `ready` no longer holds: a code commit voids it (`/adw:pr-ready` §6). So the
    cycle's pushed head takes Phase 4's rule for an answer commit that changes code, once per cycle,
    on an independent PR too: 3.4 verify at the new head with the next `PASS` id, then 3.6's review,
    with fresh review-cycle and boundary counters. §3.7 then decides the state again, from that
@@ -324,7 +323,7 @@ not red). One cycle:
 went red (step 4), and one on a PR whose state allows no cycle. `blocked`, never `failed`: the code
 is gate-green and reviewed, and a person must look at the screen. The reason is `smoke: <v> valid
 defects — <the first row's id and claim>` (plus the step 2 or step 4 text when that applies), with
-`default: fix them on <head branch>, then re-run /pr-ready <N>`. A PR already `blocked` keeps its
+`default: fix them on <head branch>, then re-run /adw:pr-ready <N>`. A PR already `blocked` keeps its
 own reason and adds this one as a second line. The body write that records the bound replaces the
 `smoke fix cycle <c> running` line, since the head did not move, and writes the `fixed: …,
 unconfirmed` line of every row a pushed cycle fixed: when the re-pass ended `failed` or with no

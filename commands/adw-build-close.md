@@ -1,10 +1,10 @@
 ---
-description: "Part of /adw-build: Phase 4 and 5, chain close and run report. Read when adw-build.md says; not invoked directly."
+description: "Part of /adw:build: Phase 4 and 5, chain close and run report. Read when adw-build.md says; not invoked directly."
 ---
 
-# /adw-build — Phase 4 and 5: chain close, run report
+# /adw:build — Phase 4 and 5: chain close, run report
 
-> Part of the `/adw-build` contract; `adw-build.md` is its entry and its section map says when to read
+> Part of the `/adw:build` contract; `adw-build.md` is its entry and its section map says when to read
 > this file. Bare `§N` and `Phase N` here mean that contract's sections, whichever file holds them.
 
 ## Phase 4 — chain close
@@ -20,7 +20,7 @@ sub-PR:
 
 **Do not re-check the contract here.** Until the extraction this was the one point in a run far
 enough from Phase 0 for the contract to have moved under it, and a re-compare lived here. The
-contract now comes from its own repository and is fetched once, before the contract is read
+contract now comes from the plugin, which does not change under a run
 (adw-core §9): the run finishes on the version it started on, and the `CONTRACT_SHA` pinned at
 Phase 0 is still the right answer at Phase 4.
 
@@ -103,7 +103,7 @@ removed it when it was clean, so re-create it first, as Phase 5 says. An answer 
 code moves the head the final PR's `ready` was earned at, so the Phase 3 loop (3.4 verify
 against `origin/<INTENT_BASE>` and 3.6's review) runs again on the new head before the next
 step, once per answer commit, with fresh review-cycle and boundary counters. A docs-only answer
-commit needs the 3.4 verify alone (its driver runs `/pr-ready` §4 and §5) at the new head with the next `PASS` id, and no review cycle (`/pr-ready` §6: any commit voids `ready`). §3.8 runs again once per owner reply whose answer commits change code, after the last of them is verified, and that reply starts its smoke fix count again at cycle 1; a docs-only reply keeps the smoke result, whose `walk <k> at <sha7>` names the head it walked. If a re-pass ends `blocked`, the final PR stays `blocked` with that
+commit needs the 3.4 verify alone (its driver runs `/adw:pr-ready` §4 and §5) at the new head with the next `PASS` id, and no review cycle (`/adw:pr-ready` §6: any commit voids `ready`). §3.8 runs again once per owner reply whose answer commits change code, after the last of them is verified, and that reply starts its smoke fix count again at cycle 1; a docs-only reply keeps the smoke result, whose `walk <k> at <sha7>` names the head it walked. If a re-pass ends `blocked`, the final PR stays `blocked` with that
 reason on its body and the owner decides; the carried lines stay. Then
 `gh pr edit <n> --remove-label adw:blocked` on that sub-PR; the final PR leaves `blocked` when
 the list is empty, its own loop, at the current head, is `ready`, and §3.8 left no `valid` row
@@ -159,22 +159,22 @@ A rule that reads as "re-review 48 already-reviewed files" is the shape a run ra
 past — the same failure as §6's re-verify. The bounded read takes minutes and covers the
 whole class; the unbounded one is what gets skipped.
 
-So gate the consent request on the mechanism, not on intent — **print `/pr-ready` §5's
+So gate the consent request on the mechanism, not on intent — **print `/adw:pr-ready` §5's
 count for the final PR on the run-report line; `0` → `blocked`, never `ready`,** with
-`default: run /code-review <N> <tier> apply on the composition, then re-run /adw-build <slug>`.
+`default: run /adw:code-review <N> <tier> apply on the composition, then re-run /adw:build <slug>`.
 The final PR is reviewed through §3.6's driver, so its return carries §5's open-findings lines:
-any `open:`, `fetch failed` or `NOT RUN` → `blocked` the same way, with `/pr-ready`'s own default
+any `open:`, `fetch failed` or `NOT RUN` → `blocked` the same way, with `/adw:pr-ready`'s own default
 (§3.6's exception).
 
 **§5's count, not a fresh one.** §5 filters on `(.createdAt // .submittedAt) > "$CODE_TS"`;
 an unfiltered `gh pr view --json comments,reviews | length` is a *different, weaker* number
 that any comment of any age satisfies — including one this run posted itself. One number,
 one owner. The rationalization this closes is specific and sounds correct: *"§3.6 already
-ran `/pr-ready`, which ran §5 and returned ≥1."* It did — **for a unit PR**. The final PR is
+ran `/adw:pr-ready`, which ran §5 and returned ≥1."* It did — **for a unit PR**. The final PR is
 a different PR and has its own count.
 
 `repo-profile §9` states what `gh pr view --json reviews` is worth in this repo — where
-`/code-review` posts an issue comment rather than a GitHub review object, that field reads `0` on
+`/adw:code-review` posts an issue comment rather than a GitHub review object, that field reads `0` on
 every pipeline PR and keying on it scores every PR unreviewed.
 
 **A red repo status check is a note, not a gate — but it is never silent.** `gh pr checks <N>` may
@@ -189,27 +189,26 @@ run actually shows that shape**, else `note  CI red — verify before merge`. #8
 
 **First, remove what this run left on disk, and nothing else.** A unit worktree holds 1 to 3 GB
 of build output, and an IDE build can leave a cache directory outside the worktree (Xcode does,
-one per worktree). No step of the run removed either, so they stayed until the owner ran `/cleanup`.
+one per worktree). No step of the run removed either, so they stayed until the owner ran `/adw:cleanup`.
 One Bash call with `timeout` 600000 (it deletes several GB), with the slug, one `--pr` per PR this run opened (the final PR included), and one
 `--provisioned` per path on the `Provisioned files` line of `repo-profile §18` (no line, or
 `none`: no flag):
 
 ```bash
 R="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"   # the main checkout, wherever the shell is
-test -f "$R/.claude/adw/cache/scripts/adw-run-clean.py" || R="$(git rev-parse --show-toplevel)"
-python3 "$R/.claude/adw/cache/scripts/adw-run-clean.py" --repo "$R" --slug <slug> --pr <N> --pr <M> --provisioned <path>
+python3 "<plugin>/scripts/adw-run-clean.py" --repo "$R" --slug <slug> --pr <N> --pr <M> --provisioned <path>
 ```
 
 The script's scope is the names this run gives what it creates, and the run's own state folder
 `<git-common-dir>/adw-runs/<slug>/` (adw-core §1), which it deletes and names in a `removed run
 state` line: `adw-<slug>-uNN` (Phase 2),
 `adw-close-<slug>` (Phase 4), `pr-ready-<slug>-uNN-v<k>` and `pr-ready-<slug>-close-v<k>`
-(§3.4's `REF`, `/pr-ready` §4.3) and `pr-<N>` for each `--pr` (review-core §1.1), plus the build
+(§3.4's `REF`, `/adw:pr-ready` §4.3) and `pr-<N>` for each `--pr` (review-core §1.1), plus the build
 cache each of them that is gone left outside itself (the script knows Xcode's DerivedData). It keeps a
 worktree, and prints `kept <name> <why>`, when a process works in it, when its HEAD is on no
 remote ref and is no PR's head, when it is a unit or close worktree whose branch has no PR, or
 when it holds any change but a provisioned file. A verify worktree is reset first, as
-`/pr-ready` §4.3 does. It never uses `--force` and never deletes a branch. Put its last line
+`/adw:pr-ready` §4.3 does. It never uses `--force` and never deletes a branch. Put its last line
 and each `kept` line on the run report as `note` lines, verbatim. Any non-zero exit (1: not a
 git checkout; 2: a bad flag, or `python3` found no script) → the one note is
 `run-clean failed — <the last line it printed>`.

@@ -20,7 +20,7 @@ BUILDING = re.compile(r"^\s*Next:\s*nothing\s*[—-]+\s*building\b", re.M)
 SKIPPED = re.compile(r"^\s*gate skipped\s*[—-]", re.M)
 REASONS = (
     (BUILDING, "adw-continue: your last message printed `Next: nothing — building`, so the run goes on in "
-               "this turn. Invoke `/adw-build <slug>` now (adw-init Phase 5 step 3). Print no other text."),
+               "this turn. Invoke `/adw:build <slug>` now (adw-init Phase 5 step 3). Print no other text."),
     (SKIPPED, "adw-continue: your last message printed `gate skipped —`, so nothing waits. Start Phase 3 now "
               "with its first dispatch (adw-init Phase 2, \"the skip test\"). Print no other text."),
 )

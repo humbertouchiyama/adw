@@ -142,12 +142,12 @@ class Parse(TmpCase):
 
     def test_pr_links_and_captures(self):
         s = self.session([
-            user_prompt("2026-10-01T10:00:00Z", "/adw-build panel", gitBranch="adw/panel",
+            user_prompt("2026-10-01T10:00:00Z", "/adw:build panel", gitBranch="adw/panel",
                         cwd="/r/.claude/worktrees/adw-panel-u03"),
             assistant("2026-10-01T10:00:01Z", "m1", tools=[tool_use("a1", "Agent", prompt="work in .claude/worktrees/adw-other-u01")]),
             {"type": "pr-link", "timestamp": "2026-10-01T10:00:02Z", "prNumber": 41, "prRepository": "o/app"}])
         self.assertEqual(s.pr_links, [("o/app", 41)])
-        self.assertEqual(s.captures["panel"], 2)          # branch adw/panel + /adw-build arg
+        self.assertEqual(s.captures["panel"], 2)          # branch adw/panel + /adw:build arg
         self.assertEqual(s.captures["adw-panel-u03"], 1)  # worktree in cwd
         self.assertEqual(dict(s.dispatches["a1"]), {"adw-other-u01": 1})
         self.assertNotIn("adw-other-u01", s.captures)

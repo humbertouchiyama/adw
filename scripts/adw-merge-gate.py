@@ -627,7 +627,7 @@ def trial(a) -> int:
     if os.path.exists(tree):
         # a run that died before Phase 5 left it: remove it when clean, never with --force
         if git(tree, "status", "--porcelain").strip():
-            raise GateError("%s exists from an earlier trial with changes past the merge; /cleanup it" % tree)
+            raise GateError("%s exists from an earlier trial with changes past the merge; /adw:cleanup it" % tree)
         git(co, "worktree", "remove", tree)
     git(co, "worktree", "add", "-q", "--detach", tree, a.head)
     m = subprocess.run(["git", "-C", tree, "merge", "--no-edit", "-q", tip], capture_output=True, text=True)

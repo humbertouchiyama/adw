@@ -1,9 +1,9 @@
 ---
-description: "ADW do side: consume approved specs/plans → worktrees → gates → independent verification → PRs → /code-review loop → ready|blocked|failed. An unknown slug routes to /adw-init first. Usage: /adw-build <intent-slug>"
+description: "ADW do side: consume approved specs/plans → worktrees → gates → independent verification → PRs → /adw:code-review loop → ready|blocked|failed. An unknown slug routes to /adw:init first. Usage: /adw:build <intent-slug>"
 argument-hint: "[<intent-slug>]"
 ---
 
-# /adw-build — from contract to PR
+# /adw:build — from contract to PR
 
 > **Phase 0 reads [`adw-core.md`](adw-core.md) first** — header schema (§2), chain
 > conventions (§5), consent carve-out (§6), run-report and PR-body templates (§7), dispatch tier (§8 —
@@ -16,11 +16,11 @@ argument-hint: "[<intent-slug>]"
 > **This session never reads `pr-ready.md` or `review-core.md` whole.** §3.4's verify and §3.6's
 > review are run by dispatched drivers, and each driver reads them in its own window. Where a step
 > of this contract needs one section of `review-core.md` (its §1.2, §4, §9 or §11), it says so, and
-> the session reads that section alone, at that step: `grep -n '^##* §<n> ' <cache>/commands/review-core.md`,
+> the session reads that section alone, at that step: `grep -n '^##* §<n> ' <plugin>/commands/review-core.md`,
 > then Read from that line up to the next heading of the same level. The brief floor (§11) is read
 > this way once per run (adw-core §8).
 >
-> **This file lives in the `adw` repository and is fetched, not copied** (adw-core §9). It is
+> **This file ships in the ADW plugin, not in this repo** (adw-core §9). It is
 > repo-agnostic: every value that could differ between repos is in `repo-profile.md`.
 >
 > Orchestration runs in THIS session and cannot be
@@ -32,7 +32,7 @@ argument-hint: "[<intent-slug>]"
 
 **This contract is six files. Read each one when its phase starts, not before.** This file is the
 entry: read it whole first. It holds the rules for every phase and the map below. The other five
-are in the same folder (`.claude/adw/cache/commands/`). At each step the last column names, read
+are in the same folder (`<plugin>/commands/`, §9 of adw-core). At each step the last column names, read
 that file in full, unless this session read it already and has not been compacted since. A
 citation of `adw-build §<n>` or `adw-build Phase <n>`, here or in any other contract file, means
 the section the list below places.
@@ -85,8 +85,8 @@ Where each section is, by the id other files cite it with:
 `<specs-dir>` and `<legacy-specs-dir>` are `repo-profile §2`'s values, here and everywhere
 below — a repo that declares no legacy root simply drops the second path) and stop.
 
-**Unknown slug → route to `/adw-init`, do not stop.** A first-time user reaches for
-`/adw-build` because it is the command that names the thing they want, and stopping with a
+**Unknown slug → route to `/adw:init`, do not stop.** A first-time user reaches for
+`/adw:build` because it is the command that names the thing they want, and stopping with a
 list of slugs they have never seen tells them nothing about the phase they skipped. Before
 Phase 0, resolve the argument against **three** sources — all must come back empty:
 
@@ -99,7 +99,7 @@ git ls-remote --heads origin "adw/$SLUG-*"                      # already buildi
 ```
 
 The second and third are not optional. Specs stay uncommitted in the main tree until build
-lands them (adw-core §1), so a `/adw-build` run from a worktree, or a resume after
+lands them (adw-core §1), so a `/adw:build` run from a worktree, or a resume after
 build committed them to `adw/<slug>-u1`, sees an empty first grep and is NOT a new intent.
 Then:
 
@@ -107,7 +107,7 @@ Then:
 - **All empty, but a candidate slug is a near-match** (the argument is a prefix, suffix or
   edit-distance-1 of one) → print `did you mean <slug>?` and stop. Never init a typo.
 - **All empty, no near-match** → print exactly one line —
-  `no spec for \`<argument>\` — starting /adw-init first` — and invoke `/adw-init
+  `no spec for \`<argument>\` — starting /adw:init first` — and invoke `/adw:init
   <argument>` with the argument verbatim as the intent. Init runs its OWN Phase 0; this
   file's Phase 0 does not run first and its `CONTRACT_SHA` is not pinned here. Where init goes next is init's Phase 5 decision, and
   a clean `approve`, or a gate init's skip test skipped, comes back through Phase 0 by
@@ -134,8 +134,8 @@ trusting a remembered value. One value is read, never re-derived: `PRIOR`'s `$VS
 from the evidence block's `pass` row (§3.4). Re-derived from the branch, it would equal the head,
 and §3.6 would reuse a pass for a commit that pass never checked.
 
-**After a compaction, re-read before the next action**, as adw-init's hard rule says, from the
-contract cache: this file, the part file of the phase you are in (the map above), the sections it
+**After a compaction, re-read before the next action**, as adw-init's hard rule says, from
+`<plugin>/commands/`: this file, the part file of the phase you are in (the map above), the sections it
 cites, and adw-core §7. In Phase 3 that is `adw-build-loop.md` whole, plus `adw-build-visual.md` or
 `adw-build-smoke.md` when a PR in flight is at a step they hold. A summary keeps what the run did
 and drops what the contract told it to do next. Of the PRs opened after a compaction, 15 of 45 had
@@ -153,5 +153,5 @@ the `adw-guard` hook (README, "Installing it in a repo"), it denies `git stash`,
 merge` and a subagent's EnterWorktree for the main session and every subagent alike; the brief floor
 still carries the reason. A denied call is never re-shaped to get it through.
 
-**Next: Phase 0.** Once the slug resolves (Input, above), read `adw-build-start.md` from the
-contract cache, in full, and run its Phase 0 from step 1.
+**Next: Phase 0.** Once the slug resolves (Input, above), read `adw-build-start.md` from
+`<plugin>/commands/`, in full, and run its Phase 0 from step 1.
