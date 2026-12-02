@@ -499,7 +499,7 @@ with the most to discover), so blocking on it is a pure loss every time.
 > `Checks` line cites them), and (bugs) root cause with
 > evidence. When `.claude/repo-profile.md` has a §23 and the intent has `designs:`, the spec also
 > carries a `## Visual scope` table in the shape of `/adw-build` §3.2a (read it in
-> `.claude/adw/cache/commands/adw-build.md`): one `V` row for each state and area that the change
+> `.claude/adw/cache/commands/adw-build-visual.md`): one `V` row for each state and area that the change
 > alters, one `G` row for each area next to the change that must not alter, each crop measured on
 > the design image as `repo-profile §23` Size says (never guessed), each `limit` from §23
 > Limits, and in `check` one plain sentence of what the owner should see in that area
@@ -528,7 +528,7 @@ units get the normal preamble plus the prior-unit table, so their specs can cite
   did not write, and change nothing else. Keep the spec near 200 lines (guard rail; hard stop 400).
   Write the spec and stop: no `## Implementation`, no plan." The orchestrator pastes after that
   prompt adw-build §3.1's gate-mode wait (both commands and the paragraph after them, read from
-  `.claude/adw/cache/commands/adw-build.md`) and `repo-profile §20`'s Gate mode row (read from
+  `.claude/adw/cache/commands/adw-build-loop.md`) and `repo-profile §20`'s Gate mode row (read from
   `.claude/repo-profile.md`); for the author, the block's `return gate-mode build exceeded <n> min`
   means: write `deferred — render timed out` for the rows that render covers, and go on. An `amend:`
   that adds a row gets the same render for that row. Render output is disposable state

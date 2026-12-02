@@ -979,7 +979,7 @@ important the unit is:
 | **Apply a diagnosed finding** — a *separately dispatched* remediation agent, handed findings that already name the defect and the file; the app smoke's fix agent (adw-build §3.8) is one | `sonnet` |
 | **Author** — write a spec, a plan, or production code | **keyed on the unit's `depth:`** — `opus` at D3, `sonnet` at D0–D2 |
 | **Decide** — settle each gate question or hand it to the owner (`adw-init.md` Phase 2) | `opus`; `sonnet` when every unit is D0–D1. A wrong `decided` builds unseen |
-| **Drive** — run `/pr-ready <N> apply` end to end for one PR (tier, review cycles, the post-review re-pass or its reuse on an unchanged head, evidence, verdict, cleanup) and return its machine line | `sonnet` |
+| **Drive** — run `/pr-ready <N> apply` end to end for one PR (tier, review cycles, the post-review re-pass or its reuse on an unchanged head, evidence, verdict, cleanup) and return its machine line; or run `/pr-ready` §4 and §8 alone (with §5 once the PR exists) for adw-build §3.4's verify pass and return its block | `sonnet` |
 | **Adjudicate** — triage a returned finding against `review-core.md` §3.1's bar (`code-review.md` Phase 6) | the tier of the session running `/code-review` — the §3.6 driver, `sonnet`. It is a check against a written bar, a Find job. A finding the bar does not dispose of clears the escalation gate and goes to the **human** as `blocked` with a default; no tier is dispatched to decide it, and no rule in `code-review.md` or `review-core.md` dispatches one |
 
 Write the tier out even where it equals the session's; **an omitted `model:` is a defect
@@ -1033,6 +1033,7 @@ adw repo                     consuming repo
   commands/adw-core.md         .claude/commands/adw-core.md   ← 6-line loader stub
   commands/adw-init.md         .claude/commands/adw-init.md   ← stub
   commands/adw-build.md        .claude/commands/adw-build.md  ← stub
+  commands/adw-build-*.md      (no stub: adw-build.md says when to read each part)
   commands/pr-ready.md         .claude/commands/pr-ready.md   ← stub
   commands/review-core.md      .claude/commands/review-core.md ← stub
   commands/code-review.md      .claude/commands/code-review.md ← stub

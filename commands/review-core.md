@@ -467,7 +467,7 @@ So every dispatcher below the top level — a driver, a verifier, a lane — doe
    Re-issue it at most 4 times: 5 calls, about 22 minutes. After the fifth miss, use what you have
    and record each agent with neither as `NOT RUN — no report after 22 min`.
    **The verifier is the exception to the 22 minutes.** Its gates can legitimately run ~90 minutes
-   (`adw-build.md` §3 sizes its single-phase ceiling at 4 hours). A verifier wave re-issues the call
+   (`adw-build-loop.md` §3 sizes its single-phase ceiling at 4 hours). A verifier wave re-issues the call
    until its file or hand-back arrives, at most 54 calls; only then is it
    `NOT RUN — no report after 4 h`.
 5. **A `NOT RUN` agent stops the run.** An agent recorded `NOT RUN`, or one whose hand-back is an

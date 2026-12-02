@@ -94,6 +94,7 @@ class Compact(unittest.TestCase):
         ctx = run(COMPACT, {"source": "compact", "cwd": self.repo})["hookSpecificOutput"]["additionalContext"]
         self.assertIn("(billing-freeze)", ctx)
         self.assertIn("adw-build.md", ctx)
+        self.assertIn("adw-build-loop.md", ctx)  # the part file of Phase 3, not only the entry
 
     def test_other_sources_are_ignored(self):
         os.makedirs(os.path.join(self.repo, ".git", "adw-runs", "x"))

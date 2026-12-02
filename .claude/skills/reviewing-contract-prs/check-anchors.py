@@ -16,6 +16,8 @@ Forms it reads: `<file> §N`, `<file> §N.M`, `<file> §N/§M`, `<file> Phase N[
 with or without `.md` and backticks, wrapped across lines or blockquote prefixes.
 <file> is a commands/*.md name, `design` (docs/00-design.md) or `repo-profile`
 (docs/repo-profile-EXAMPLE.md, the profile the anchors are checked against).
+A contract split into part files resolves across them: `adw-build §3.4` resolves against
+commands/adw-build.md and every commands/adw-build-*.md (the entry's section map routes the reader).
 Not read: comma lists (`§3, §8`), bare numbers (`code-review 4b`), bare `§N`, and a
 citation of a file by its own name. A bold lead that opens with `§N` or `Phase N`
 counts as an anchor even when it is a sentence.
@@ -67,6 +69,16 @@ def scan_paths(ref):
     return [n for n in ls(ref) if n.endswith(".md") and (n == "README.md" or n.startswith(SCAN_DIRS))]
 
 
+def parts(name, fmap):
+    """The files whose headings a citation of <name> resolves against: <name> and, for a commands
+    file, its part files `<name>-*.md` (a contract split by phase keeps one citable name)."""
+    if name not in fmap:
+        return []
+    if not fmap[name].startswith("commands/"):
+        return [name]
+    return [name] + [k for k in fmap if k.startswith(name + "-") and fmap[k].startswith("commands/")]
+
+
 def cite_re(names):
     alt = "|".join(sorted(map(re.escape, names), key=len, reverse=True))
     return re.compile(r"`?\b(" + alt + r")(?:\.md)?`?[\s>]+(?:(§)\s?|Phase\s+)(" + NUM + ")")
@@ -102,7 +114,7 @@ def broken(ref, names):
     file the PR renamed or deleted is parsed and reported instead of silently skipped."""
     fmap = files(ref)
     cre = cite_re(names)
-    heads = {k: anchors(show(ref, fmap[k]) or "") if k in fmap else set() for k in names}
+    heads = {k: set().union(*(anchors(show(ref, fmap[p]) or "") for p in parts(k, fmap))) for k in names}
     bad = {}
     for path in scan_paths(ref):
         text = show(ref, path) or ""

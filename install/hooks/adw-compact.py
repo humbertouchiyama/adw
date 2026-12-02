@@ -57,7 +57,8 @@ def context(slugs, wts, common):
     lines = ["ADW: this repo has an ADW run active in the last 24 h (%s). If this session is running it, "
              "the compaction that just ran dropped the contract text, and the summary above is not the contract." % ", ".join(named),
              "Before your next action, read again from `%s/`:" % cache,
-             "- the command you were running, `adw-init.md` or `adw-build.md`, from the `## Phase` heading the summary names;",
+             "- the command you were running: `adw-init.md` from the `## Phase` heading the summary names; or `adw-build.md` "
+             "whole, then the part file its section map gives for the phase the summary names (`adw-build-loop.md` in Phase 3);",
              "- `adw-core.md` §7 (what each surface prints and when the run stops)."]
     for s in slugs:
         f = os.path.join(common, "adw-runs", s, "proposal.md")
