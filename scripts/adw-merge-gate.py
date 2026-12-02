@@ -247,8 +247,9 @@ def base_profile(a, pr) -> Profile | None:
     exists, else the single file."""
     ref = pr["baseRefName"]
     paths = listing(a.repo, PROFILE_DIR, ref, re.compile(r".*\.md$"))
+    paths.sort(key=lambda p: (not p.endswith("/shared.md"), p))  # shared.md first, as adw_profile.files does
     if paths:
-        paths += listing(a.repo, RULES_DIR, ref, re.compile(r"adw-rules.*\.md$"))
+        paths += listing(a.repo, RULES_DIR, ref, re.compile(r"adw-rules-(?:project|conventions)\.md$"))
         texts = [contents(a.repo, p, ref) for p in paths]
         return Profile("\n\n".join(t for t in texts if t is not None))
     text = contents(a.repo, PROFILE_PATH, ref)
