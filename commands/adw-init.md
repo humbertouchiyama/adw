@@ -8,7 +8,7 @@ argument-hint: "[--hold] [--followup <slug>] [--design <path-or-url>] [--force-c
 > **Phase 0 reads [`adw-core.md`](adw-core.md) first** — artifact paths (§1), spec-header
 > schema (§2), depth ladder (§3), packaging rules (§4), approval-surface and handoff templates (§7), dispatch tier
 > (§8 — binds every `Agent` call this file makes, the critical passes included), the contract
-> source (§9). **Then the consuming repo's `.claude/repo-profile.md`**, which holds every repo-specific
+> source (§9). **Then the consuming repo's `<profile>`**, which holds every repo-specific
 > path, branch, gate and trap domain this file cites as `repo-profile §N`. Design rationale: the
 > design doc `repo-profile §2` names, §3. This file owns only the init-specific flow.
 > Phase 0 also records the session's own tier as `ORCH_TIER` (adw-core §8 — read from this
@@ -16,7 +16,7 @@ argument-hint: "[--hold] [--followup <slug>] [--design <path-or-url>] [--force-c
 > `/adw:build` carries it into every PR body.
 >
 > **This file ships in the ADW plugin, not in this repo** (adw-core §9). It is
-> repo-agnostic: every value that could differ between repos is in `repo-profile.md`.
+> repo-agnostic: every value that could differ between repos is in the profile (`<profile>`, adw-core §9).
 
 **Input:** `$ARGUMENTS` — the intent: free text, a bug list, a report excerpt, a Trello
 ref or Linear issue ref (alone, it is read and becomes the intent: adw-core §10 Intake). Empty → ask for the intent and stop. Leading flags, in any order, are not intent text: strip
@@ -210,21 +210,21 @@ Dispatch ONE read-only subagent (`subagent_type: Explore`; it must not write) wi
 sonnet`** — "cheap triage" is contract, not vibes: an unpinned dispatch inherits the
 session's most expensive tier (run-1 spent 10.5 min of top-tier triage on a one-unit cut):
 
-> Read the design doc named in `.claude/repo-profile.md` §2, its §3.1–§3.2, and
+> Read the design doc named in `<profile>` §2, its §3.1–§3.2, and
 > `<plugin>/commands/adw-core.md` §2–§4 (`<plugin>` written out as an absolute path). The
-> plugin's contract is pinned for this run: do not update it. Read `.claude/repo-profile.md` itself first.
+> plugin's contract is pinned for this run: do not update it. Read the profile files (`<profile>`: the paths listed here, written out from the `profile` lines you were given) first.
 > Intent: `<intent verbatim>` (plus `designs:` — the list, one path or URL per line — when the intent has one). Explore the repo read-only. Propose:
 > 1. the unit cut per §3.1 — vertical by behaviour; a layer cut only when one layer
 >    contains the entire behaviour; the rule is symmetric (merge freely — five copy fixes
 >    are one unit); sweep-shaped work may legitimately be ONE unit;
-> 2. a depth per unit (D1–D3 per adw-core §3). When `.claude/repo-profile.md` has a complete §20 (adw-core §2), cut
+> 2. a depth per unit (D1–D3 per adw-core §3). When `<profile>` has a complete §20 (adw-core §2), cut
 >    visual parity apart from behaviour and propose `shape: port` for the render-only units
 >    (adw-core §3 Port shape) — an exception to item 1's vertical cut;
 > 3. packaging per adw-core §4, with `after` edges — remember: a unit that reads another
 >    unit's output is NOT independent, no matter how disjoint the file lists look. A port unit
 >    never shares a PR or sub-PR (adw-core §3). List each unit's expected files, with its count of
 >    production files. Classify every overlapping pair as registry or semantic by adw-core §4.1's
->    three steps (registry paths are `.claude/repo-profile.md` §24's; none there → every overlap is
+>    three steps (registry paths are `<profile>` §24's; none there → every overlap is
 >    semantic; unsure → semantic). A registry overlap adds no `after` edge and is no reason to
 >    share a PR; two units it would leave as independent PRs go on one chain level. Units that
 >    share new code are ONE unit, not a chain; past adw-core §4.2's size guard, split it at its
@@ -337,7 +337,7 @@ row left blank at the gate takes its default when the owner types `approve` (adw
 The orchestrator composes the pass's prompt from this text:
 
 > Read-only: do not write (you are dispatched as `subagent_type: Explore`). Intent `<slug>`. First read the proposal, the D0 draft spec if any, and
-> `.claude/repo-profile.md`. For each question below return one line: `Q<N> | decided: <answer>` or
+> the profile files (`<profile>`: the paths listed here, written out from the `profile` lines you were given). For each question below return one line: `Q<N> | decided: <answer>` or
 > `Q<N> | ask`. It is `ask` only when <Phase 0.7's ask rule and its three worked pairs, pasted>; a question you cannot judge is `ask`.
 > `<Q<N> — question — triage's default>`, one per line
 
@@ -352,7 +352,7 @@ verb menu. Then one Bash call, with `<D>`, the ids and the base written out:
 
 ```bash
 R="$(git rev-parse --show-toplevel)"; C="<plugin>/scripts/adw-gate.py"
-python3 "$C" skip --profile "$R/.claude/repo-profile.md" --surface "<D>/surface.txt" --decide "<D>/decide.txt" --questions "<triage's ids: Q1 Q2 …, or none>" --base <the intent's base>
+python3 "$C" skip --profile "$R/.claude/adw/profile" --surface "<D>/surface.txt" --decide "<D>/decide.txt" --questions "<triage's ids: Q1 Q2 …, or none>" --base <the intent's base>
 ```
 
 `skip` is the only line that skips the gate. `wait <n> <reason>`, `wait 0 error: …` or no line at
@@ -495,7 +495,7 @@ with the most to discover), so blocking on it is a pure loss every time.
 > record it in the spec under its `QN` id. The spec body
 > states: the problem, the change, acceptance criteria numbered `AC 1`, `AC 2`, … (adw-build §3.5's
 > `Checks` line cites them), and (bugs) root cause with
-> evidence. When `.claude/repo-profile.md` has a §23 and the intent has `designs:`, the spec also
+> evidence. When the profile files (`<profile>`: the paths listed here, written out by the orchestrator) have a §23 and the intent has `designs:`, the spec also
 > carries a `## Visual scope` table in the shape of `/adw:build` §3.2a (read it in
 > `<plugin>/commands/adw-build-visual.md`, `<plugin>` written out as an absolute path): one `V` row for each state and area that the change
 > alters, one `G` row for each area next to the change that must not alter, each crop measured on
@@ -527,7 +527,7 @@ units get the normal preamble plus the prior-unit table, so their specs can cite
   Write the spec and stop: no `## Implementation`, no plan." The orchestrator pastes after that
   prompt adw-build §3.1's gate-mode wait (both commands and the paragraph after them, read from
   `<plugin>/commands/adw-build-loop.md`) and `repo-profile §20`'s Gate mode row (read from
-  `.claude/repo-profile.md`); for the author, the block's `return gate-mode build exceeded <n> min`
+  `<profile>`); for the author, the block's `return gate-mode build exceeded <n> min`
   means: write `deferred — render timed out` for the rows that render covers, and go on. An `amend:`
   that adds a row gets the same render for that row. Render output is disposable state
   (`repo-profile §18`). A `deferred — render timed out` row is one owner question in Phase 5's
@@ -624,7 +624,7 @@ sonnet agents on code. The prompt:
 > narrow ≠ vacuous — run-2's verify covered 1 of 7 files and passed every check), redundancy
 > past the artifact budget (`redundancy`: plan restating spec; full-code transcription). Also
 > name every trap domain this change touches that no acceptance criterion mentions
-> (`trap domain`) — every domain `.claude/repo-profile.md` §11 declares, plus the
+> (`trap domain`) — every domain the profile files (`<profile>`: the paths listed here, written out by the orchestrator) §11 declare, plus the
 > date-only-vs-timestamp distinction inside the date/TZ one. Report findings only — do not edit.
 > Return one line per finding and nothing else: `<category> | <artifact path:line> | <evidence:
 > the file:line, command or AC that shows it> | <fix, one sentence>`, with the category from the

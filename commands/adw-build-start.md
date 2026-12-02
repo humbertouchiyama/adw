@@ -298,7 +298,7 @@ MAIN="$(git rev-parse --show-toplevel)"
 WT="$MAIN/.claude/worktrees/adw-<slug>-uNN"
 git branch adw/<slug>-uNN origin/adw/<slug>   # chain — origin ref, the local one is stale after any sub-PR merge; independent units: git branch adw/<slug>-uNN origin/<INTENT_BASE> (same naming)
 git worktree add "$WT" adw/<slug>-uNN
-# Per-repo dependency + env provisioning. `.claude/repo-profile.md` §4 owns the exact
+# Per-repo dependency + env provisioning. `<profile>` §4 owns the exact
 # commands and the traps. Never improvise this step: a hand-rolled symlink is the
 # documented way to corrupt the MAIN checkout.
 ```

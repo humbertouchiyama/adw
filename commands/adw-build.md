@@ -8,7 +8,7 @@ argument-hint: "[<intent-slug>]"
 > **Phase 0 reads [`adw-core.md`](adw-core.md) first** — header schema (§2), chain
 > conventions (§5), consent carve-out (§6), run-report and PR-body templates (§7), dispatch tier (§8 —
 > binds every `Agent` call this contract makes), the contract source (§9). **It also reads the
-> consuming repo's `.claude/repo-profile.md` end-to-end**: it holds every repo-specific path,
+> consuming repo's `<profile>` end-to-end**: it holds every repo-specific path,
 > branch, gate, trap domain and environment fault this contract cites as `repo-profile §N`, and
 > `.claude/commands/*.md` are prompt templates with **no auto-include**, so an unread pointer is a
 > rule loaded nowhere. Design rationale and evidence: the design doc `repo-profile §2` names, §4.
@@ -21,7 +21,7 @@ argument-hint: "[<intent-slug>]"
 > this way once per run (adw-core §8).
 >
 > **This file ships in the ADW plugin, not in this repo** (adw-core §9). It is
-> repo-agnostic: every value that could differ between repos is in `repo-profile.md`.
+> repo-agnostic: every value that could differ between repos is in the profile (`<profile>`, adw-core §9).
 >
 > Orchestration runs in THIS session and cannot be
 > delegated wholesale to a subagent — the Workflow tool is main-session-only (design

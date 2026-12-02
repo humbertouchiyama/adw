@@ -6,8 +6,8 @@ description: "Shared machinery for /adw:code-review and /spec-review. Read by ea
 
 Shared machinery for `/adw:code-review` and `/spec-review`. This file is **not a slash command** — it has no arguments and does nothing on its own. Both review skills **Read it at their Phase 1** and follow it (the `port-prototype-pr` → `references/` pattern).
 
-**This file ships in the ADW plugin, not in this repo** (adw-core §9). It is repo-agnostic: every value that could differ between repos is in the consuming repo's `repo-profile.md`. Every command,
-path and gate it needs is declared per-repo in the consuming repo's `.claude/repo-profile.md`,
+**This file ships in the ADW plugin, not in this repo** (adw-core §9). It is repo-agnostic: every value that could differ between repos is in the consuming repo's profile (`<profile>`, adw-core §9). Every command,
+path and gate it needs is declared per-repo in the consuming repo's `<profile>`,
 cited below as `repo-profile §N`. Read that file at Phase 1 too — it is not auto-included either.
 
 `.claude/commands/*.md` are prompt templates with **no auto-include**, so the mechanism is an explicit Phase-1 `Read`, not silent transclusion. Each skill quotes the one-line rule for a behavior and links here (`→ review-core §N`) for the detail.
@@ -266,8 +266,9 @@ The **union** of both skills' high-blast-radius path lists. When applied remedia
 universal and every profile carries them, because they are properties of the pipeline rather than of
 the stack:
 
-- **`.claude/commands/*.md`, `.claude/skills/**`, `.claude/*.md`** — every future agent run, this
-  file included. The root glob is what covers `repo-profile.md` itself, the per-repo gate and
+- **`.claude/commands/*.md`, `.claude/skills/**`, `.claude/*.md`, `.claude/adw/profile/**`,
+  `.claude/rules/adw-rules-*.md`** — every future agent run, this file included. The profile entries are what cover the
+  profile files themselves (the root glob does not reach a nested folder), the per-repo gate and
   environment-fault contract read at runtime — same blast radius as a command file, and outside this
   list until PR #1175 pushed to it under no stop.
 - **`.github/workflows/**` (or the repo's CI definition)** — ships to an environment. No gate reads

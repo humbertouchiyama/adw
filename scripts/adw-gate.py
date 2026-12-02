@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """adw-gate.py: the skip test of adw-init Phase 2, computed by a script instead of judged by the run.
 
-  python3 adw-gate.py skip --profile <local repo-profile.md> --surface <file> --decide <file>
+  python3 adw-gate.py skip --profile <profile folder or file> --surface <file> --decide <file>
       --questions "<Q1 Q2 …>" --base <the intent's base>
 
 `--surface` is the approval surface as it would print, every line above the verb menu (adw-core §7).
@@ -23,8 +23,12 @@ Lines inside a fenced block (a D0 draft spec on the surface) are not surface lin
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import adw_profile  # noqa: E402
 
 
 class Wait(Exception):
@@ -47,6 +51,13 @@ def read(path: str) -> str:
     try:
         with open(path, encoding="utf-8") as f:
             return f.read()
+    except OSError as e:
+        raise GateError("cannot read %s: %s" % (path, e.strerror or e))
+
+
+def read_profile(path: str) -> str:
+    try:
+        return adw_profile.read_profile(path)
     except OSError as e:
         raise GateError("cannot read %s: %s" % (path, e.strerror or e))
 
@@ -105,7 +116,7 @@ def skip(a) -> None:
     ids = questions(a.questions)
     lines = surface_lines(read(a.surface))
     reply = read(a.decide)
-    base = default_base(read(a.profile))
+    base = default_base(read_profile(a.profile))
     if not lines:
         raise GateError("the surface file is empty")
 

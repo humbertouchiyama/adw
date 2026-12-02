@@ -6,9 +6,9 @@ argument-hint: <PR> [apply] [interactive]
 
 # PR Ready — `ready` is earned, never asserted
 
-**This file ships in the ADW plugin, not in this repo** (adw-core §9). It is repo-agnostic: every value that could differ between repos is in the consuming repo's `repo-profile.md`. Every command,
+**This file ships in the ADW plugin, not in this repo** (adw-core §9). It is repo-agnostic: every value that could differ between repos is in the consuming repo's profile (`<profile>`, adw-core §9). Every command,
 path, gate and CI fact it needs is declared per-repo in
-the consuming repo's `.claude/repo-profile.md`, cited below as `repo-profile §N`. Read that file at
+the consuming repo's `<profile>`, cited below as `repo-profile §N`. Read those files at
 §1 alongside `review-core.md` — neither is auto-included.
 
 **Input**: `$ARGUMENTS` — first token a PR number; the rest are flags.
@@ -87,7 +87,7 @@ Create one `TaskCreate` per phase (`review-core.md` §2): `Setup` · `Tier` · `
 
 ### §1 Setup
 
-**Read [`review-core.md`](review-core.md) and the consuming repo's `.claude/repo-profile.md`
+**Read [`review-core.md`](review-core.md) and the consuming repo's `<profile>`
 end-to-end first.** Every `review-core.md §N` and `repo-profile §N` below is a pointer into a file
 that is **not** auto-included — `.claude/commands/*.md` are prompt templates with no transclusion,
 so an unread pointer is a rule loaded nowhere.

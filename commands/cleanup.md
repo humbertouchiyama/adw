@@ -6,7 +6,7 @@ argument-hint: "[force]"
 # Cleanup
 
 Reclaim a session's leftovers: merged/closed worktrees + their local branches, and whatever
-**disposable state** this repo's `.claude/repo-profile.md` §18 declares (servers, ephemeral
+**disposable state** this repo's `<profile>` §18 declares (servers, ephemeral
 databases, caches, daemons). **Destructive** — so it classifies first, prints a plan, and waits for
 your go-ahead.
 
@@ -14,8 +14,8 @@ your go-ahead.
 clears the rest: a run that stopped before Phase 5, and every other session's leftovers. An item
 Phase 5 kept as dirty or unpushed stays in this command's Skip buckets too.
 
-**This file ships in the ADW plugin, not in this repo** (adw-core §9). It is repo-agnostic: every value that could differ between repos is in the consuming repo's `repo-profile.md`. Read
-the consuming repo's `.claude/repo-profile.md` §18 before Phase 3 — it is not auto-included, and
+**This file ships in the ADW plugin, not in this repo** (adw-core §9). It is repo-agnostic: every value that could differ between repos is in the consuming repo's profile (`<profile>`, adw-core §9). Read
+the consuming repo's `<profile>` §18 before Phase 3 — it is not auto-included, and
 without it Phase 3 has nothing to classify.
 
 **Input**: optional single flag.
@@ -71,7 +71,7 @@ Enumerate: `git -C "$MAIN" worktree list --porcelain` (worktrees), `git -C "$MAI
 ```bash
 R="$(dirname "$(/usr/bin/git rev-parse --path-format=absolute --git-common-dir)")"   # the main checkout
 S="<plugin>/scripts/adw-cleanup.py"
-python3 "$S" --repo "$R" --profile "$R/.claude/repo-profile.md" --current "$(/usr/bin/git rev-parse --show-toplevel)" --save-plan
+python3 "$S" --repo "$R" --profile "$R/.claude/adw/profile" --current "$(/usr/bin/git rev-parse --show-toplevel)" --save-plan
 ```
 
 It fetches, reads the PR map, and enumerates worktrees and branches itself, so Phase 1's fetch, PR
