@@ -20,9 +20,9 @@ LOCK="$DIR/.fetch.lock"
 
 stamp() { git -C "$CACHE" log -1 --format='%h' 2>/dev/null; }
 
-# The loader is the one part of ADW that is still a COPY. This script, the stubs in
-# .claude/commands/ and the hooks in .claude/adw/hooks/ are tracked files mirroring install/
-# upstream, so they drift exactly the way the contract used to — and nothing else in the system will ever tell you. AXCMedApp ran a
+# The loader is the one part of ADW that is still a COPY. This script and the stubs in
+# .claude/commands/ mirror install/ upstream, and the hooks in .claude/adw/hooks/ and the agent in
+# .claude/agents/ mirror hooks/ and agents/, so they drift exactly the way the contract used to — and nothing else in the system will ever tell you. AXCMedApp ran a
 # revision-old loader for a day: its stubs did not know exit 2 existed, so an unverified cache
 # would have run as verified, and a human code review is what caught it.
 # Report only. Never rewrite a tracked file behind the author's back.
@@ -30,6 +30,9 @@ loader_drift() {
   up="$CACHE/install"; cmds="$(cd "$DIR/.." 2>/dev/null && pwd)/commands"; drift=""; missing=""; have=""
   [ -d "$up" ] || return 0
   cmp -s "$DIR/fetch.sh" "$up/fetch.sh" 2>/dev/null || drift="fetch.sh"
+  # A repo that enables the plugin gets the hooks and the agent from it: copies would register twice.
+  plugin_on=""
+  grep -hs '"adw@adw"' "$DIR/../settings.json" "$DIR/../settings.local.json" | grep -qv 'false' && plugin_on=1
   for s in "$up"/stubs/*.md; do
     [ -f "$s" ] || continue
     n=$(basename "$s")
@@ -37,10 +40,18 @@ loader_drift() {
     have=1
     cmp -s "$cmds/$n" "$s" 2>/dev/null || drift="$drift commands/$n"
   done
-  # The hooks are copies too (.claude/adw/hooks/): settings.json runs them before any fetch.
-  for h in "$up"/hooks/*; do
+  if [ -n "$plugin_on" ]; then
+    # The plugin registers the hooks (hooks/hooks.json) and ships the agent: a copy registered in
+    # settings.json as well would run every hook twice.
+    grep -qs "adw/hooks/" "$DIR/../settings.json" "$DIR/../settings.local.json" \
+      && drift="$drift settings(adw@adw-is-enabled-and-adw/hooks/-is-registered-too: remove the copied hook entries)"
+  else
+  # The hooks are copies too (.claude/adw/hooks/): settings.json runs them before any fetch. Only
+  # the three .py hooks a copy install registers: adw-version.py and hooks.json are the plugin's.
+  for h in "$CACHE"/hooks/*.py; do
     [ -f "$h" ] || continue
     n=$(basename "$h")
+    [ "$n" = "adw-version.py" ] && continue
     [ -f "$DIR/hooks/$n" ] || { missing="$missing hooks/$n(missing)"; continue; }
     cmp -s "$DIR/hooks/$n" "$h" 2>/dev/null || drift="$drift hooks/$n"
     # A copy that no settings file runs guards nothing (README, "Installing it in a repo").
@@ -48,18 +59,23 @@ loader_drift() {
       || drift="$drift hooks/$n(not-in-settings.json)"
   done
   # The agent definitions are copies too (.claude/agents/): the contract dispatches them by name.
-  for g in "$up"/agents/*.md; do
+  for g in "$CACHE"/agents/*.md; do
     [ -f "$g" ] || continue
     n=$(basename "$g")
     [ -f "$DIR/../agents/$n" ] || { missing="$missing agents/$n(missing)"; continue; }
     cmp -s "$DIR/../agents/$n" "$g" 2>/dev/null || drift="$drift agents/$n"
   done
+  fi
   # A repo with no stub at all is mid-install (the README runs this before the cp): say nothing.
   [ -z "$have" ] || drift="$drift$missing"
   [ -n "$drift" ] || return 0
   echo "adw: the LOADER is behind $REPO —$drift" >&2
   echo "adw: these are copies, not fetched, so nothing else reports this. Diff before overwriting:" >&2
-  echo "adw:   cp '$up/fetch.sh' '$DIR/fetch.sh' && cp '$up'/stubs/*.md '$cmds'/ && mkdir -p '$DIR/hooks' '$DIR/../agents' && cp '$up'/hooks/* '$DIR/hooks'/ && cp '$up'/agents/*.md '$DIR/../agents'/" >&2
+  if [ -n "$plugin_on" ]; then
+    echo "adw:   cp '$up/fetch.sh' '$DIR/fetch.sh' && cp '$up'/stubs/*.md '$cmds'/" >&2
+    return 0
+  fi
+  echo "adw:   cp '$up/fetch.sh' '$DIR/fetch.sh' && cp '$up'/stubs/*.md '$cmds'/ && mkdir -p '$DIR/hooks' '$DIR/../agents' && cp '$CACHE'/hooks/adw-guard.py '$CACHE'/hooks/adw-continue.py '$CACHE'/hooks/adw-compact.py '$DIR/hooks'/ && cp '$CACHE'/agents/*.md '$DIR/../agents'/" >&2
 }
 
 # Serialize concurrent runs in the same repo: two sessions resetting one cache can

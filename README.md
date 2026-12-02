@@ -34,7 +34,11 @@ to no product. Repositories that run ADW fetch it; they do not copy it.
 | `.claude/skills/adw-analyze/` | Runs the weekly analysis by hand. Used in this repo only; it has no loader stub. |
 | `docs/00-design.md` | The design, and a frozen archive of every contract change up to the extraction. |
 | `docs/repo-profile-EXAMPLE.md` | A filled-in `repo-profile.md` from a real repository, to copy and edit. |
-| `install/` | The loader stubs, the fetch script, the hooks and the agent definitions a consuming repo drops in. `install/agents/adw-reader.md` is the read-only role the contract dispatches its lanes, refuters and read-only relays as. `install/hooks/adw-guard.py` denies `git stash`, a typed `gh pr merge`, typing into a herdr pane, and a subagent's EnterWorktree, and for an `adw-reader` agent also commits, pushes and `gh` writes. |
+| `.claude-plugin/` | `plugin.json` (the plugin's name and its one `version`) and `marketplace.json` (this repo as a marketplace with one plugin, `adw`). See "Installing it as a plugin". |
+| `hooks/` | The plugin's hooks, registered by `hooks/hooks.json`: `adw-guard.py` denies `git stash`, a typed `gh pr merge`, typing into a herdr pane, and a subagent's EnterWorktree, and for an `adw-reader` agent also commits, pushes and `gh` writes; `adw-continue.py` and `adw-compact.py` keep a run going across a stop and a compaction; `adw-version.py` warns at session start when the plugin is behind this repo. |
+| `agents/adw-reader.md` | The read-only role the contract dispatches its lanes, refuters and read-only relays as. In the plugin it is `adw:adw-reader`. |
+| `install/` | The loader stubs and the fetch script, for a repo that has not moved to the plugin yet. They retire with the contract's move into the plugin. |
+| `scripts/check-version-bump.py` | Fails a PR that changes a file the plugin ships without raising `version` in `plugin.json`. Run by `reviewing-contract-prs`. |
 | `.claude/skills/reviewing-contract-prs/` | The skill that reviews a PR to this repo: an anchor checker, three review lanes and one refuter on the first review, then one delta lane, one report. |
 
 ## The split
@@ -51,6 +55,67 @@ intents that produced them (`PR #751`, `team-active-seat-model`, and so on). Tho
 why a rule exists, not values a run consumes, so they do not break portability — but they are noise
 in another repo, and moving them into `docs/00-design.md` is an open cleanup.
 
+## Installing it as a plugin
+
+This repo is a Claude Code plugin marketplace (`.claude-plugin/marketplace.json`) with one plugin,
+`adw`. The plugin carries the agents and the hooks, so nobody copies or registers a hook by hand.
+(The contract itself still loads through the stubs below until it moves into the plugin.)
+
+In the consuming repo's committed `.claude/settings.json`:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "adw": { "source": { "source": "github", "repo": "humbertouchiyama/adw" }, "autoUpdate": true }
+  },
+  "enabledPlugins": { "adw@adw": true }
+}
+```
+
+Three facts from the Claude Code docs (`plugins/host-marketplace`, `plugins/loading`, `plugins/org`)
+decide how this behaves:
+
+- **Auto-update is off for a marketplace by default**, and `marketplace.json` cannot turn it on.
+  `"autoUpdate": true` on the `extraKnownMarketplaces` entry does. It runs after the first message of
+  an interactive session, with a random delay of up to ten minutes. Without it, update by hand:
+  `/plugin marketplace update adw`, or `claude plugin update adw@adw` from a shell.
+- **`enabledPlugins` does not install the plugin.** Each person runs
+  `claude plugin install adw@adw --scope user` once per machine, so every clone and every `adw-*`
+  worktree has it. (A `--scope project` install must be repeated in each clone, and a worktree is
+  its own checkout.)
+- **A private repo needs a git credential helper**, not a token variable: run `gh auth login` and
+  `gh auth setup-git` once per machine. With no helper the background update fails quietly and the old
+  copy stays. (`GITHUB_TOKEN` alone does not authenticate it.)
+
+A new version is picked up by the `version` in `.claude-plugin/plugin.json` and nothing else. Push a
+change without raising it and nobody receives it. So **every PR that changes what the plugin ships
+(`commands/`, `contract/`, `skills/`, `agents/`, `hooks/`, `scripts/` except tests) raises `version`**,
+and `scripts/check-version-bump.py <base> <head>` fails the PR that does not. `marketplace.json`
+carries no `version` of its own.
+
+`hooks/adw-version.py` runs at every session start (not at a compaction). In one call with a 3 second
+timeout it compares the installed version with `plugin.json` on this repo's default branch and prints
+one line to the user, and the run report carries it:
+
+```
+⚠ ADW plugin 1.0.0 is behind 1.1.0: run /plugin marketplace update
+⚠ ADW plugin 1.0.0: could not check for updates (no answer from origin)
+```
+
+It prints nothing when the plugin is current, and it never blocks a session.
+
+A repo uses the plugin **or** the copied hooks, never both: both would register the guard, the Stop
+hook and the compaction hook twice. `fetch.sh` reads `"adw@adw"` in `.claude/settings.json`: when the
+plugin is enabled it stops checking the copied hooks and the copied agent, and it reports a settings
+file that still registers `.claude/adw/hooks/`. The copy install copies only `adw-guard.py`,
+`adw-continue.py` and `adw-compact.py`; `adw-version.py` and `hooks/hooks.json` belong to the plugin.
+A repo whose `fetch.sh` predates this change looks for hooks under `install/` and finds none: recopy
+`fetch.sh` (the old script prints the command, because the file differs).
+
+Two names differ from a repo that copies the files. The agent is `adw:adw-reader`, and the guard
+treats both names alike (probed on Claude Code 2.1.334: a plugin agent reaches the hook as
+`adw:adw-reader`). `${CLAUDE_PLUGIN_ROOT}` expands inside skill text, as it does in a hook command.
+
 ## Installing it in a repo
 
 ```bash
@@ -60,8 +125,8 @@ curl -fsSL https://raw.githubusercontent.com/humbertouchiyama/adw/main/install/f
   -o .claude/adw/fetch.sh && chmod +x .claude/adw/fetch.sh
 bash .claude/adw/fetch.sh
 cp .claude/adw/cache/install/stubs/*.md .claude/commands/
-mkdir -p .claude/adw/hooks && cp .claude/adw/cache/install/hooks/* .claude/adw/hooks/
-mkdir -p .claude/agents && cp .claude/adw/cache/install/agents/*.md .claude/agents/
+mkdir -p .claude/adw/hooks && cp .claude/adw/cache/hooks/adw-guard.py .claude/adw/cache/hooks/adw-continue.py .claude/adw/cache/hooks/adw-compact.py .claude/adw/hooks/
+mkdir -p .claude/agents && cp .claude/adw/cache/agents/*.md .claude/agents/
 echo '.claude/adw/cache/' >> .gitignore
 ```
 
@@ -118,7 +183,8 @@ any fetch, so a hook that lived in the gitignored cache would be missing on a fr
 ran a revision-old loader for a day: its stubs did not know exit 2 existed, so an unverified cache
 would have run as verified.
 
-`fetch.sh` now compares itself, your stubs and your hooks against the freshly-fetched `install/` (and
+`fetch.sh` now compares itself and your stubs against the freshly-fetched `install/`, and your three
+hooks and your agent against `hooks/` and `agents/` (and
 checks that `.claude/settings.json` runs each hook) on every
 successful fetch and prints one line when they differ. It never rewrites them — diff first, then
 copy. This is a report, not a gate: it is the honest residual of keeping a bootstrap out-of-band.
@@ -154,6 +220,10 @@ citations. What has actually caught defects is a fresh subagent, read-only, prom
 the change rather than approve it. Passes like this have found blocking defects. Run one:
 `/reviewing-contract-prs <PR number>` runs the whole procedure: an anchor check, three review
 lanes, and a refuter that attacks their findings. A later review of the same PR runs one delta lane.
+
+Every PR that changes what the plugin ships raises `version` in `.claude-plugin/plugin.json` (see
+"Installing it as a plugin"); `python3 scripts/check-version-bump.py origin/main HEAD` says whether
+it did.
 
 Every PR that changes `commands/` or `scripts/` says, in its body, what it should move and by when:
 

@@ -1,4 +1,4 @@
-"""Tests for install/hooks/adw-guard.py, the PreToolUse hook. Run: cd scripts && python3 -m unittest -v test_adw_guard"""
+"""Tests for hooks/adw-guard.py, the PreToolUse hook. Run: cd scripts && python3 -m unittest -v test_adw_guard"""
 import importlib.util
 import json
 import os
@@ -7,7 +7,7 @@ import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HOOK = os.path.join(HERE, "..", "install", "hooks", "adw-guard.py")
+HOOK = os.path.join(HERE, "..", "hooks", "adw-guard.py")
 spec = importlib.util.spec_from_file_location("adw_guard", HOOK)
 guard = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(guard)
@@ -83,6 +83,14 @@ class Hook(unittest.TestCase):
 
     def test_an_allowed_command_prints_nothing(self):
         self.assertIsNone(self.run_hook({"tool_name": "Bash", "tool_input": {"command": "git status"}}))
+
+    def test_the_plugin_prefixed_reader_name_is_denied_the_same(self):
+        # Probed on Claude Code 2.1.334: a plugin agent reaches the hook as `<plugin>:<name>`.
+        out = self.run_hook({"tool_name": "Bash", "agent_id": "a1", "agent_type": "adw:adw-reader",
+                             "tool_input": {"command": "git commit -m x"}})
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecisionReason"], guard.READER)
+        self.assertIsNone(self.run_hook({"tool_name": "Bash", "agent_id": "a1", "agent_type": "other:adw-reader",
+                                         "tool_input": {"command": "git commit -m x"}}))
 
     def test_enter_worktree_is_denied_in_a_subagent_only(self):
         out = self.run_hook({"tool_name": "EnterWorktree", "agent_id": "a1", "agent_type": "general-purpose",

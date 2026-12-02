@@ -16,7 +16,7 @@ It denies:
   `pane send-keys`, `pane run`): a line for a child goes through `adw-dispatch.py prompt`, which
   refuses an answer to the child's approval surface (adw-dispatch §7).
 - EnterWorktree from a subagent: the orchestrator gives each subagent its worktree (adw-build "Never").
-- For an `adw-reader` agent (install/agents/adw-reader.md, named in the hook input's `agent_type`):
+- For an `adw-reader` agent (agents/adw-reader.md, named in the hook input's `agent_type`):
   also `git commit`, `git push`, and the `gh` calls that write to a PR, an issue or a release.
 
 It reads the command the way an agent writes it. It is a guard against a slip, not a sandbox. A
@@ -37,8 +37,12 @@ MERGE = ("adw-guard: a typed `gh pr merge` is denied. Merge with the contract ca
 HERDR = ("adw-guard: typing into a pane with herdr is denied. Send the owner's line with "
          "`python3 \"$DISPATCH\" prompt <pane> \"<line>\"` (adw-dispatch §7), which refuses a line "
          "that could answer a child's approval surface.")
+# The plugin's agent reaches the hook as `adw:adw-reader` (plugin name first, probed on Claude Code
+# 2.1.334); a repo that copies the file into .claude/agents/ reaches it as `adw-reader`.
+READER_TYPES = ("adw-reader", "adw:adw-reader")
+
 READER = ("adw-guard: an adw-reader agent changes nothing outside its report file: no commit, no push, no "
-          "PR or issue write (install/agents/adw-reader.md). Return what you found to your caller instead.")
+          "PR or issue write (agents/adw-reader.md). Return what you found to your caller instead.")
 WORKTREE = ("adw-guard: a subagent does not create its own worktree (adw-build \"Never\"). Work in the "
             "worktree your brief names. If it names none, say so in your result.")
 
@@ -373,7 +377,7 @@ def decide(event):
     if tool == "Bash":
         cmd = (event.get("tool_input") or {}).get("command")
         if isinstance(cmd, str):
-            return check_command(cmd, reader=event.get("agent_type") == "adw-reader")
+            return check_command(cmd, reader=event.get("agent_type") in READER_TYPES)
     return None
 
 

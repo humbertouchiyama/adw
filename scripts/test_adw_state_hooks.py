@@ -1,4 +1,4 @@
-"""Tests for install/hooks/adw-continue.py (Stop) and adw-compact.py (SessionStart compact).
+"""Tests for hooks/adw-continue.py (Stop) and adw-compact.py (SessionStart compact).
 Run: cd scripts && python3 -m unittest -v test_adw_state_hooks"""
 import json
 import os
@@ -9,7 +9,7 @@ import tempfile
 import time
 import unittest
 
-HOOKS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "install", "hooks")
+HOOKS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks")
 CONTINUE = os.path.join(HOOKS, "adw-continue.py")
 COMPACT = os.path.join(HOOKS, "adw-compact.py")
 

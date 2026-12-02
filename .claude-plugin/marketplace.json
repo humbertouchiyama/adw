@@ -1,0 +1,14 @@
+{
+  "name": "adw",
+  "owner": {
+    "name": "Humberto Uchiyama Costa"
+  },
+  "plugins": [
+    {
+      "name": "adw",
+      "source": "./",
+      "description": "ADW contracts, agents and hooks. Version comes from the plugin's own plugin.json: bump it in every PR that changes skills, contract, agents or hooks."
+    }
+  ],
+  "description": "Claude Code plugin marketplace for ADW, a contract-driven pipeline from intent to reviewed PRs."
+}
