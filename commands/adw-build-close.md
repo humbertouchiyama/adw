@@ -10,7 +10,7 @@ description: "Part of /adw-build: Phase 4 and 5, chain close and run report. Rea
 ## Phase 4 — chain close
 
 **Phase 4 runs the Phase 3 loop on the final PR, so `adw-build-loop.md` must be in context.** Read it
-again first if this session has been compacted since it last read it, and `adw-build-smoke.md` too
+first, in full, unless this session read it already and has not been compacted since, and `adw-build-smoke.md` too
 before §3.8 runs on the final PR (where `repo-profile §21` exists).
 
 All units merged → sync the integration branch with `origin/<INTENT_BASE>` in a dedicated

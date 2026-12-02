@@ -132,7 +132,9 @@ description: "Part of /adw-build: Phase 0 to 2. Read when adw-build.md says; not
    (`+`-separated unit field) → unit ids. Merged units are skipped. **A still-OPEN adw
    PR for a unit of this intent (blocked/failed/ready from a prior session) goes through §3.7
    like any other**, read from its labels and its evidence block (The merge rests on durable
-   facts, in `adw-build.md`): do not duplicate it. A `ready` one with a `verified` row equal to its head, or a
+   facts, in `adw-build.md`): do not duplicate it. §3.7 is in `adw-build-loop.md`: read that file in
+   full before the first such PR goes through §3.7, unless this session read it already and has not
+   been compacted since. A run that builds no unit reads it here or nowhere. A `ready` one with a `verified` row equal to its head, or a
    `blocked` one §3.7 can carry, merges by §3.7. Any other — no `verified` row equal to its head,
    `failed`, a `blocked` one §3.7 cannot carry — halts its chain at that unit, and the run-report
    line says `blocked #N — pre-existing PR from a prior run; merge or close it, then re-run`. An open

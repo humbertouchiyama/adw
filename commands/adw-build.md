@@ -40,7 +40,7 @@ the section the list below places.
 | Sections | File | Read it |
 |---|---|---|
 | Phase 0, Phase 1, Phase 2 | `adw-build-start.md` | after this file, before Phase 0 step 1 |
-| Phase 3: §3 and §3.1 to §3.7 (all but §3.2a and §3.8) | `adw-build-loop.md` | at the end of Phase 2, before the first implementer dispatch |
+| Phase 3: §3 and §3.1 to §3.7 (all but §3.2a and §3.8) | `adw-build-loop.md` | at Phase 0 step 7 when an open PR of the intent goes through §3.7; else at the end of Phase 2, before the first implementer dispatch |
 | §3.2a (visual verify, the design sign-off pack) | `adw-build-visual.md` | before the brief of a unit whose spec has a `## Visual scope` table, and before Phase 5 builds the pack; only where `repo-profile §23` exists |
 | §3.8 (app smoke) | `adw-build-smoke.md` | before §3.8 runs on a PR; only where `repo-profile §21` exists |
 | Phase 4, Phase 5 | `adw-build-close.md` | when every unit has reached a §3.7 state: at Phase 4 for a chain, else at Phase 5 |
