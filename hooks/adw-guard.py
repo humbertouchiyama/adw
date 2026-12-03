@@ -21,6 +21,9 @@ It denies:
 
 It reads the command the way an agent writes it. It is a guard against a slip, not a sandbox. A
 command it cannot split into words (an unclosed quote) is checked with a plain pattern instead.
+It is a no-op outside an ADW repo: a repo with no `.claude/adw/profile/` folder and no `.claude/repo-profile.md`
+file (in the event's `cwd` or any parent) is never denied, so a user-scope install guards only ADW repos. An
+event with no `cwd` is guarded.
 Input is the hook JSON on stdin. A deny is a JSON decision on stdout, exit 0. Anything else allows.
 """
 import json
@@ -371,7 +374,24 @@ def check_command(cmd, reader=False):
     return None
 
 
+def in_adw_repo(cwd):
+    """True when `cwd` or a parent holds an ADW profile (folder or legacy file). No cwd: True (guard)."""
+    if not isinstance(cwd, str) or not cwd:
+        return True
+    d = os.path.abspath(cwd)
+    while True:
+        if os.path.isdir(os.path.join(d, ".claude", "adw", "profile")) or \
+                os.path.isfile(os.path.join(d, ".claude", "repo-profile.md")):
+            return True
+        parent = os.path.dirname(d)
+        if parent == d:
+            return False
+        d = parent
+
+
 def decide(event):
+    if not in_adw_repo(event.get("cwd")):
+        return None
     tool = event.get("tool_name")
     if tool == "EnterWorktree" and event.get("agent_id"):
         return WORKTREE

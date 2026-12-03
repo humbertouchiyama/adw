@@ -123,10 +123,9 @@ claude plugin marketplace add humbertouchiyama/adw
 claude plugin install adw@adw --scope user
 ```
 
-A user-scope install turns ADW on in **every** repo on the machine, including its hooks (read from `hooks/hooks.json`, not run: they deny `git stash`
-and a typed `gh pr merge` in every repo). To keep it off elsewhere, run `claude plugin disable adw@adw --scope user`
-after the install: a repo that commits the two entries shown above still loads it, and other repos do not (checked
-2026-12-02, and a second repo that committed the entries loaded it too). Update by hand with
+A user-scope install loads ADW in every repo on the machine. The guard hook (it denies `git stash` and a typed
+`gh pr merge`) does nothing in a repo with no ADW profile (`.claude/adw/profile/` or `.claude/repo-profile.md`),
+so other repos are not affected. Update by hand with
 `claude plugin update adw@adw`.
 
 ## Installing it in a repo

@@ -81,6 +81,22 @@ class Hook(unittest.TestCase):
         self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "PreToolUse")
         self.assertEqual(out["hookSpecificOutput"]["permissionDecisionReason"], guard.STASH)
 
+    def test_a_repo_without_a_profile_is_never_denied(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            ev = {"tool_name": "Bash", "cwd": d, "tool_input": {"command": "git stash"}}
+            self.assertIsNone(self.run_hook(ev))
+            os.makedirs(os.path.join(d, ".claude", "adw", "profile"))
+            os.makedirs(os.path.join(d, "sub"))
+            self.assertEqual(self.run_hook(ev)["hookSpecificOutput"]["permissionDecisionReason"], guard.STASH)
+            ev["cwd"] = os.path.join(d, "sub")
+            self.assertEqual(self.run_hook(ev)["hookSpecificOutput"]["permissionDecisionReason"], guard.STASH)
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, ".claude"))
+            open(os.path.join(d, ".claude", "repo-profile.md"), "w").close()
+            ev = {"tool_name": "Bash", "cwd": d, "tool_input": {"command": "gh pr merge 3"}}
+            self.assertEqual(self.run_hook(ev)["hookSpecificOutput"]["permissionDecisionReason"], guard.MERGE)
+
     def test_an_allowed_command_prints_nothing(self):
         self.assertIsNone(self.run_hook({"tool_name": "Bash", "tool_input": {"command": "git status"}}))
 
