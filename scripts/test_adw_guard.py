@@ -97,6 +97,17 @@ class Hook(unittest.TestCase):
             ev = {"tool_name": "Bash", "cwd": d, "tool_input": {"command": "gh pr merge 3"}}
             self.assertEqual(self.run_hook(ev)["hookSpecificOutput"]["permissionDecisionReason"], guard.MERGE)
 
+    def test_no_cwd_and_a_symlinked_cwd_are_guarded(self):
+        import tempfile
+        self.assertEqual(self.run_hook({"tool_name": "Bash", "tool_input": {"command": "git stash"}})
+                         ["hookSpecificOutput"]["permissionDecisionReason"], guard.STASH)
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "r", ".claude", "adw", "profile"))
+            os.makedirs(os.path.join(d, "r", "sub"))
+            os.symlink(os.path.join(d, "r", "sub"), os.path.join(d, "lnk"))
+            ev = {"tool_name": "Bash", "cwd": os.path.join(d, "lnk"), "tool_input": {"command": "git stash"}}
+            self.assertEqual(self.run_hook(ev)["hookSpecificOutput"]["permissionDecisionReason"], guard.STASH)
+
     def test_an_allowed_command_prints_nothing(self):
         self.assertIsNone(self.run_hook({"tool_name": "Bash", "tool_input": {"command": "git status"}}))
 
