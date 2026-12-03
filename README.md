@@ -35,7 +35,7 @@ to no product. Repositories that run ADW enable it as a Claude Code plugin; they
 | `docs/00-design.md` | The design, and a frozen archive of every contract change up to the extraction. |
 | `docs/repo-profile-EXAMPLE.md` | A filled-in `repo-profile.md` from a real repository, to copy and edit. |
 | `.claude-plugin/` | `plugin.json` (the plugin's name and its one `version`) and `marketplace.json` (this repo as a marketplace with one plugin, `adw`). See "Installing it as a plugin". |
-| `hooks/` | The plugin's hooks, registered by `hooks/hooks.json`: `adw-guard.py` denies `git stash`, a typed `gh pr merge`, typing into a herdr pane, and a subagent's EnterWorktree, and for an `adw-reader` agent also commits, pushes and `gh` writes; `adw-continue.py` and `adw-compact.py` keep a run going across a stop and a compaction; `adw-version.py` warns at session start when the plugin is behind this repo. |
+| `hooks/` | The plugin's hooks, registered by `hooks/hooks.json`: `adw-guard.py` (only in a repo with an ADW profile) denies `git stash`, a typed `gh pr merge`, typing into a herdr pane, and a subagent's EnterWorktree, and for an `adw-reader` agent also commits, pushes and `gh` writes; `adw-continue.py` and `adw-compact.py` keep a run going across a stop and a compaction; `adw-version.py` warns at session start when the plugin is behind this repo. |
 | `agents/adw-reader.md` | The read-only role the contract dispatches its lanes, refuters and read-only relays as. In the plugin it is `adw:adw-reader`. |
 | `skills/` | The six entry skills: `/adw:init`, `/adw:build`, `/adw:dispatch`, `/adw:cleanup`, `/adw:pr-ready`, `/adw:code-review`. Each prints the plugin identity and tells the session which `commands/` file to read in full. |
 | `scripts/adw_profile.py` | The profile loader: `read_profile` joins a profile folder (or the single legacy file) for the scripts that parse it by section; `path`, `list` and `split` for a session and for the one-time cut. |
@@ -123,10 +123,9 @@ claude plugin marketplace add humbertouchiyama/adw
 claude plugin install adw@adw --scope user
 ```
 
-A user-scope install turns ADW on in **every** repo on the machine, including its hooks (read from `hooks/hooks.json`, not run: they deny `git stash`
-and a typed `gh pr merge` in every repo). To keep it off elsewhere, run `claude plugin disable adw@adw --scope user`
-after the install: a repo that commits the two entries shown above still loads it, and other repos do not (checked
-2026-12-02, and a second repo that committed the entries loaded it too). Update by hand with
+A user-scope install loads ADW's skills and hooks in every repo on the machine. The guard hook (all its denials)
+does nothing in a repo with no ADW profile (`.claude/adw/profile/` or `.claude/repo-profile.md` in the session's
+directory or a parent), so `git stash` and `gh pr merge` stay allowed there. The session-start version check still runs everywhere. Update by hand with
 `claude plugin update adw@adw`.
 
 ## Installing it in a repo
@@ -134,7 +133,7 @@ after the install: a repo that commits the two entries shown above still loads i
 Commit the two `.claude/settings.json` entries shown above, add the profile (below) and nothing else: no
 stubs, no hooks, no agent file, no cache. Each person who works in the repo does "Setting up a machine" once.
 
-The hooks enforce with code the Never rules that prompts broke: `git stash` (the stash is shared by
+The hooks enforce with code the Never rules that prompts broke (the guard only in a repo with an ADW profile): `git stash` (the stash is shared by
 every worktree), a `gh pr merge` the model types (every run merge goes through `adw-merge-gate.py
 merge`, which checks first), typing into a herdr pane (the hook denies the typing; a line for a child goes through
 the SendMessage tool after `adw-dispatch.py check`, which only the contract orders: no hook gates SendMessage. The
