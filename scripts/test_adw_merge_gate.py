@@ -988,6 +988,29 @@ class TestMergeOwnerMode(Merge):
                 self.assertEqual(rc, 0, out + err)
                 self.assertNotIn("--delete-branch", self.merges()[-1])
 
+    def test_owner_keeps_a_head_the_profile_calls_long_lived(self):
+        self.local = profile().replace("| **production branch** | `main` |\n",
+                                       "| **production branch** | `main` |\n| **long-lived integration branches** | `feat/**` |\n")
+        self.fx["view"]["headRefName"] = "feat/billing/v2"
+        rc, out, err = self.owner("--delete-branch")
+        self.assertEqual(rc, 0, out + err)
+        self.assertNotIn("--delete-branch", self.merges()[-1])
+
+    def test_gate_mode_still_refuses_a_production_base(self):
+        self.fx["view"]["baseRefName"] = "main"
+        self.fx["contents"][SPEC + "?ref=" + HEAD] = spec(base="main")
+        self.fx["contents"][".claude/repo-profile.md?ref=main"] = profile()
+        rc, out, _ = self.merge("--base", "main", "--profile", self.local_profile, "--spec-path", SPEC)
+        self.assertTrue(out.startswith("hold 2"), out)
+        self.assertEqual(self.merges(), [])
+
+    def test_gate_mode_holds_when_no_copy_names_production(self):
+        self.local = profile().replace("| **production branch** | `main` |\n", "")
+        self.fx["contents"][".claude/repo-profile.md?ref=develop"] = self.local
+        rc, out, _ = self.gate()
+        self.assertTrue(out.startswith("hold 2 no copy of the profile"), out)
+        self.assertEqual(self.merges(), [])
+
     def test_moved_head_holds(self):
         self.fx["view"]["headRefOid"] = OLD
         rc, out, _ = self.owner()

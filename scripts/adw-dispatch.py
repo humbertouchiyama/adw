@@ -254,6 +254,7 @@ SURFACE_ANSWER = re.compile(
     r"|\bapprove[ds]?\b|\bspecs\s+only\b"
     r"|^(?:build|decide|detail|regroup|new\s+intent|go|go\s+ahead|y|yes|yep|ok|okay|proceed|continue|"
     r"lgtm|ship\s+it|sounds\s+good|yes\s+please|sure|do\s+it|go\s+for\s+it|ship|merge\s+it|build\s+it)\W*$"
+    r"|^merge(?:\s+(?:pr\s*)?#?\d+)?\W*$"
     r"|^regroup\s+u\d|^depth\s+u\d|^shape\s+[\"'“]?u\d|^reopen\s+q?\d"
     r"|^q?\d{1,2}\s*(?:$|[-:=,]|\)\s)"
     r"|^q\d+\b",

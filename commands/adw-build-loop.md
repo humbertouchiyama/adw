@@ -1289,6 +1289,8 @@ the merge gate above, and every Bash call starts with the first line of the gate
 - **(e)** The merge: the gate's step 4 call with `--owner` in place of the check's inputs, and the
   `verified` row's sha, alone in its own Bash call:
   `python3 "$C" merge --owner --repo "$(gh repo view --json nameWithOwner --jq .nameWithOwner)" --pr <N> --head <full sha> --base <INTENT_BASE> --profile "$R/.claude/adw/profile"`.
+  Where `<INTENT_BASE>` is the production branch, add `--flag <word>`, the word that
+  `/adw:code-review` 7a's merge-convention check reads from the base's history.
   It runs no check and no label test (the owner's word is the consent), it merges into any base, the
   production branch included, and it still refuses a moved base and a moved head. `merged <sha7>` → write the `merge` row as the
   gate's step 5 does, without its label, and with `owner-merged` in place of `merged`; after (c) it

@@ -416,7 +416,7 @@ Provenance is durable, not the session's: the `merge:` flag, the `verified` row,
 and the labels survive a compaction and a new session, so any run building that slug may merge
 when they allow it. A run never merges a PR of another slug. A run never merges into the
 production branch (`repo-profile §3`) on its own: no flag opens it. Only the owner's "merge" for
-that PR does, through `adw-merge-gate.py merge --owner` (review-core §5). Any other PR targeting the default base or the
+that PR does, through `adw-merge-gate.py merge --owner` (review-core §8). Any other PR targeting the default base or the
 intent's `base:` branch (§2) requires explicit human consent, always — a `base:` override does not
 open a consent side-door.
 

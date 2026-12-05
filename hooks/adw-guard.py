@@ -35,12 +35,16 @@ import sys
 STASH = ("adw-guard: `git stash` is denied. The stash is shared by every worktree of this repo, so it "
          "can take or drop another session's work (adw-build \"Never\"). Commit on your own branch instead.")
 GATE = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "scripts", "adw-merge-gate.py")
-MERGE = ("adw-guard: a typed `gh pr merge` is denied. If the owner said \"merge\" for this PR (any base, "
-         "production included), run, alone in its own Bash call, with the PR number and its full head sha "
-         "written out: `python3 \"%s\" merge --owner --repo <owner/repo> --pr <N> --head <full sha> "
-         "--profile \"$(git rev-parse --show-toplevel)/.claude/adw/profile\"` (a repo with no profile folder: "
-         "`.claude/repo-profile.md`). A run's own merge goes through the same script's gate or `--sub` mode "
-         "(adw-build §3.7). Never ask the owner to type the script's name. If the script call is denied, print "
+MERGE = ("adw-guard: a typed `gh pr merge` is denied. A subagent never runs it or the call below: return to your "
+         "caller. In the owner's own session, if the owner said \"merge\" for this PR (any base, production "
+         "included): a run's PR with a `verified` row first follows adw-build §3.7, \"The owner's word on a base "
+         "that moved\". Any other PR: run, alone in its own Bash call, with every value written out: "
+         "`python3 \"%s\" merge --owner --repo <owner/repo> --pr <N> --head <full sha> --base <base> "
+         "--flag <squash|merge|rebase> --profile \"$(git rev-parse --show-toplevel)/.claude/adw/profile\"` "
+         "(a repo with no profile folder: `.claude/repo-profile.md`). <full sha> and <base> are the ones you last "
+         "showed the owner; if you showed none, read them, show them, and ask once. --flag follows the base's "
+         "history (`git log --format=%%P origin/<base> | head -5`: two shas on a line means merge), not only the "
+         "profile. Never ask the owner to type the script's name. If the script call is denied, print "
          "`! gh pr merge …` for the owner to run." % GATE)
 HERDR = ("adw-guard: typing into a pane with herdr is denied. Send the owner's line with the "
          "SendMessage tool, after `python3 \"$DISPATCH\" check \"<line>\"`; only when SendMessage is not available use "
