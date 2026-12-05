@@ -65,7 +65,7 @@ description: "Part of /adw:build: Phase 0 to 2. Read when adw-build.md says; not
    (adw-core §6: PRs targeting the default base, the production branch, OR the intent's base
    branch all need the human), which always mean the literal branches: a PR into the intent's
    base or the default base may merge only when the intent's specs say `merge: auto` and §3.7's
-   merge gate passes, and a PR into the production branch never. Non-default `INTENT_BASE`
+   merge gate passes, and a PR into the production branch only on the owner's "merge" for it. Non-default `INTENT_BASE`
    prints on the run report `note` row. Three straight runs needed a non-default base; run-5
    abandoned `/adw:build` for want of it — design v2.8.
 6. Reconstruct topology: independent PRs (respecting grouped packaging) + chains ordered

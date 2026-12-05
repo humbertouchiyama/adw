@@ -974,25 +974,19 @@ class TestMergeOwnerMode(Merge):
         self.assertEqual((rc, out), (0, "merged abcdef0"), err)
         self.assertEqual(self.merges()[0][-1], "--delete-branch")
 
-    def test_production_base_is_refused(self):
+    def test_owner_merges_into_the_production_branch(self):
         self.fx["view"]["baseRefName"] = "main"
         self.fx["contents"][".claude/repo-profile.md?ref=main"] = profile()
-        rc, out, _ = self.owner()
-        self.assertEqual(out, "hold 2 the PR's base main is the production branch")
-        self.assertEqual(self.merges(), [])
+        rc, out, err = self.owner("--base", "main")
+        self.assertEqual((rc, out), (0, "merged abcdef0"), err)
 
-    def test_production_named_only_by_the_base_copy_is_refused(self):
-        self.local = profile().replace("| **production branch** | `main` |\n", "")
-        self.fx["view"]["baseRefName"] = "main"
-        self.fx["contents"][".claude/repo-profile.md?ref=main"] = profile()
-        rc, out, _ = self.owner()
-        self.assertTrue(out.startswith("hold 2 the PR's base main"), out)
-
-    def test_no_production_row_anywhere_holds(self):
-        self.local = profile().replace("| **production branch** | `main` |\n", "")
-        self.fx["contents"][".claude/repo-profile.md?ref=develop"] = self.local
-        rc, out, _ = self.owner()
-        self.assertTrue(out.startswith("hold 2 no copy of the profile"), out)
+    def test_owner_never_deletes_a_long_lived_head_branch(self):
+        for head in ("develop", "main"):
+            with self.subTest(head=head):
+                self.fx["view"]["headRefName"] = head
+                rc, out, err = self.owner("--delete-branch")
+                self.assertEqual(rc, 0, out + err)
+                self.assertNotIn("--delete-branch", self.merges()[-1])
 
     def test_moved_head_holds(self):
         self.fx["view"]["headRefOid"] = OLD
