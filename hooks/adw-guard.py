@@ -10,7 +10,8 @@ It denies:
 - `git stash` (`git -C <path> stash`, `/usr/bin/git stash`, inside `$( )`, `bash -c`, a loop or a branch):
   the stash is shared by every worktree of a repo (adw-build "Never").
 - `gh pr merge`, and `gh api` on a pull request's merge: a model merges through
-  `adw-merge-gate.py merge`, which merges only after its own checks (adw-build §3.7). The owner merges
+  `adw-merge-gate.py merge`, which merges only after its own checks (adw-build §3.7). The denial names the
+  `--owner` call, so an owner who says "merge" types nothing else. The owner can also merge
   by hand with `! gh pr merge …`, which no hook sees.
 - `herdr` commands that type into a pane (`agent prompt`, `agent send-keys`, `pane send-text`,
   `pane send-keys`, `pane run`): a line for a child goes through the SendMessage tool (after `adw-dispatch.py check`), or, as the fallback,
@@ -33,10 +34,19 @@ import sys
 
 STASH = ("adw-guard: `git stash` is denied. The stash is shared by every worktree of this repo, so it "
          "can take or drop another session's work (adw-build \"Never\"). Commit on your own branch instead.")
-MERGE = ("adw-guard: a typed `gh pr merge` is denied. Merge with the plugin's "
-         "`<plugin>/scripts/adw-merge-gate.py merge` (`<plugin>` is the `plugin-root` / `ADW plugin root` path in your context) (adw-build §3.7: the gate; `--sub` for a sub-PR; `--owner` "
-         "after the owner said merge), which merges only after its own checks. Otherwise print "
-         "`! gh pr merge …` for the owner to run.")
+GATE = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "scripts", "adw-merge-gate.py")
+MERGE = ("adw-guard: a typed `gh pr merge` is denied. A subagent never runs it or the call below: return to your "
+         "caller. In the owner's own session, if the owner said \"merge\" for this PR (any base, production "
+         "included): a run's PR with a `verified` row first follows adw-build §3.7, \"The owner's word on a base "
+         "that moved\". Any other PR: run, alone in its own Bash call, with every value written out: "
+         "`python3 \"%s\" merge --owner --repo <owner/repo> --pr <N> --head <full sha> --base <base> "
+         "--flag <squash|merge|rebase> --profile \"$(git rev-parse --show-toplevel)/.claude/adw/profile\"` "
+         "(a repo with no profile folder: `.claude/repo-profile.md`). <full sha> and <base> are the ones you last "
+         "showed the owner; if you showed none, read them, show them, and ask once. --flag follows the base's "
+         "history (`git log --format=%%P origin/<base> | head -5`: two shas on a line means merge), not only the "
+         "profile. Never ask the owner to type the script's name. If the script call is denied, print "
+         "`! gh pr merge …` for the owner to run. A run's own merge, with no owner word, uses the same script's "
+         "gate or `--sub` mode (adw-build §3.7)." % GATE)
 HERDR = ("adw-guard: typing into a pane with herdr is denied. Send the owner's line with the "
          "SendMessage tool, after `python3 \"$DISPATCH\" check \"<line>\"`; only when SendMessage is not available use "
          "`python3 \"$DISPATCH\" prompt <pane> \"<line>\"` (adw-dispatch §7). `check` and `prompt` refuse a line "

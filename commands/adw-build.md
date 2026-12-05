@@ -145,8 +145,8 @@ never in the summary. The `adw-compact` hook names the files (README, "Install")
 rule still binds.
 
 **Never:** `git stash` (repo-global, shared across worktrees) · draft PRs (permanently
-review-ineligible) · merge into the production branch (`repo-profile §3`), or into the default
-base without §3.7's merge gate · resolve a sync conflict unattended (one confined to registry
+review-ineligible) · merge into the production branch (`repo-profile §3`) without the owner's
+"merge" for that PR, or into the default base without §3.7's merge gate or that word · resolve a sync conflict unattended (one confined to registry
 paths is not judgement work: §3.7's registry resolution settles it) · edit a
 gate file to get green · let a subagent create its own worktree. Where the consuming repo installed
 the `adw-guard` hook (README, "Installing it in a repo"), it denies `git stash`, a typed `gh pr

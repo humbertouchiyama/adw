@@ -81,6 +81,13 @@ class Hook(unittest.TestCase):
         self.assertEqual(out["hookSpecificOutput"]["hookEventName"], "PreToolUse")
         self.assertEqual(out["hookSpecificOutput"]["permissionDecisionReason"], guard.STASH)
 
+    def test_the_merge_denial_names_the_command_to_run(self):
+        script = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(HOOK))), "scripts", "adw-merge-gate.py")
+        self.assertTrue(os.path.isfile(script))
+        self.assertIn('python3 "%s" merge --owner --repo' % script, guard.MERGE)
+        for part in ("--base <base>", "--flag <squash|merge|rebase>", "A subagent never runs it", "adw-build §3.7"):
+            self.assertIn(part, guard.MERGE)
+
     def test_a_repo_without_a_profile_is_never_denied(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:

@@ -36,8 +36,11 @@ The gate mode (independent and final PRs, adw-build §3.7) runs `check` again, t
 --base, the head to equal --head and no `adw:hold` label. `--sub` (a sub-PR into its integration branch)
 needs the base `adw/<slug>` and the evidence block's `verified` row to equal the head and --head; it always
 squashes. `--owner` (the owner said "merge") needs the head to equal --head, and --base when it is given;
-it runs no `check`, because the owner's word overrides the flag. Every mode refuses a base that either copy
-of the profile names as the production branch. The merge is `gh pr merge --match-head-commit <head>`, then a
+it runs no `check`, because the owner's word overrides the flag. It is the one mode that merges into the
+production branch; the gate and `--sub` modes refuse it (the gate mode: a base that either copy of the profile
+names). With --delete-branch it never deletes a long-lived head branch (the default base, the production
+branch, `main`, `master`, `develop`, and
+the profile's `long-lived integration branches` globs). The merge is `gh pr merge --match-head-commit <head>`, then a
 `gh pr view` that must read MERGED (its exit code is not reliable when a worktree holds the branch); a
 failed call is retried once, and a read-back that fails three times is never retried as a merge. It prints
 `merged <merge sha7>` (exit 0), `hold <n> <reason>` (exit 1), or `hold call — <gh error>` (exit 1) when the
@@ -50,6 +53,7 @@ ADW_GATE_BUDGET_SECONDS (default 420), so the line prints inside a 600000 ms Bas
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import os
 import re
@@ -163,6 +167,7 @@ class Profile:
         # §3 test sources: their added lines are no money lines. No row, or no glob in it, exempts nothing.
         self.tests = [glob_re(g) for g in ticks(s3.get("test sources", ""))]
         self.production = (ticks(s3.get("production branch", "")) or [None])[0]
+        self.long_lived = ticks(s3.get("long-lived integration branches", ""))
         convention = s3.get("merge convention", "").replace("`", "").strip().lower().split()
         self.convention = convention[0] if convention else None
         self.default_base = (ticks(s3.get("default base", "")) or [None])[0]
@@ -579,19 +584,24 @@ def merge(a) -> int:
     local = Profile(read_local_profile(a.profile))
     if not a.owner:
         check(a)
-    pr = view(a, "baseRefName,headRefOid,labels")
-    basep = base_profile(a, pr)
-    production = {prof.production for prof in (local, basep) if prof is not None and prof.production}
-    if not production:
-        raise Hold(2, "no copy of the profile names the production branch, so the base cannot be cleared")
-    if pr["baseRefName"] in production:
-        raise Hold(2, "the PR's base %s is the production branch" % pr["baseRefName"])
+    pr = view(a, "baseRefName,headRefName,headRefOid,labels")
+    if not a.owner:
+        basep = base_profile(a, pr)
+        production = {prof.production for prof in (local, basep) if prof is not None and prof.production}
+        if not production:
+            raise Hold(2, "no copy of the profile names the production branch, so the base cannot be cleared")
+        if pr["baseRefName"] in production:
+            raise Hold(2, "the PR's base %s is the production branch" % pr["baseRefName"])
     if a.base and pr["baseRefName"] != a.base:
         raise Hold(2, "base changed: %s is not %s" % (pr["baseRefName"], a.base))
     if pr["headRefOid"] != a.head:
         raise Hold(3, "head moved: %s is not %s" % (pr["headRefOid"][:7], a.head[:7]))
     if not a.owner and "adw:hold" in {l["name"] for l in pr["labels"]}:
         raise Hold(1, "the PR has the adw:hold label")
+    head = pr.get("headRefName") or ""
+    keep = [local.default_base, local.production, "main", "master", "develop", *local.long_lived]
+    if any(k and fnmatch.fnmatchcase(head, k) for k in keep):
+        a.delete_branch = False  # a release PR's head is a long-lived branch
     return do_merge(a, merge_flag(a, local))
 
 
