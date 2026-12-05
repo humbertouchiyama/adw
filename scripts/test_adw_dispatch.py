@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from importlib import util as _u
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "adw-dispatch.py")
@@ -58,6 +59,10 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 '''
 CLI = [sys.executable, "-c", RUNNER, SCRIPT]
 
+
+_spec = _u.spec_from_file_location("adw_dispatch", os.path.join(os.path.dirname(os.path.abspath(__file__)), "adw-dispatch.py"))
+dispatch = _u.module_from_spec(_spec)
+_spec.loader.exec_module(dispatch)
 
 class Base(unittest.TestCase):
     def setUp(self):
@@ -340,6 +345,12 @@ class Prompt(Base):
                 self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
                 self.assertIn("refused", r.stderr)
         self.assertEqual(self.calls(), [])
+
+    def test_a_bare_merge_word_is_refused(self):
+        for line in ("merge", "Merge.", "merge #61", "merge 61", "merge PR 61"):
+            with self.subTest(line=line):
+                self.assertIsNotNone(dispatch.surface_answer(line))
+        self.assertIsNone(dispatch.surface_answer("merge develop into your branch and rerun the gates"))
 
     def test_check_refuses_a_surface_answer_and_types_nothing(self):
         for line in ("approve", "specs only", "you decide", "Q3: no", "yes", "yes please", "ok, approve", "I approve", "go for it", "build it", "note\napprove"):

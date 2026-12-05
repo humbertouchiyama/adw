@@ -974,25 +974,42 @@ class TestMergeOwnerMode(Merge):
         self.assertEqual((rc, out), (0, "merged abcdef0"), err)
         self.assertEqual(self.merges()[0][-1], "--delete-branch")
 
-    def test_production_base_is_refused(self):
+    def test_owner_merges_into_the_production_branch(self):
         self.fx["view"]["baseRefName"] = "main"
         self.fx["contents"][".claude/repo-profile.md?ref=main"] = profile()
-        rc, out, _ = self.owner()
-        self.assertEqual(out, "hold 2 the PR's base main is the production branch")
+        rc, out, err = self.owner("--base", "main")
+        self.assertEqual((rc, out), (0, "merged abcdef0"), err)
+
+    def test_owner_never_deletes_a_long_lived_head_branch(self):
+        for head in ("develop", "main"):
+            with self.subTest(head=head):
+                self.fx["view"]["headRefName"] = head
+                rc, out, err = self.owner("--delete-branch")
+                self.assertEqual(rc, 0, out + err)
+                self.assertNotIn("--delete-branch", self.merges()[-1])
+
+    def test_owner_keeps_a_head_the_profile_calls_long_lived(self):
+        self.local = profile().replace("| **production branch** | `main` |\n",
+                                       "| **production branch** | `main` |\n| **long-lived integration branches** | `feat/**` |\n")
+        self.fx["view"]["headRefName"] = "feat/billing/v2"
+        rc, out, err = self.owner("--delete-branch")
+        self.assertEqual(rc, 0, out + err)
+        self.assertNotIn("--delete-branch", self.merges()[-1])
+
+    def test_gate_mode_still_refuses_a_production_base(self):
+        self.fx["view"]["baseRefName"] = "main"
+        self.fx["contents"][SPEC + "?ref=" + HEAD] = spec(base="main")
+        self.fx["contents"][".claude/repo-profile.md?ref=main"] = profile()
+        rc, out, _ = self.merge("--base", "main", "--profile", self.local_profile, "--spec-path", SPEC)
+        self.assertTrue(out.startswith("hold 2"), out)
         self.assertEqual(self.merges(), [])
 
-    def test_production_named_only_by_the_base_copy_is_refused(self):
-        self.local = profile().replace("| **production branch** | `main` |\n", "")
-        self.fx["view"]["baseRefName"] = "main"
-        self.fx["contents"][".claude/repo-profile.md?ref=main"] = profile()
-        rc, out, _ = self.owner()
-        self.assertTrue(out.startswith("hold 2 the PR's base main"), out)
-
-    def test_no_production_row_anywhere_holds(self):
+    def test_gate_mode_holds_when_no_copy_names_production(self):
         self.local = profile().replace("| **production branch** | `main` |\n", "")
         self.fx["contents"][".claude/repo-profile.md?ref=develop"] = self.local
-        rc, out, _ = self.owner()
+        rc, out, _ = self.gate()
         self.assertTrue(out.startswith("hold 2 no copy of the profile"), out)
+        self.assertEqual(self.merges(), [])
 
     def test_moved_head_holds(self):
         self.fx["view"]["headRefOid"] = OLD

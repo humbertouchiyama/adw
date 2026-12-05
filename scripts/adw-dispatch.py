@@ -246,7 +246,7 @@ def cmd_reply(a):
 
 
 # A line that could pass as an answer to the child's approval surface (adw-core §7, adw-init Phase 2):
-# a gate verb in the form the surface takes it, a delegation, an answer by number, or a bare yes. Only
+# a gate verb in the form the surface takes it, a bare merge word (the owner's merge consent), a delegation, an answer by number, or a bare yes. Only
 # the owner types those, in the child's pane (adw-dispatch §7). Case-blind, after leading marks.
 SURFACE_ANSWER = re.compile(
     r"^(?:approved?|specs\s+only|re-?cut|merge\s+(?:auto|hold)|(?:you|critically|please)\s+decide|"
@@ -254,6 +254,7 @@ SURFACE_ANSWER = re.compile(
     r"|\bapprove[ds]?\b|\bspecs\s+only\b"
     r"|^(?:build|decide|detail|regroup|new\s+intent|go|go\s+ahead|y|yes|yep|ok|okay|proceed|continue|"
     r"lgtm|ship\s+it|sounds\s+good|yes\s+please|sure|do\s+it|go\s+for\s+it|ship|merge\s+it|build\s+it)\W*$"
+    r"|^merge(?:\s+(?:pr\s*)?#?\d+)?\W*$"
     r"|^regroup\s+u\d|^depth\s+u\d|^shape\s+[\"'“]?u\d|^reopen\s+q?\d"
     r"|^q?\d{1,2}\s*(?:$|[-:=,]|\)\s)"
     r"|^q\d+\b",
