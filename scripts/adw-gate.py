@@ -105,10 +105,10 @@ def decided(reply: str) -> tuple[set[str], set[str]]:
     """The ids the reply settles, and the ids it sends to the owner. Anything else is unparseable."""
     done, ask = set(), set()
     for line in surface_lines(reply):
-        m = re.match(r"^\W*(Q\d+)\W*\|\s*(decided:\s*\S.*|ask)\s*$", line.strip().strip("`").strip())
+        m = re.match(r"^\W*(Q\d+)\W*\|\s*(decided:\s*\S.*|ask(?:\s+(?:owner|knowledge))?)\s*$", line.strip().strip("`").strip())
         if not m:
             continue
-        (ask if m.group(2) == "ask" else done).add(m.group(1))
+        (ask if m.group(2).startswith("ask") else done).add(m.group(1))
     return done - ask, ask
 
 

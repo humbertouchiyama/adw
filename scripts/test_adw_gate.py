@@ -75,6 +75,10 @@ class Skip(unittest.TestCase):
     def test_an_ask_line_waits(self):
         self.assertWait(1, self.run_skip(decide="Q1 | decided: yes\nQ2 | ask\n"), "Q2 is ask")
 
+    def test_a_classed_ask_line_waits(self):
+        for cls in ("owner", "knowledge"):
+            self.assertWait(1, self.run_skip(decide="Q1 | decided: yes\nQ2 | ask %s\n" % cls), "Q2 is ask")
+
     def test_an_omitted_id_is_ask(self):
         self.assertWait(1, self.run_skip(decide="Q1 | decided: yes\n"), "no decided line for Q2")
 
