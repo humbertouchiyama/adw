@@ -533,6 +533,7 @@ cut     chain A ── adw/<intent-slug>: u1 → u3 · independent: u4 · u5 · 
   u6  spec     <unit title>                [amend — <delta>; extend mode, no new PR]
 
 ⚠ spec criteria covered by no unit: <list | none>   ← ALWAYS prints, `none` included
+⚠ owner: <reason>   ← only for an owner-only risk that is no question (adw-init Phase 2); never blocks the skip
 ⚠ orchestrator on <tier> — 60–91% of run cost is this window; restart with claude --model sonnet   ← only when above sonnet (§8)
 ⚠ <one line each: gate-visibility gap (design §2.2 rollout rule), shared-file hazard,
    uncharted territory>                    ← these print only when they exist. A no-gate unit prints exactly `⚠ no trustworthy gate sees <uN>`; that line, a non-`none` coverage line and the tier line block the gate skip, no other `⚠` does (adw-init Phase 2)
@@ -905,6 +906,10 @@ This is **not** a narrowing of design §5.1, whose prohibition is on a run *data
 file or directory a human has to maintain. A PR body is neither. Do not write a timing file.
 
 ## 8. Dispatch tier (every `Agent` call, no exceptions)
+
+**Two uses of one word.** In this file and the run commands, the *orchestrator* is the session that runs one
+ADW run. A session in *orchestrator mode* (`adw-orchestrate.md`) is another thing: it answers other runs'
+approval surfaces.
 
 **The orchestrator session runs `sonnet`.** Start an unattended run with
 `claude --model sonnet`, an interactive one with `/model sonnet` before `/adw:init`. Phase 0 of

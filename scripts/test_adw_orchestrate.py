@@ -132,6 +132,7 @@ class TestMode(Base):
         self.ok("on")
         out = self.ok("adopt", "kid")
         self.assertIn("adw orchestrator: " + self.me, out)
+        self.assertIn(os.path.join(self.home, "surfaces", "kid"), out)  # the child learns where to write
         self.assertEqual(self.last("kid")["orchestrator"], self.me)
 
     def test_adopt_refuses_a_child_of_a_live_orchestrator(self):

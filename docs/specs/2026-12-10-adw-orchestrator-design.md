@@ -1,6 +1,6 @@
 # ADW orchestrator mode
 
-Status: design settled with the owner, not built. Date: 2026-12-10.
+Status: built as plugin 2.4.0 (`docs/plans/2026-12-10-adw-orchestrator.md`). Date: 2026-12-10.
 The structure review behind it is a private report, kept outside this repo.
 Written against plugin 2.3.0. The checkout this was written in (`106e65e`) is behind `origin/main`.
 
@@ -61,8 +61,8 @@ Plain `/adw:dispatch`, outside the mode, does not change. There is one orchestra
 has exactly one. Several jobs can have orchestrators side by side. A child may be in any repo.
 
 **Naming.** ADW already says "orchestrator" for the session that runs one ADW run (adw-core §8, and the
-`⚠ orchestrator on <tier>` line). Rename that older use to "run session" in the same change, including the
-fixed text the skip script matches.
+`⚠ orchestrator on <tier>` line). The older use is not renamed: it is in many places and in text a script
+matches. adw-core §8 says the two uses apart in one note.
 
 ## 5. What goes to the owner
 
@@ -85,12 +85,13 @@ Every answer cites one source: `owner: "<quote>"`, `repo: <path>`, or `default`.
 
 **Script, not judgement.** The decide pass marks each open question `ask owner` or `ask knowledge`.
 `adw-gate.py skip` treats both as `ask`. An owner-only risk that is not a question prints as
-`⚠ owner: <reason>`. The new `adw-dispatch.py answer` refuses:
+`⚠ owner: <reason>`. `adw-orchestrate.py answer` refuses:
 
 - an `ask owner` id without an `owner:` quote;
 - `approve` while a `⚠ owner:`, `base`, `extends` or blocking `⚠` line stands without an `owner:` quote;
 - an answer with no source;
-- a round that is no longer open;
+- a round that is not above the last one answered;
+- a line it does not understand;
 - a caller that is not the child's orchestrator in the ledger (a check against slips, not security).
 
 The owner's answers to owner-only questions are typed in the orchestrator pane, which forwards them quoted.
@@ -100,10 +101,10 @@ A merge into the production branch is the exception: the owner types it in the c
 database folders (schema, migrations, triggers) in the profile's `merge-protected paths`, and the example profile and `/adw:init` setup say so. The orchestrator never runs
 `merge --owner`, which skips every check.
 
-**Held merges into the default base.** The orchestrator may release a gate hold on condition 1 (a `merge
-hold` the owner did not set), 7 (walk), 8 (screenshots) or 9, when it has found the cause and can cite it.
-This is a new gate mode that runs every other condition. It never releases 2, 3, 4 (protected paths and
-money, which covers database changes), 5, 6, 10 (design sign-off) or an `adw:hold` label, and never merges
+**Held merges into the default base.** The orchestrator may release a gate hold on condition 7 (walk), 8
+(screenshots) or 9, when it has found the cause and can state it. The gate mode runs every other condition
+and writes the cause on the PR. It never releases 1 (the gate cannot tell who set a hold), 2, 3, 4
+(protected paths and money, which covers database changes), 5, 6, 10 (design sign-off), and never merges
 into the production branch.
 
 A normal ADW merge goes through the gate script, not `git push`, so an `ask` rule on pushing to `develop`
@@ -174,18 +175,17 @@ The fallback is the manual form in §10.
 | Child | runs its brief, writes its surface, reports `blocked` or `done`, records each answer's source in `proposal.md` | takes answers from any other sender |
 | Ordinary session | as today | answers any surface |
 
-The child's `blocked` report names its `surface.txt` path and the round number. The orchestrator drafts
+The child writes `surface.txt` and `decide.txt` to `surfaces/<child>/` and reports `blocked` with the round number. The orchestrator drafts
 answers with one read-only `opus` subagent that gets the surface and the owner's quoted words.
 
 State on disk, under `~/.claude/adw-dispatch/`:
 
 - ledger rows with an `orchestrator` field;
 - `orchestrators.jsonl`, read by the compaction hook to remind the session of its role;
-- `answers/<child>-<round>.md`: question, answer, source. This is the audit, and the primary copy. A copy
-  goes to the child's run folder.
+- `answers/<child>-<round>.md`: question, answer, source. This is the audit.
 
 **Restart, logout, update, or a dead orchestrator.** Children keep waiting. In the new session the owner
-types `/adw:orchestrate adopt <child…>`, then one line in each child, which the orchestrator prints: `adw orchestrator: <address>`.
+types `/adw:orchestrate adopt <child…>`, then one line in each child, which the orchestrator prints. It starts `adw orchestrator: <address>`.
 Adopting children dispatched before the mode existed works the same way. `adopt` refuses a child that
 another live orchestrator holds.
 
@@ -216,7 +216,7 @@ for tab switching, because `switch_tab` is empty in the herdr config today.
 Message wording, script flags, ledger field names, how `status` shows the mode.
 
 Calls made in writing this, not asked one by one: the `ask owner` / `ask knowledge` marks, the
-`⚠ owner:` line, the production merge typed in the child, the design sign-off as owner only, the rename of
+`⚠ owner:` line, the production merge typed in the child, the design sign-off as owner only, no rename of
 the older "orchestrator" use, the database rule through `merge-protected paths`, which holds the orchestrator may release.
 
 ## 10. Today, by hand, with no code

@@ -337,9 +337,16 @@ row left blank at the gate takes its default when the owner types `approve` (adw
 The orchestrator composes the pass's prompt from this text:
 
 > Read-only: do not write (you are dispatched as `subagent_type: Explore`). Intent `<slug>`. First read the proposal, the D0 draft spec if any, and
-> the profile files (`<profile>`: the paths listed here, written out from the `profile` lines you were given). For each question below return one line: `Q<N> | decided: <answer>` or
-> `Q<N> | ask`. It is `ask` only when <Phase 0.7's ask rule and its three worked pairs, pasted>; a question you cannot judge is `ask`.
+> the profile files (`<profile>`: the paths listed here, written out from the `profile` lines you were given). For each question below return one line: `Q<N> | decided: <answer>`,
+> `Q<N> | ask owner` or `Q<N> | ask knowledge`. It is an ask only when <Phase 0.7's ask rule and its three worked pairs, pasted>; a question you cannot judge is `ask owner`.
+> It is `ask owner` when the answer changes money, data or a public contract, is hard to reverse, is the `base:` branch, reaches production,
+> sends anything to people or systems beyond the owner's repos and CI, or spends over $10 or an unknown amount; any other ask is `ask knowledge`.
 > `<Q<N> — question — triage's default>`, one per line
+
+**Owner risks.** The classes above are for an orchestrator (`adw-orchestrate.md`). A paid step's question
+states its estimated cost. A risk of the same `ask owner` kind that is no question (write access to money or
+personal records, stored data deleted or hidden, production, anything sent outside) prints on the surface as
+`⚠ owner: <reason>`, one line each. It does not block the skip test.
 
 **Skip test — after the decide pass, before the first render.** It applies to every intent, a
 `--followup` or not, at any unit count and any depth. **A script judges the four conditions, not this

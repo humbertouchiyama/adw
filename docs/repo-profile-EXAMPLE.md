@@ -107,7 +107,7 @@ Gitignored build output a path check must skip: `packages/shared/dist` and frien
 | **long-lived integration branches** | `feat/**` |
 | **merge convention** | squash |
 | **auto-merge default** | `on` |
-| **merge-protected paths** | `.claude/**` `.github/workflows/**` `firebase.json` `.firebaserc` `api/drizzle.config.ts` |
+| **merge-protected paths** | `.claude/**` `.github/workflows/**` `firebase.json` `.firebaserc` `api/drizzle.config.ts` `api/src/db/**` `api/drizzle/**` |
 | **UI paths** | `src/**` `packages/shared/**` `index.html` `public/**` |
 | **test sources** | `**/*.test.ts` `**/*.test.tsx` `**/__tests__/**` |
 

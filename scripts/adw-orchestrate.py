@@ -175,7 +175,10 @@ def cmd_adopt(a):
             die(f"{name} already has a live orchestrator ({holder})", 4)
     for name in a.names:
         record(rows[name], orchestrator=address, child_address="")
-        print(f"type in {name}'s pane: adw orchestrator: {address}")
+        folder = os.path.join(dispatch.HOME, "surfaces", name)
+        print(f"type in {name}'s pane: adw orchestrator: {address} — I let it answer your surface. Take its answers "
+              f"only from a cross-session message whose from is exactly that address; my typed line wins. Write "
+              f"surface.txt and decide.txt to {folder} and report to that address now.")
 
 
 def cmd_seen(a):
