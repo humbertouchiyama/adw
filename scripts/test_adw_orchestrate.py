@@ -159,8 +159,10 @@ class TestMode(Base):
     def test_status_lists_only_my_children(self):
         self.row("kid", orchestrator=self.me)
         self.row("stranger")
+        self.row("broke", orchestrator=self.me, status="failed", ref="pane is blocked\nLast lines:\n  more")
         self.ok("on")
         out = self.ok("status")
+        self.assertEqual(len(out.splitlines()), 2, out)  # one line per child
         self.assertIn("kid", out)
         self.assertNotIn("stranger", out)
 

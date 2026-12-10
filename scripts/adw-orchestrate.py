@@ -158,8 +158,9 @@ def cmd_status(a):
     address = need_mode()
     kids = [r for r in children().values() if r.get("orchestrator") == address]
     for r in sorted(kids, key=lambda r: r.get("ts", ""), reverse=True):
+        ref = str(r.get("ref", "")).split("\n")[0]  # a failed launch keeps the pane's last lines
         print(f"{r['name']}@{r.get('repo', '?')}  {r.get('status', '?')}  "
-              f"{r.get('child_address') or '-'}  {r.get('ref', '')}".rstrip())
+              f"{r.get('child_address') or '-'}  {ref}".rstrip())
     if not kids:
         print("no children")
 
