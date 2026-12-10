@@ -14,9 +14,9 @@ CONTINUE = os.path.join(HOOKS, "adw-continue.py")
 COMPACT = os.path.join(HOOKS, "adw-compact.py")
 
 
-def run(hook, event):
+def run(hook, event, env=None):
     p = subprocess.run([sys.executable, hook], input=json.dumps(event) if not isinstance(event, str) else event,
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, env=dict(os.environ, **(env or {})))
     assert p.returncode == 0, p.stderr
     return json.loads(p.stdout) if p.stdout.strip() else None
 
@@ -99,6 +99,44 @@ class Compact(unittest.TestCase):
     def test_other_sources_are_ignored(self):
         os.makedirs(os.path.join(self.repo, ".git", "adw-runs", "x"))
         self.assertIsNone(run(COMPACT, {"source": "startup", "cwd": self.repo}))
+
+
+class CompactOrchestrator(unittest.TestCase):
+    """The role survives a compaction: an orchestrator's mode, and an orchestrated child's one trusted sender."""
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        path = os.path.join(self.tmp, "%d.sock" % os.getpid())
+        open(path, "w").close()
+        self.me = "uds:" + path
+        self.env = {"ADW_DISPATCH_HOME": self.tmp, "ADW_SOCKS_DIR": self.tmp}
+
+    def append(self, name, row):
+        with open(os.path.join(self.tmp, name), "a") as f:
+            f.write(json.dumps(row) + "\n")
+
+    def context(self):
+        out = run(COMPACT, {"source": "compact", "cwd": self.tmp}, self.env)
+        return out and out["hookSpecificOutput"]["additionalContext"]
+
+    def test_silent_for_an_ordinary_session(self):
+        self.assertIsNone(self.context())
+
+    def test_an_orchestrator_is_told_its_role_and_children(self):
+        self.append("orchestrators.jsonl", {"address": self.me, "state": "on"})
+        self.append("ledger.jsonl", {"ts": "t", "name": "kid", "orchestrator": self.me, "status": "dispatched"})
+        text = self.context()
+        self.assertIn("adw-orchestrate.md", text)
+        self.assertIn(self.me, text)
+        self.assertIn("kid", text)
+
+    def test_a_child_is_told_the_one_sender_it_trusts(self):
+        self.append("ledger.jsonl", {"ts": "t", "name": "kid", "orchestrator": "uds:/tmp/cc-socks/1.sock",
+                                     "child_address": self.me, "brief": "/b/kid.md", "status": "dispatched"})
+        text = self.context()
+        self.assertIn("Orchestrator: uds:/tmp/cc-socks/1.sock", text)
+        self.assertIn("/b/kid.md", text)
 
 
 if __name__ == "__main__":
