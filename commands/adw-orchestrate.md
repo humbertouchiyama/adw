@@ -128,7 +128,7 @@ types it in the child's pane.
 ## 6. Watch
 
 No polling loop. Reports and idle notices wake you. A child at a permission dialog sends neither, so after
-the first launch run this once with the Bash tool's `run_in_background: true`:
+a launch, when no watch is running, run this with the Bash tool's `run_in_background: true`:
 
 ```
 python3 "$ORCH" watch --timeout 86400
@@ -138,7 +138,7 @@ python3 "$ORCH" watch --timeout 86400
   pane.** If it is its approval surface you already have its report. Else escalate (§5). Run `watch` again
   with `--ignore <name>`.
 - `lost <name>`: tell the owner, with the brief path from `status`.
-- `quiet`: run it again only while a child is `dispatched`.
+- `quiet`: no child is left, or the time ran out. Run it again only while a child is `dispatched`.
 
 ## 7. A child finishes
 

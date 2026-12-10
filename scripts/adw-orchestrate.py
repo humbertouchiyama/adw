@@ -339,10 +339,11 @@ def cmd_watch(a):
     address = need_mode()
     end = time.time() + a.timeout
     while True:
-        for name, row in sorted(children().items()):
-            if row.get("orchestrator") != address or name in a.ignore \
-                    or row.get("status") not in ("dispatched", "blocked"):
-                continue
+        running = {n: r for n, r in children().items()
+                   if r.get("orchestrator") == address and r.get("status") in ("dispatched", "blocked")}
+        if not running:
+            return print("quiet")
+        for name in sorted(set(running) - set(a.ignore)):
             status, _ = agent(name)
             if status in (None, "unknown"):
                 return print(f"lost {name}")

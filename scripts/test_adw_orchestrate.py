@@ -299,6 +299,10 @@ class TestPanes(Base):
         self.assertEqual(self.ok("watch", "--timeout", "0", states=states), "blocked kid")
         self.assertEqual(self.ok("watch", "--timeout", "0", "--ignore", "kid", states=states), "quiet")
 
+    def test_watch_ends_at_once_when_no_child_is_left(self):
+        self.row("kid", orchestrator=self.me, status="done", ref="r")
+        self.assertEqual(self.ok("watch", "--timeout", "600", states={}), "quiet")
+
     def test_watch_reports_a_lost_child(self):
         self.row("kid", orchestrator=self.me)
         self.assertEqual(self.ok("watch", "--timeout", "0", states={}), "lost kid")
