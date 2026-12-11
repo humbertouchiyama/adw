@@ -127,7 +127,9 @@ For each owner item:
 1. Print `needs you: <name> Q<n> — <question> default: <default>`. For an item 9 line, print
    `needs you: <name> approve — <the ⚠ line>`.
 2. `python3 "$ORCH" signal <name> --text "<name> Q<n>"` (`"<name> approve"` for item 9). Never put the
-   child's question text in the shell line. If it prints `the notification failed`, tell the owner.
+   child's question text in the shell line: the script reads it from `surface.txt` and titles the pane with
+   it (`Q2 Delete the log table?`), so the owner can pick the pane out of a list. If it prints
+   `the notification failed`, tell the owner.
 3. Call PushNotification with the line from step 1. If that tool is not available, the line from step 1
    is the signal: say so.
 

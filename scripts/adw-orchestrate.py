@@ -41,6 +41,8 @@ gate = load("adw_gate", "adw-gate.py")  # how a surface line reads
 
 MODE = os.path.join(dispatch.HOME, "orchestrators.jsonl")
 ANSWERS = os.path.join(dispatch.HOME, "answers")
+SURFACES = os.path.join(dispatch.HOME, "surfaces")
+TITLE_MAX = 28  # the herdr sidebar cuts a long title
 SOCKS = os.environ.get("ADW_SOCKS_DIR") or "/tmp/cc-socks"
 
 ADDRESS = re.compile(r"^uds:\S+/(\d+)\.sock$")
@@ -318,11 +320,37 @@ def agent(name):
     return dispatch.dig(data, "result", "agent", "agent_status"), dispatch.dig(data, "result", "agent", "pane_id")
 
 
+def pane_title(name, text):
+    """What a waiting pane says: the question or the risk itself, so the owner can pick it out of a list.
+    `text` is `<name> Q<n>` or `<name> approve`. The subject is read from the child's surface file: it is
+    data, so only printable characters, cut short. Anything unreadable gives `waits: <name>`."""
+    fallback = f"waits: {name}"
+    m = re.fullmatch(re.escape(name) + r" (Q\d+|approve)\b.*", text.strip())
+    if not m or not re.fullmatch(r"[A-Za-z0-9._-]+", name):
+        return fallback
+    try:
+        with open(os.path.join(SURFACES, name, "surface.txt"), encoding="utf-8", errors="replace") as f:
+            lines = gate.surface_lines(f.read())
+    except OSError:
+        return fallback
+    key = m.group(1)
+    if key == "approve":
+        risk = next(owner_risks(lines), None)
+        subject = re.sub(r"^⚠\s*(owner:)?\s*", "", risk) if risk else None
+    else:
+        subject = next((q.group(1) for l in lines for q in [re.match(rf"^{key}\s*[—–-]\s*(.+?)(?:\s+default:.*)?$", l)] if q), None)
+    subject = "".join(c for c in (subject or "") if c.isprintable()).strip()
+    if not subject:
+        return fallback
+    title = f"{key} {subject}"
+    return title if len(title) <= TITLE_MAX else title[:TITLE_MAX - 1].rstrip() + "…"
+
+
 def cmd_signal(a):
     mine(a.name, need_mode())
     _, pane = agent(a.name)
     if pane:
-        label = ["--clear-title"] if a.clear else ["--title", "waits: owner"]
+        label = ["--clear-title"] if a.clear else ["--title", pane_title(a.name, a.text)]
         dispatch.herdr("pane", "report-metadata", pane, "--source", "adw", *label)
     if a.clear:
         return print("cleared")

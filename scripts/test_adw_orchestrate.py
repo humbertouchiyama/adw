@@ -308,12 +308,49 @@ class TestPanes(Base):
         self.env["FAKE_NOTIFY_FAIL"] = "1"
         self.assertIn("notification failed", self.ok("signal", "kid", "--text", "kid Q1", states={"kid": "idle"}))
 
+    def surface(self, text, name="kid"):
+        folder = os.path.join(self.home, "surfaces", name)
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "surface.txt"), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def title(self, text, name="kid"):
+        self.ok("signal", name, "--text", text, states={name: "idle"})
+        meta = [c for c in self.herdr_calls() if c[:2] == ["pane", "report-metadata"]][-1]
+        return meta[meta.index("--title") + 1]
+
+    def test_signal_titles_the_pane_with_the_question(self):
+        self.row("kid", orchestrator=self.me)
+        self.surface("needs you  2\n  Q1 — Delete the log table? default: no\n  Q2 — Short or long? default: short\n")
+        self.assertEqual(self.title("kid Q1"), "Q1 Delete the log table?")
+        self.assertEqual(self.title("kid Q2"), "Q2 Short or long?")
+
+    def test_signal_titles_an_item_9_pane_with_the_risk(self):
+        self.row("kid", orchestrator=self.me)
+        self.surface("needs you  none\n⚠ owner: chat writes money records\n")
+        self.assertEqual(self.title("kid approve"), "approve chat writes money r…")
+
+    def test_a_long_question_is_cut_and_a_title_has_only_printable_characters(self):
+        self.row("kid", orchestrator=self.me)
+        self.surface("needs you  1\n  Q1 — \x1b]0;boom\x07Delete everything in the stored chat history table? default: no\n")
+        title = self.title("kid Q1")
+        self.assertEqual(title, "Q1 ]0;boomDelete everything…")
+        self.assertLessEqual(len(title), 28)
+        self.assertTrue(title.isprintable())
+
+    def test_a_pane_with_no_readable_question_is_titled_with_the_child(self):
+        self.row("kid", orchestrator=self.me)
+        self.assertEqual(self.title("kid Q1"), "waits: kid")  # no surface file
+        self.surface("needs you  1\n  Q2 — Another question?\n")
+        self.assertEqual(self.title("kid Q1"), "waits: kid")  # no such question
+        self.assertEqual(self.title("kid q one"), "waits: kid")  # text not in the form
+
     def test_signal_labels_the_pane_and_notifies(self):
         self.row("kid", orchestrator=self.me)
-        self.ok("signal", "kid", "--text", "Q1 needs you", states={"kid": "idle"})
+        self.ok("signal", "kid", "--text", "kid Q1 needs you", states={"kid": "idle"})
         calls = self.herdr_calls()
-        self.assertTrue(any(c[:3] == ["pane", "report-metadata", "w1:kid"] and "waits: owner" in c for c in calls), calls)
-        self.assertTrue(any(c[:2] == ["notification", "show"] and "Q1 needs you" in c for c in calls), calls)
+        self.assertTrue(any(c[:3] == ["pane", "report-metadata", "w1:kid"] and "waits: kid" in c for c in calls), calls)
+        self.assertTrue(any(c[:2] == ["notification", "show"] and "kid Q1 needs you" in c for c in calls), calls)
         self.ok("signal", "kid", "--clear", states={"kid": "idle"})
         self.assertIn("--clear-title", self.herdr_calls()[-1])
 

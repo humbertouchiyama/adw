@@ -193,7 +193,7 @@ another live orchestrator holds.
 A permission prompt does neither (§6): the herdr `blocked` state covers it.
 
 **Escalation.** One line in the orchestrator pane (child, question, default), a herdr notification, a
-"waits: owner" label on the child pane, and PushNotification.
+label on the child pane (its question or risk, cut short), and PushNotification.
 
 **Closing a pane.** Only when the child's last ledger row is `done`, its PR or report path is recorded, and
 herdr shows it `idle` or `done`. A `blocked`, `failed` or `unknown` pane stays.
