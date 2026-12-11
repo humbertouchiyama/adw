@@ -14,7 +14,7 @@ reads it through `read_profile`, so a folder works wherever a file did.
 Layout `split` writes (the §N ids never change, so every `repo-profile §N` citation stays true):
   .claude/adw/profile/shared.md   the header, §1 §2 §3 §4 §8 §10 §12 §18
   .claude/adw/profile/build.md    §5 §6 §7 §9 §11 §20 §21 §22 §23 §24
-  .claude/adw/profile/review.md   §13 §14 §15 §19
+  .claude/adw/profile/review.md   §13 §14 §15 §19 §25
   .claude/rules/adw-rules-project.md       §16 (no `paths:`: the rules apply to every session)
   .claude/rules/adw-rules-conventions.md   §17
 Exit codes: 0 ok · 1 unreadable, empty or would overwrite · 2 bad flags (argparse).
@@ -35,7 +35,7 @@ RULE_FILES = {16: "adw-rules-project.md", 17: "adw-rules-conventions.md"}
 SPLIT = {
     "shared.md": (1, 2, 3, 4, 8, 10, 12, 18),
     "build.md": (5, 6, 7, 9, 11, 20, 21, 22, 23, 24),
-    "review.md": (13, 14, 15, 19),
+    "review.md": (13, 14, 15, 19, 25),
 }
 HEADING = re.compile(r"^## §(\d+)\b", re.M)
 

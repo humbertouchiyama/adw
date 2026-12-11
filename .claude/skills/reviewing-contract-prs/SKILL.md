@@ -185,7 +185,13 @@ that no edit to this PR fixes: it needs another PR to land first, or the approac
 `incomplete` means the anchor check, a lane or the refuter `failed`, or the tests did not run, and no `Blocking` survived:
 re-run before merging. A `failed` component never allows `merge`; `skipped (delta)` is not `failed`. On a delta, an `open` earlier Blocking is a surviving `Blocking`. A PR with zero surviving
 findings still prints Coverage. **Do not post to the PR, push or edit the branch** unless the user
-asks or the argument says `apply` (step 5). When they ask to post, post this report as one `gh pr comment`.
+asks or the argument says `apply` (step 5) or `post`. When they ask to post, post this report as one `gh pr comment`.
+
+**`post`** (`/adw:build` and `/adw:pr-ready` pass it, `repo-profile §25`): add exactly one PR comment per run,
+as the last thing the run does, at every stop. With `apply` it is about the last review, after the last
+push. Its body is the line `### Code review`, the report, then the line `🔧 To fix` and under it one line
+per finding still open: `- **[Blocking]** file:line — defect` or `- **[Warning]** file:line — defect`,
+or `none`. Write it to a file and run `gh pr comment <N> --body-file <file>`.
 
 **5. Apply** (only with `apply`). `<root>` is the repo root; `<wt>` is `<root>/.claude/worktrees/review-apply-<N>`.
 A cycle fixes the report and reviews again:
@@ -200,9 +206,10 @@ A cycle fixes the report and reviews again:
    surviving `Blocking` and `Warning` in the files they name, inside `<wt>`. Leave `Refuted` alone. A
    finding no edit to this PR fixes (`do not merge`), or one that needs the owner's choice, stays: name it
    when you stop.
-4. Commit the fixes in `<wt>` (`git -C <wt> commit -am …`, plus `git -C <wt> add` for a new file). Nothing
+4. Commit the fixes in `<wt>` (`git -C <wt> commit -am "fix(review): …"`, plus `git -C <wt> add` for a new file). Nothing
    is pushed yet. Then run the gates against that commit: step 1's test command with `<wt>` as its
-   directory, again with `run_in_background: true`; `python3 <wt>/.claude/skills/reviewing-contract-prs/check-anchors.py
+   directory and `<root>/.git/adw-review/pr-<N>-apply.tests.log` as its log, again with
+   `run_in_background: true`; `python3 <wt>/.claude/skills/reviewing-contract-prs/check-anchors.py
    origin/<base> HEAD` and `python3 <wt>/scripts/check-version-bump.py origin/<base> HEAD`, both run with
    `<wt>` as the directory, so `HEAD` is the fix commit. A failing test that the PR's diff does not touch
    may be older than the PR: `BASEDIR="$(mktemp -d)" && git -C <root> archive origin/<base> | tar -x -C
@@ -221,8 +228,10 @@ A cycle fixes the report and reviews again:
 
 At most two cycles per run of this skill. After the second, stop and print the last report with what is
 still open; the owner decides. A stop after 5.3 made `<wt>` ends with `git -C <root> worktree remove <wt>`;
-if it refuses because of uncommitted edits, keep `<wt>` and print its path. A stop before 5.3 made it
-removes nothing.
+if it refuses because of uncommitted edits, keep `<wt>` and print its path. **Except** a stop with a commit
+in `<wt>` that was never pushed (a gate still fails, or `git push` is rejected because the author pushed
+meanwhile): keep `<wt>`, and print its path and `git -C <wt> rev-parse HEAD`. That commit exists nowhere
+else. A stop before 5.3 made `<wt>` removes nothing.
 
 ## Common mistakes
 

@@ -6,7 +6,7 @@
 > `python3 <plugin>/scripts/adw_profile.py split --from docs/repo-profile-EXAMPLE.md --to <your repo root>`
 > (`.claude/adw/profile/{shared,build,review}.md`, plus §16 and §17 as `.claude/rules/adw-rules-*.md`; adw-core §9
 > has the table), then replace **every** value. Keep the section numbers: the contract cites them as `repo-profile §N`
-> and the anchors §1–§18 are frozen. §19 to §24 are optional; §20 to §24 are sketched at the end.
+> and the anchors §1–§18 are frozen. §19 to §25 are optional; §20 to §25 are sketched at the end.
 
 Every repo-specific value the shared agent contract needs. One of these lives in each repo that
 runs `/adw:init`, `/adw:build`, `/adw:pr-ready` or `/adw:code-review`; the contract files themselves
@@ -18,7 +18,7 @@ The format is prose and tables, not a parsed config. The reader is an agent, so 
 more than syntax.
 
 **Section anchors are frozen** — the contract files cite `repo-profile §1`…`§18` by number, and the
-optional §19 to §24 where a profile carries them. Do not renumber. Add new sections at the end.
+optional §19 to §25 where a profile carries them. Do not renumber. Add new sections at the end.
 
 | § | Section | Read by |
 |---|---|---|
@@ -46,6 +46,7 @@ optional §19 to §24 where a profile carries them. Do not renumber. Add new sec
 | §22 | Card tracker status names (optional; absent → status is never moved) | adw-core §2/§10, adw-init Phase 0.5, adw-build Phase 0/5 |
 | §23 | Visual verify (optional; absent → no render compare and no design sign-off) | adw-build Phase 0/1/§3.2a/§3.4/§3.5/§3.6/§3.7/Phase 4/Phase 5, adw-core §6/§7, adw-init Phase 3/4 |
 | §24 | Registry files (optional; absent → every shared file is shared code) | adw-core §1.1/§4/§4.1, adw-init Phase 1, adw-build Phase 1/§3.1/§3.7/Phase 4 |
+| §25 | Own review (optional; absent → `/adw:code-review`) | pr-ready §2, adw-build §3.6 |
 
 ---
 
@@ -785,3 +786,12 @@ equals its count of `baseline` rows. Paths lists the TSVs and that Kotlin file; 
 script that merges TSV rows by key and lowers each `baselineMax` to its recount; Check is the JVM
 unit-test gate that runs the parity test. A repo can also drop the stored ceiling and have the test
 compare its count with the base's: then only the TSVs are registry paths.
+
+## §25 — Own review (optional)
+
+A repo whose pull requests need a different review names it here. **Delete the section otherwise**:
+absent → `/adw:code-review`. `pr-ready.md` §2 states what the command must do.
+
+| Role | Value |
+|---|---|
+| **review command** | the command or project skill, with its slash (`/reviewing-contract-prs`) |

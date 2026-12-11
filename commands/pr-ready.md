@@ -155,6 +155,17 @@ full, as it does when a person types this command.
 
 ### §2 Tier
 
+**A repo with its own review (`repo-profile §25`).** When the profile's §25 names a review command
+`<own>`, it replaces `/adw:code-review` everywhere in this file and in `/adw:build`; compute no tier. §3
+becomes one call, `<own> <N> post`, plus `apply` when the flag was given: no second cycle, no `since:`
+and no closure check here, because `<own>` runs its own fix cycles. The command promises: it never
+merges; it pushes only with `apply`, in commits prefixed `fix(review):`; with `post` it adds one PR
+comment per run that starts `### Code review`, lists open findings under `🔧 To fix` as
+`- **[Blocking]** …` / `- **[Warning]** …`, and so is what §5 fetches; and its report's first line says
+`merge`, `fix first`, `do not merge` or `incomplete`. `merge` → review clean. `incomplete` → `REVIEW NOT
+COMPLETE` (below). `fix first` or `do not merge` → run §4 anyway, then `blocked` with the open findings.
+Wherever a default line says `/adw:code-review <N> <tier> apply`, print `<own> <N> post apply`.
+
 Compute `<tier>` (`light` | `full` | `panel`) yourself from `/adw:code-review`'s own Phase 3 scoring
 table, its three ranges and its size floor (more than 15 changed files that map to a `repo-profile §13` layer → `panel`), applied to the **code** diff only — score
 `git diff --stat $BASE...origin/<headRefName> -- <repo-profile §2 artifact exclusion pathspec>`.

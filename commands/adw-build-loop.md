@@ -186,7 +186,8 @@ this session never does, each measured on five runs 2026-09-10..12 (Plantoes-app
   **Phase 4's composition read is the deliberate exception** — the `git show --cc` /
   `git merge-file` replay of a hand-resolved merge is the orchestrator's own act and is read
   by the one who did it (the #853 rule there); this bullet scopes per-PR findings only.
-- **It never runs `/adw:code-review` or `/adw:pr-ready` in its own window, and never reads them.** 3.4 and
+- **It never runs `/adw:code-review` or `/adw:pr-ready` in its own window, and never reads them** (a
+  `repo-profile §25` review is the one exception: §3.6). 3.4 and
   3.6 each dispatch a driver. The stretch from the 3.4 dispatch to the verdict was 31–62% of
   orchestrator cost on the four runs with a per-turn attribution, and the three review contracts
   it loads (~100k bytes) then rode along on every later turn.
@@ -961,6 +962,12 @@ if a PR's review did not run `/adw:code-review`, say so on the report. Prefer fi
 the scope over hand-rolling a replacement — and if a
 diff genuinely needs a lens `/adw:code-review` lacks, that belongs in `code-review.md`, where the
 next run inherits it.
+
+**A repo with its own review (`repo-profile §25`, `pr-ready.md` §2).** That command replaces
+`/adw:code-review` here. This session runs it itself, `<own> <N> post apply`, at the top level and not
+inside the driver, because such a command may dispatch its own lanes and need the top level. Then
+dispatch the driver with `pr-ready.md` §4 and §5 only, §3 left out of its brief, and the review's verdict
+line handed in. It is the one case where this session runs the review in its own window.
 
 adw-build always passes `apply` — the recorded push-consent carve-out, and NEVER merge
 consent — and adds:

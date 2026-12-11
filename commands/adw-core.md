@@ -7,7 +7,7 @@ description: "Shared ADW contract — spec headers, naming, depth ladder, packag
 **This file ships in the ADW plugin, not in this repo** (§9). It is repo-agnostic:
 every command, path, branch and gate it needs is declared per-repo in the consuming repo's
 `<profile>`, cited throughout as `repo-profile §N` against frozen anchors §1–§18,
-plus six optional ones a profile may omit: §19 (code-review lanes), §20 (visual port loop, §3),
+plus seven optional ones a profile may omit: §25 (own review, `pr-ready.md` §2), §19 (code-review lanes), §20 (visual port loop, §3),
 §21 (app smoke, adw-build §3.8), §22 (card tracker, §10), §23 (visual verify, adw-build §3.2a) and
 §24 (registry files, §4.1).
 Both `/adw:init` and `/adw:build` read that file at their Phase 0 alongside this one — it is not
@@ -789,7 +789,7 @@ because both decisions are invisible after the fact, and each is the labelled sa
 next run's analysis needs:
 
 - **`note review #NNN — <what ran instead>`**, once per PR whose review did not go through
-  `/adw:code-review` (adw-build §3.6). The review path is a contract with adjudication tiers, a
+  `/adw:code-review`, or through the `repo-profile §25` command where the profile names one (adw-build §3.6). The review path is a contract with adjudication tiers, a
   calibration loop and §7 safety stops; a hand-rolled fan-out of review subagents produces
   findings but none of that, and it reads as "reviewed" on every other surface. On the
   `team-active-seat-model` run `/adw:code-review` was invoked on 3 of 7 PRs; the other 4 were
@@ -1088,11 +1088,11 @@ citation `repo-profile §N` names the section whichever file holds it. Where eac
 |---|---|
 | `shared.md` | the header, §1 identity and layout, §2 paths, §3 branches, §4 worktree provisioning, §8 blast-radius paths, §10 environment faults, §12 running a single test, §18 disposable state |
 | `build.md` | §5 gates, §6 layer map, §7 gate files, §9 CI coverage, §11 trap domains, §20 visual port loop, §21 app smoke, §22 card tracker, §23 visual verify, §24 registry files |
-| `review.md` | §13 review layers, §14 risk scoring, §15 review emphasis, §19 review angles |
+| `review.md` | §13 review layers, §14 risk scoring, §15 review emphasis, §19 review angles, §25 own review |
 | `.claude/rules/adw-rules-project.md`, `adw-rules-conventions.md` | §16 project rule tables, §17 convention doc routing |
 
 **What is still per-repo.** The profile, authored in the consuming repo and never shipped by the plugin.
-Every file above cites it as `repo-profile §N` with frozen anchors §1–§18 (§19, §20, §21, §22, §23 and §24 optional). A contract file that
+Every file above cites it as `repo-profile §N` with frozen anchors §1–§18 (§19, §20, §21, §22, §23, §24 and §25 optional). A contract file that
 needs a value which could differ between two repos is wrong: the value belongs in the profile. The
 failing test is always the same — could this exact sentence be true in a repo with a different
 stack? If not, it names a value, and the value moves.
