@@ -42,7 +42,7 @@ to no product. Repositories that run ADW enable it as a Claude Code plugin; they
 | `skills/` | The seven entry skills: `/adw:init`, `/adw:build`, `/adw:dispatch`, `/adw:orchestrate`, `/adw:cleanup`, `/adw:pr-ready`, `/adw:code-review`. Each prints the plugin identity and tells the session which `commands/` file to read in full. |
 | `scripts/adw_profile.py` | The profile loader: `read_profile` joins a profile folder (or the single legacy file) for the scripts that parse it by section; `path`, `list` and `split` for a session and for the one-time cut. |
 | `scripts/adw-contract.py` | Prints the plugin root, its version and the commit it came from: the run's `CONTRACT_SHA`. |
-| `scripts/check-version-bump.py` | Fails a PR that changes a file the plugin ships without raising `version` in `plugin.json`. Run by `reviewing-contract-prs`. |
+| `scripts/check-version-bump.py` | Fails a PR that changes a file the plugin ships without raising `version` in `plugin.json`. Run by `reviewing-contract-prs` and by CI. |
 | `.claude/skills/reviewing-contract-prs/` | The skill that reviews a PR to this repo: an anchor checker, the version check and the test suite, three review lanes and one refuter on the first review, then one delta lane, one report; `apply` fixes and reviews again. |
 | `.github/workflows/checks.yml` | Runs the test suite, the anchor check and the version check on every PR. |
 

@@ -102,7 +102,7 @@ class Checker(Case):
         self.commit({}, append=[("commands/cleanup.md", "Read `repo-profile §19`.\n")], branch="main")
         self.pr(("README.md", "Read `repo-profile §19`, stop if absent.\n"))
         code, out = self.check()
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 0)  # an OPTIONAL anchor's NEW line is the reviewer's call, not a red check
         self.assertIn("NEW  repo-profile §19 does not resolve  <- README.md:2", out)
         self.assertIn("OPT  repo-profile §19 does not resolve  <- commands/cleanup.md", out)
 

@@ -14,9 +14,15 @@ CONTINUE = os.path.join(HOOKS, "adw-continue.py")
 COMPACT = os.path.join(HOOKS, "adw-compact.py")
 
 
+# No hook test reads this machine's dispatch ledger or session sockets: an orchestrated session running the
+# suite would otherwise get its own role note from adw-compact.py.
+ISOLATED = tempfile.mkdtemp(prefix="adw-hooks-test-")
+
+
 def run(hook, event, env=None):
+    env = {**os.environ, "ADW_DISPATCH_HOME": ISOLATED, "ADW_SOCKS_DIR": ISOLATED, **(env or {})}
     p = subprocess.run([sys.executable, hook], input=json.dumps(event) if not isinstance(event, str) else event,
-                       capture_output=True, text=True, env=dict(os.environ, **(env or {})))
+                       capture_output=True, text=True, env=env)
     assert p.returncode == 0, p.stderr
     return json.loads(p.stdout) if p.stdout.strip() else None
 
