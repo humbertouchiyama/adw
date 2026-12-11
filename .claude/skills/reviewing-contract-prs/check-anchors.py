@@ -9,7 +9,8 @@ branch fixed after the PR branched is not charged to the PR. Prints citations th
 not resolve at <head-ref>, split into NEW (the citing line is not at the merge-base)
 and OLD (it is). A line the PR rewords counts as new. Every citing site is printed.
 Old sites of an anchor in OPTIONAL print as OPT; a new site of it is still NEW.
-Exit 1 if any NEW. Exit 2 if the check could not run: unreadable ref, no contract
+Exit 1 if any NEW line names an anchor outside OPTIONAL (a NEW line of an OPTIONAL anchor is
+judged by the reviewer, who reads whether the citing line carries its fallback). Exit 2 if the check could not run: unreadable ref, no contract
 files, no merge-base, bad usage.
 
 Forms it reads: `<file> §N`, `<file> §N.M`, `<file> §N/§M`, `<file> Phase N[.M][a]`,
@@ -153,7 +154,7 @@ def main():
             print(f"{label}  {key} {num} does not resolve  <- {', '.join(where)}")
     if not head:
         print("all parsed citations resolve")
-    sys.exit(1 if new else 0)
+    sys.exit(1 if any(k not in OPTIONAL for k in new) else 0)
 
 
 if __name__ == "__main__":

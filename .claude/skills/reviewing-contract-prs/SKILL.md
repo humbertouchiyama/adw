@@ -1,7 +1,7 @@
 ---
 name: reviewing-contract-prs
 description: Use when reviewing, critiquing, refuting or approving a pull request to the adw repository (commands/*.md, skills/, hooks/, docs/), or before merging any change to the ADW prose contract. Use this, not /adw:code-review or code-review:code-review, for adw PRs; for a PR in a consuming repo use /adw:code-review.
-argument-hint: "<PR number or URL>"
+argument-hint: "<PR number or URL> [apply]"
 ---
 
 # Reviewing contract PRs
@@ -14,8 +14,9 @@ well argued?" It is: **what does an agent do when it executes this text word for
 does every other file still say?**
 
 One reviewer reading the diff tends to find one instance of a defect and stop. Nothing makes it
-sweep the class, check the other open PRs, resolve anchors, or attack its own findings. This skill
-makes each of those a separate, required step.
+sweep the class, check the other open PRs, resolve anchors, run the tests, or attack its own findings.
+This skill makes each of those a separate, required step. With `apply` it also fixes what it found and
+reviews again (step 5).
 
 ## Procedure
 
@@ -24,7 +25,8 @@ in the background and each completion arrives as a notification: dispatch, end y
 only when every dispatched agent has reported. Never poll.
 
 **1. Setup.** From inside the adw repo. `<skill dir>` is the base directory shown when this skill
-loads. `<N>` is the PR number in the skill's argument: strip a leading `#`, or take it from a URL.
+loads. `<N>` is the PR number in the skill's argument: strip a leading `#`, or take it from a URL. The
+word `apply` anywhere in the argument turns on step 5.
 
 ```bash
 git fetch -q origin '+refs/pull/*/head:refs/remotes/pr/*'
@@ -40,6 +42,24 @@ PRDIR="$(mktemp -d)" && git archive pr/<N> | tar -x -C "$PRDIR" && echo "pr dir:
 python3 <skill dir>/check-anchors.py origin/<base> pr/<N>
 python3 scripts/check-version-bump.py origin/<base> pr/<N>
 ```
+
+Then start the test suite on the PR head (two to three minutes) with the Bash tool's
+`run_in_background: true`, so the lanes run beside it. It also runs the anchor checker's own tests,
+through `scripts/test_check_anchors_skill.py`:
+
+```bash
+cd "<pr dir>" && python3 -m unittest discover -s scripts -p 'test_*.py' > "<pr dir>.tests.log" 2>&1; echo "tests exit $?"
+```
+
+Dispatch step 2 without waiting for it; its completion arrives as a notification like a lane's. Read
+the log's `Ran <n> tests` line and its last line:
+
+- No `Ran` line: the suite did not run (a failed `cd`, no `python3`). That is no finding. Coverage says
+  `tests did not run`, and the verdict can be no better than `incomplete`.
+- Exit 0: Coverage says `tests <n> OK`, plus `, <k> skipped` when the last line says `skipped=<k>`.
+- Any other exit: a `Blocking` finding that names each `FAIL:` and `ERROR:` line of the log. Coverage
+  says `tests <n> run, <f> failed`. A failed test is a gate result like a `NEW` anchor line: it skips the
+  refuter.
 
 On any `STALE` line, run the first two lines and the loop once more. If it persists, stop: no lane
 may read a head that is not the PR head. `<pr dir>` below is the printed `$PRDIR`. `<M>` is each
@@ -60,12 +80,13 @@ anchor. Neither is a finding. Print both under Coverage.
 
 **Cost rule.** A full review (three lanes, refuter) runs once per PR: 4 to 6 agents. Every later
 review of the same PR is a **delta review**, and it needs a base. The base is the `reviewed <sha>`
-in the header of the newest report on the PR (`gh pr view <N> --comments`) or a sha the user
-names. With neither, run the full review. Run a full review again only when the user says so, or
+in the header of the newest report on the PR (`gh pr view <N> --comments`), the report file an
+`apply` cycle wrote (step 5), or a sha the user names. With none, run the full review. Inside an `apply`
+run the re-review is always a delta. Otherwise run a full review again only when the user says so, or
 when the fix commits are more than half of the PR (`git diff --shortstat <sha>..pr/<N>` against
 `git diff --shortstat origin/<base>...pr/<N>`, insertions plus deletions).
 
-A delta review runs step 1 whole (the anchor check and the open-PR loop still run), then ONE lane
+A delta review runs step 1 whole (the anchor check, the tests and the open-PR loop still run), then ONE lane
 and no others: `general-purpose`, `model: sonnet`, brief from step 2, lane label `delta`. Its
 question is: "(1) For each Blocking in the last report, is it fixed at the PR head? One line each:
 `fixed` or `open`, with `file:line`. (2) For each rule the new commits (`git diff <sha>..pr/<N>`)
@@ -111,7 +132,7 @@ line added at the end that names what was wrong: `Your last return <had no VERDI
 PRS CHECKED: line | said VERDICT: does not hold with no claim line | ended in an error: <the
 error>>. End your report as the brief says.` If it fails again, Coverage says `failed` for it.
 
-**3. Refute.** After all lanes have reported, number every claim: `P1`, `P2`, … for defects and
+**3. Refute.** After all lanes and the test run have reported, number every claim: `P1`, `P2`, … for defects and
 `N1`, … for assurances. Merge duplicates across lanes first. **Never hand over the lane's
 reasoning.** Hand over as `POSITIVE | P<n> | file:line | consequence`: every lane claim, `Warning`s
 included, and every `stale` or `missing` row of lane A's table. Hand over as `NEGATIVE | N<n> |
@@ -153,7 +174,7 @@ Warning
 Refuted (<n>)
 - file:line — claim — the line that breaks it
 Coverage
-- anchors: <n> NEW, <n> OLD, <n> OPT (output lines of check-anchors.py), or `failed` · lanes: A <ran|failed> B <ran|failed> C <ran|failed> (a delta prints `delta <ran|failed>`, and B, C `skipped (delta)`) · version bump <ok|missing|failed> · refuter <ran|failed> · open PRs checked: <lane C's or the delta lane's PRS CHECKED line, or `none: failed`>
+- anchors: <n> NEW, <n> OLD, <n> OPT (output lines of check-anchors.py), or `failed` · lanes: A <ran|failed> B <ran|failed> C <ran|failed> (a delta prints `delta <ran|failed>`, and B, C `skipped (delta)`) · version bump <ok|missing|failed> · tests <<n> OK[, <k> skipped] | <n> run, <f> failed | did not run> · refuter <ran|failed> · open PRs checked: <lane C's or the delta lane's PRS CHECKED line, or `none: failed`>
 - OLD and OPT lines: <the lines from check-anchors.py, verbatim, or none>
 - unverified claims in the PR body: <lane C's UNVERIFIED line, or `none: C failed`; `not checked (delta)` on a delta>
 ```
@@ -161,10 +182,47 @@ Coverage
 `merge` means no `Blocking` survived and nothing `failed`. `fix first` means at least one
 `Blocking` survived and an edit to this PR fixes it. `do not merge` means a `Blocking` survived
 that no edit to this PR fixes: it needs another PR to land first, or the approach is wrong.
-`incomplete` means the anchor check, a lane or the refuter `failed` and no `Blocking` survived:
+`incomplete` means the anchor check, a lane or the refuter `failed`, or the tests did not run, and no `Blocking` survived:
 re-run before merging. A `failed` component never allows `merge`; `skipped (delta)` is not `failed`. On a delta, an `open` earlier Blocking is a surviving `Blocking`. A PR with zero surviving
 findings still prints Coverage. **Do not post to the PR, push or edit the branch** unless the user
-asks. When they ask to post, post this report as one `gh pr comment`.
+asks or the argument says `apply` (step 5). When they ask to post, post this report as one `gh pr comment`.
+
+**5. Apply** (only with `apply`). `<root>` is the repo root; `<wt>` is `<root>/.claude/worktrees/review-apply-<N>`.
+A cycle fixes the report and reviews again:
+
+1. Stop and print the report when no `Blocking` or `Warning` survived, or the verdict is `incomplete`.
+   A `merge` verdict with Warnings left goes on. Never merge: the owner merges every PR to this repo.
+2. `mkdir -p <root>/.git/adw-review`, write the report to `<root>/.git/adw-review/pr-<N>-<short sha>.md`
+   (inside `.git`, so no checkout sees it) and print its path.
+3. If `gh pr view <N> --json isCrossRepository` says `true`, stop: `apply` never pushes to a fork. If
+   `<wt>` already exists, an earlier run left it: stop and print its path, for the owner to inspect. Else
+   `git -C <root> worktree add --detach <wt> pr/<N>` (never the PR author's worktree) and fix every
+   surviving `Blocking` and `Warning` in the files they name, inside `<wt>`. Leave `Refuted` alone. A
+   finding no edit to this PR fixes (`do not merge`), or one that needs the owner's choice, stays: name it
+   when you stop.
+4. Commit the fixes in `<wt>` (`git -C <wt> commit -am …`, plus `git -C <wt> add` for a new file). Nothing
+   is pushed yet. Then run the gates against that commit: step 1's test command with `<wt>` as its
+   directory, again with `run_in_background: true`; `python3 <wt>/.claude/skills/reviewing-contract-prs/check-anchors.py
+   origin/<base> HEAD` and `python3 <wt>/scripts/check-version-bump.py origin/<base> HEAD`, both run with
+   `<wt>` as the directory, so `HEAD` is the fix commit. A failing test that the PR's diff does not touch
+   may be older than the PR: `BASEDIR="$(mktemp -d)" && git -C <root> archive origin/<base> | tar -x -C
+   "$BASEDIR" && cd "$BASEDIR" && python3 -m unittest discover -s scripts -p '<that test file>'`. If it
+   fails there too, it is not this PR's: stop, push nothing, and name it. Any other failing gate gets at
+   most two more fix attempts, each committed in `<wt>` and checked again; if it still fails, stop, push
+   nothing, and name it.
+5. `git -C <wt> push origin HEAD:<branch>`, where `<branch>` is what step 1's open-PR loop printed for
+   `#<N>`. Never force-push. A PR body claim the fix changes is edited with `gh pr edit <N> --body-file`.
+6. Run a delta review (step 1 whole, the delta lane, step 3, step 4) with the head reviewed before the
+   fixes as its base. Add one line to the end of the delta lane's brief: `The last report is <the file
+   from 5.2>.` A `STALE` line right after the push is GitHub's ref catching up: run the fetch and the loop
+   up to three times before you stop.
+7. `git -C <root> worktree remove <wt>`. That is one cycle; the next one makes its worktree afresh at the
+   new head.
+
+At most two cycles per run of this skill. After the second, stop and print the last report with what is
+still open; the owner decides. A stop after 5.3 made `<wt>` ends with `git -C <root> worktree remove <wt>`;
+if it refuses because of uncommitted edits, keep `<wt>` and print its path. A stop before 5.3 made it
+removes nothing.
 
 ## Common mistakes
 

@@ -4,6 +4,7 @@ import os
 import shutil
 import stat
 import subprocess
+import unittest
 from datetime import datetime, timezone
 
 from adw_analyze.testkit import TmpCase
@@ -269,6 +270,7 @@ class Weekly(TmpCase):
         local = subprocess.run(["git", "-C", self.reports, "log", "--format=%s"], capture_output=True, text=True).stdout
         self.assertEqual(local.split(), ["init"])
 
+    @unittest.skipUnless(shutil.which("plutil"), "the launchd plist is checked with plutil, which only macOS has")
     def test_install_and_uninstall(self):
         r = self.run_wrapper("--install")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
