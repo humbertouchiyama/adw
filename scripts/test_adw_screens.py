@@ -71,6 +71,7 @@ def png(path: str, w: int, h: int) -> None:
                 + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
 
 
+@unittest.skipUnless(shutil.which("sips"), "adw-screens.py scales with sips, which only macOS has")
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp())
