@@ -43,7 +43,8 @@ to no product. Repositories that run ADW enable it as a Claude Code plugin; they
 | `scripts/adw_profile.py` | The profile loader: `read_profile` joins a profile folder (or the single legacy file) for the scripts that parse it by section; `path`, `list` and `split` for a session and for the one-time cut. |
 | `scripts/adw-contract.py` | Prints the plugin root, its version and the commit it came from: the run's `CONTRACT_SHA`. |
 | `scripts/check-version-bump.py` | Fails a PR that changes a file the plugin ships without raising `version` in `plugin.json`. Run by `reviewing-contract-prs`. |
-| `.claude/skills/reviewing-contract-prs/` | The skill that reviews a PR to this repo: an anchor checker, three review lanes and one refuter on the first review, then one delta lane, one report. |
+| `.claude/skills/reviewing-contract-prs/` | The skill that reviews a PR to this repo: an anchor checker, the version check and the test suite, three review lanes and one refuter on the first review, then one delta lane, one report; `apply` fixes and reviews again. |
+| `.github/workflows/checks.yml` | Runs the test suite, the anchor check and the version check on every PR. |
 
 ## The split
 
@@ -208,8 +209,10 @@ change everywhere at once.
 These files are prose contracts. No linter reads them; a script only resolves their `§N`
 citations. What has actually caught defects is a fresh subagent, read-only, prompted to **refute**
 the change rather than approve it. Passes like this have found blocking defects. Run one:
-`/reviewing-contract-prs <PR number>` runs the whole procedure: an anchor check, three review
-lanes, and a refuter that attacks their findings. A later review of the same PR runs one delta lane.
+`/reviewing-contract-prs <PR number>` runs the whole procedure: an anchor check, the version check,
+the test suite, three review lanes, and a refuter that attacks their findings. A later review of the same
+PR runs one delta lane. With `apply` it also fixes what survived, pushes, and reviews again, at most twice;
+it never merges. GitHub runs the tests and both checks on every PR (`.github/workflows/checks.yml`).
 
 Every PR that changes what the plugin ships raises `version` in `.claude-plugin/plugin.json` (see
 "Installing it as a plugin"); `python3 scripts/check-version-bump.py origin/main HEAD` says whether
