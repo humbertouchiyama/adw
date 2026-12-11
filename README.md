@@ -43,7 +43,7 @@ to no product. Repositories that run ADW enable it as a Claude Code plugin; they
 | `scripts/adw_profile.py` | The profile loader: `read_profile` joins a profile folder (or the single legacy file) for the scripts that parse it by section; `path`, `list` and `split` for a session and for the one-time cut. |
 | `scripts/adw-contract.py` | Prints the plugin root, its version and the commit it came from: the run's `CONTRACT_SHA`. |
 | `scripts/check-version-bump.py` | Fails a PR that changes a file the plugin ships without raising `version` in `plugin.json`. Run by `reviewing-contract-prs` and by CI. |
-| `.claude/skills/reviewing-contract-prs/` | The skill that reviews a PR to this repo: an anchor checker, the version check and the test suite, three review lanes and one refuter on the first review, then one delta lane, one report; `apply` fixes and reviews again. |
+| `.claude/skills/reviewing-contract-prs/` | The skill that reviews a PR to this repo: an anchor checker, the version check and the test suite, three review lanes and one refuter on the first review, then one delta lane, one report; `apply` fixes and reviews again; `post` puts the report on the PR. |
 | `.github/workflows/checks.yml` | Runs the test suite, the anchor check and the version check on every PR. |
 
 ## The split
@@ -153,8 +153,8 @@ docs/repo-profile-EXAMPLE.md --to .` cuts it into the layout below, and you repl
 are anchors and must not be renumbered. A contract file that cites a section your profile does not answer will stop
 the run, which is the intended failure. The optional §19, §20, §21, §22, §23, §24 and §25 are the exception: a profile may
 omit them, and `code-review.md` (§19), `adw-core.md` §2 (§20), `adw-build-smoke.md` §3.8 (§21), `adw-core.md` §10
-(§22), `adw-build-visual.md` §3.2a (§23), `adw-core.md` §4.1 (§24) and `pr-ready.md` §2 (§25) say what the absence does. This repo has its
-own profile there: its review is `reviewing-contract-prs`, and nothing auto-merges.
+(§22), `adw-build-visual.md` §3.2a (§23), `adw-core.md` §4.1 (§24) and `pr-ready.md` §2 (§25) say what the absence does. This repo's own
+profile is in `.claude/adw/profile/`: its review is `reviewing-contract-prs`, and nothing auto-merges.
 
 ### The profile layout
 

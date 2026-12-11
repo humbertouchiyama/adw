@@ -1,7 +1,7 @@
 ---
 name: reviewing-contract-prs
 description: Use when reviewing, critiquing, refuting or approving a pull request to the adw repository (commands/*.md, skills/, hooks/, docs/), or before merging any change to the ADW prose contract. Use this, not /adw:code-review or code-review:code-review, for adw PRs; for a PR in a consuming repo use /adw:code-review.
-argument-hint: "<PR number or URL> [apply]"
+argument-hint: "<PR number or URL> [apply] [post]"
 ---
 
 # Reviewing contract PRs
@@ -26,7 +26,7 @@ only when every dispatched agent has reported. Never poll.
 
 **1. Setup.** From inside the adw repo. `<skill dir>` is the base directory shown when this skill
 loads. `<N>` is the PR number in the skill's argument: strip a leading `#`, or take it from a URL. The
-word `apply` anywhere in the argument turns on step 5.
+word `apply` anywhere in the argument turns on step 5, and `post` turns on the comment (step 4).
 
 ```bash
 git fetch -q origin '+refs/pull/*/head:refs/remotes/pr/*'
@@ -81,7 +81,8 @@ anchor. Neither is a finding. Print both under Coverage.
 **Cost rule.** A full review (three lanes, refuter) runs once per PR: 4 to 6 agents. Every later
 review of the same PR is a **delta review**, and it needs a base. The base is the `reviewed <sha>`
 in the header of the newest report on the PR (`gh pr view <N> --comments`), the report file an
-`apply` cycle wrote (step 5), or a sha the user names. With none, run the full review. Inside an `apply`
+`apply` cycle wrote (step 5), or a sha the user names. A report in which a lane or the refuter `failed`
+is no base: take the newest one without. With none, run the full review. Inside an `apply`
 run the re-review is always a delta. Otherwise run a full review again only when the user says so, or
 when the fix commits are more than half of the PR (`git diff --shortstat <sha>..pr/<N>` against
 `git diff --shortstat origin/<base>...pr/<N>`, insertions plus deletions).
@@ -187,8 +188,8 @@ re-run before merging. A `failed` component never allows `merge`; `skipped (delt
 findings still prints Coverage. **Do not post to the PR, push or edit the branch** unless the user
 asks or the argument says `apply` (step 5) or `post`. When they ask to post, post this report as one `gh pr comment`.
 
-**`post`** (`/adw:build` and `/adw:pr-ready` pass it, `repo-profile §25`): add exactly one PR comment per run,
-as the last thing the run does, at every stop. With `apply` it is about the last review, after the last
+**`post`** (`/adw:build` and `/adw:pr-ready` pass it, `repo-profile §25`): a run that reached step 4 adds
+exactly one PR comment, as the last thing it does. A run that stopped earlier posts nothing. With `apply` it is about the last review, after the last
 push. Its body is the line `### Code review`, the report, then the line `🔧 To fix` and under it one line
 per finding still open: `- **[Blocking]** file:line — defect` or `- **[Warning]** file:line — defect`,
 or `none`. Write it to a file and run `gh pr comment <N> --body-file <file>`.
@@ -215,9 +216,11 @@ A cycle fixes the report and reviews again:
    may be older than the PR: `BASEDIR="$(mktemp -d)" && git -C <root> archive origin/<base> | tar -x -C
    "$BASEDIR" && cd "$BASEDIR" && python3 -m unittest discover -s scripts -p '<that test file>'`. If it
    fails there too, it is not this PR's: stop, push nothing, and name it. Any other failing gate gets at
-   most two more fix attempts, each committed in `<wt>` and checked again; if it still fails, stop, push
+   most two more fix attempts, each committed in `<wt>` with the same `fix(review):` prefix and checked again; if it still fails, stop, push
    nothing, and name it.
-5. `git -C <wt> push origin HEAD:<branch>`, where `<branch>` is what step 1's open-PR loop printed for
+5. With `post`, first run `git -C <wt> diff --name-only pr/<N> HEAD`. When it names a path of
+   `repo-profile §8` (this repo: `.claude/adw/profile/shared.md`), push nothing and stop: the findings stay
+   open. Else `git -C <wt> push origin HEAD:<branch>`, where `<branch>` is what step 1's open-PR loop printed for
    `#<N>`. Never force-push. A PR body claim the fix changes is edited with `gh pr edit <N> --body-file`.
 6. Run a delta review (step 1 whole, the delta lane, step 3, step 4) with the head reviewed before the
    fixes as its base. Add one line to the end of the delta lane's brief: `The last report is <the file
@@ -229,8 +232,8 @@ A cycle fixes the report and reviews again:
 At most two cycles per run of this skill. After the second, stop and print the last report with what is
 still open; the owner decides. A stop after 5.3 made `<wt>` ends with `git -C <root> worktree remove <wt>`;
 if it refuses because of uncommitted edits, keep `<wt>` and print its path. **Except** a stop with a commit
-in `<wt>` that was never pushed (a gate still fails, or `git push` is rejected because the author pushed
-meanwhile): keep `<wt>`, and print its path and `git -C <wt> rev-parse HEAD`. That commit exists nowhere
+in `<wt>` that was never pushed (a gate still fails, a `repo-profile §8` path under `post`, or `git push` is
+rejected because the author pushed meanwhile): keep `<wt>`, and print its path and `git -C <wt> rev-parse HEAD`. That commit exists nowhere
 else. A stop before 5.3 made `<wt>` removes nothing.
 
 ## Common mistakes

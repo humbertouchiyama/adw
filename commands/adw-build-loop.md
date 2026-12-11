@@ -870,6 +870,17 @@ against the base (step 2 and 3 of the merge gate).
 
 ### 3.6 Review loop — dispatched, never run in this session
 
+**A repo with its own review (`repo-profile §25`).** One thing differs, for every PR this section
+reviews, the final PR included. Before the driver, this session runs the review itself,
+`<own> <N> post apply`, at the top level, because such a command may dispatch its own agents. Then
+dispatch the driver below as written, with one line added to its brief: `REVIEW: <the report's first
+line>`, or `REVIEW: incomplete` when the call gave no report. The driver's `/adw:pr-ready` reads that line
+and runs no review (`pr-ready.md` §2). This session keeps what the driver cannot see: it records a
+review boundary row before and after the call (`date +%s`, the pushed head, the PR state, the last gate
+exit-code vector), counts one review cycle per call (`review n/2`), takes the `review` duration from
+those rows, and writes the tier as `own`. Wherever `/adw:build` names `/adw:code-review <N> <tier>
+apply`, it names `<own> <N> post apply` in that repo.
+
 **Dispatch ONE `model: sonnet` review driver per PR** (adw-core §8's Drive row). Its brief
 carries "wait for every agent you dispatch by `review-core.md` §10, never by polling, and end every
 brief you write with `review-core.md` §11's lines" (for a port
@@ -950,8 +961,8 @@ run did it four times). What only this session knows — `BASE`/`PASS`/`REF`, th
 `verify`, the cycle counters, the evidence block, the chain — is what the brief carries in
 and the return carries out.
 
-**`/adw:code-review <N> <tier> apply` IS the review. Dispatching your own review subagents is
-not a substitute for it, and not a supplement to it.** `/adw:code-review` carries the §3.1
+**`/adw:code-review <N> <tier> apply` IS the review (in a `repo-profile §25` repo, `<own>` is, above).
+Dispatching your own review subagents is not a substitute for it, and not a supplement to it.** `/adw:code-review` carries the §3.1
 adjudication bar, the `.agent/review-calibration.md` loop, the §7 safety stops and the
 `fix(review):` commit discipline the cycle counter is recovered from; a hand-authored fan-out
 of review agents returns findings and none of that, while every downstream surface still
@@ -962,12 +973,6 @@ if a PR's review did not run `/adw:code-review`, say so on the report. Prefer fi
 the scope over hand-rolling a replacement — and if a
 diff genuinely needs a lens `/adw:code-review` lacks, that belongs in `code-review.md`, where the
 next run inherits it.
-
-**A repo with its own review (`repo-profile §25`, `pr-ready.md` §2).** That command replaces
-`/adw:code-review` here. This session runs it itself, `<own> <N> post apply`, at the top level and not
-inside the driver, because such a command may dispatch its own lanes and need the top level. Then
-dispatch the driver with `pr-ready.md` §4 and §5 only, §3 left out of its brief, and the review's verdict
-line handed in. It is the one case where this session runs the review in its own window.
 
 adw-build always passes `apply` — the recorded push-consent carve-out, and NEVER merge
 consent — and adds:

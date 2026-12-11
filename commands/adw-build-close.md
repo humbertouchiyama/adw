@@ -161,7 +161,8 @@ whole class; the unbounded one is what gets skipped.
 
 So gate the consent request on the mechanism, not on intent — **print `/adw:pr-ready` §5's
 count for the final PR on the run-report line; `0` → `blocked`, never `ready`,** with
-`default: run /adw:code-review <N> <tier> apply on the composition, then re-run /adw:build <slug>`.
+`default: run /adw:code-review <N> <tier> apply on the composition, then re-run /adw:build <slug>`
+(a `repo-profile §25` repo names `<own> <N> post apply`, §3.6).
 The final PR is reviewed through §3.6's driver, so its return carries §5's open-findings lines:
 any `open:`, `fetch failed` or `NOT RUN` → `blocked` the same way, with `/adw:pr-ready`'s own default
 (§3.6's exception).

@@ -2375,3 +2375,17 @@ cited about 250 times) becomes a folder, and the `§N` ids stay, so no citation 
   it through `adw_profile.read_profile`, which takes a folder or the old single file, so a repo can migrate on its own
   schedule. `adw-merge-gate` also reads the profile at the PR's base branch from GitHub (folder listing first, file
   second). The other three scripts the plan named never read the profile file; they take values as flags.
+
+### 2026-12-11 — a repo can name its own review (plugin version 2.5.0)
+
+A new entry; nothing above is rewritten. ADW now runs on its own repo, where `/adw:code-review` is the wrong
+reviewer: the PR is prose that agents execute, and `reviewing-contract-prs` reviews it.
+
+- **§25, optional.** `repo-profile §25` names a review command; `review.md` holds it. The rules for that
+  command are in one place, `pr-ready.md` §2.
+- **The build session runs it, not the driver.** `/adw:code-review` runs inside a driver to keep the
+  review out of the orchestrator's window. A command that dispatches its own agents needs the top level, so
+  this one case runs there and hands the driver the report's first line. The cost of that window is not
+  measured.
+- **A verdict counts for one head.** `merge` counts only when the reviewed sha is the verified head.
+- **This repo.** Auto-merge is `off`: the owner merges every PR.

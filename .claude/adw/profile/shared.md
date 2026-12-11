@@ -50,7 +50,8 @@ in a file or a PR.
 
 ## §8 — Blast-radius paths
 
-`hooks/**` · `.claude-plugin/**` · `.github/workflows/**` · `.claude/adw/profile/**`
+`hooks/**` · `.claude-plugin/**` · `.github/workflows/**` · `.claude/adw/profile/**` · `.claude/skills/**`
+· `.claude/commands/*.md` · `.claude/*.md` · `.claude/rules/adw-rules-*.md`
 
 ## §10 — Environment faults — abort, never consume a cycle
 
@@ -61,15 +62,6 @@ in a file or a PR.
 ## §12 — Running a single test
 
 `python3 -m unittest discover -s scripts -p 'test_<name>.py'`
-
-## §16 — Project rules
-
-`README.md`, "Changing the contract".
-
-## §17 — Doc routing
-
-A change of a decision goes to `docs/00-design.md`. A change of what the owner installs or types goes
-to `README.md`.
 
 ## §18 — Disposable state
 

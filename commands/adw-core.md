@@ -716,7 +716,7 @@ sign-off <pack> — <u> units · <r> rows: pass <p> · fail <f> · unscored <s> 
 ⏱ run    machine 2h38m · your gate 20h04m   ← unconditional (§7.1)
 note     contract <short-sha> · adw plugin <version>   ← unconditional, always the first note line
 ⚠ ADW plugin <installed> is behind <latest>: run /plugin marketplace update   ← only when the session context carries that line (the plugin's version hook), or the skill's identity output carries `⚠ ADW plugin: contract sha unknown …`: print it as it is, right after the contract note; the line `could not check for updates` is printed the same way
-note     review #NNN — <what ran instead of /adw:code-review>   ← only when a PR skipped it
+note     review #NNN — <what ran instead of /adw:code-review or the §25 command>   ← only when a PR skipped it
 note     window <N>k — compact before resuming             ← only when ≥400k
 note     tier <uNN> <word> author=<tier> impl=<tier>       ← only for units built below opus (§8)
 ⚠ agent type adw-reader missing — enable the plugin or copy agents/ (README)   ← only when a dispatch fell back (§8)
@@ -990,7 +990,7 @@ important the unit is:
 | **Apply a diagnosed finding** — a *separately dispatched* remediation agent, handed findings that already name the defect and the file; the app smoke's fix agent (adw-build §3.8) is one | `sonnet` |
 | **Author** — write a spec, a plan, or production code | **keyed on the unit's `depth:`** — `opus` at D3, `sonnet` at D0–D2 |
 | **Decide** — settle each gate question or hand it to the owner (`adw-init.md` Phase 2) | `opus`; `sonnet` when every unit is D0–D1. A wrong `decided` builds unseen |
-| **Drive** — run `/adw:pr-ready <N> apply` end to end for one PR (tier, review cycles, the post-review re-pass or its reuse on an unchanged head, evidence, verdict, cleanup) and return its machine line; or run `/adw:pr-ready` §4 and §8 alone (with §5 once the PR exists) for adw-build §3.4's verify pass and return its block | `sonnet` |
+| **Drive** — run `/adw:pr-ready <N> apply` end to end for one PR (tier, review cycles — in a `repo-profile §25` repo the caller ran them, `pr-ready.md` §2 —, the post-review re-pass or its reuse on an unchanged head, evidence, verdict, cleanup) and return its machine line; or run `/adw:pr-ready` §4 and §8 alone (with §5 once the PR exists) for adw-build §3.4's verify pass and return its block | `sonnet` |
 | **Adjudicate** — triage a returned finding against `review-core.md` §3.1's bar (`code-review.md` Phase 6) | the tier of the session running `/adw:code-review` — the §3.6 driver, `sonnet`. It is a check against a written bar, a Find job. A finding the bar does not dispose of clears the escalation gate and goes to the **human** as `blocked` with a default; no tier is dispatched to decide it, and no rule in `code-review.md` or `review-core.md` dispatches one |
 
 Write the tier out even where it equals the session's; **an omitted `model:` is a defect
