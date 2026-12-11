@@ -174,9 +174,10 @@ reads, §6's re-review included. **A caller that already ran it** hands in `REVI
 line>`: §3 then runs no review and takes that line. After §4, the line gives the review's result:
 
 - `merge`, and its `<sha>` is the start of `$VSHA` → review clean.
-- `merge` at any other `<sha>` → `blocked`: no review saw this head.
+- `merge` at any other `<sha>` → `blocked`: no review saw this head. `default: run /adw:pr-ready <N> apply`.
 - `incomplete`, or no report → `REVIEW NOT COMPLETE` (§3).
 - `fix first` or `do not merge` → `blocked` with the open findings.
+  `default: fix <finding> on <headRefName>, then re-run /adw:pr-ready <N>`.
 
 A `blocked` default line that names `/adw:code-review <N> <tier> apply` names `<own> <N> post apply`.
 
@@ -563,7 +564,9 @@ them — voids it:
   included, at the new `$VSHA`;
 - plus one `/adw:code-review` cycle **when the delta touches production code**. Docs-only →
   re-verify alone. **Not `since:`-scoped**: an owner amendment can be any size, and a `since:`
-  pass collapses to one lane with no refuter. (A `repo-profile §25` repo: `<own> <N> post`, §2.)
+  pass collapses to one lane with no refuter. (A `repo-profile §25` repo: the cycle is `<own> <N> post`, §2.
+  A driver that was handed `REVIEW:` does not run it: it prints `blocked`, no review saw this head, with
+  `default: run /adw:pr-ready <N> apply`.)
 
 Until both pass, no surface may print `review clean` or `ready` for a head the review
 never saw.

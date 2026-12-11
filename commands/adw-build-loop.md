@@ -875,10 +875,13 @@ reviews, the final PR included. Before the driver, this session runs the review 
 `<own> <N> post apply`, at the top level, because such a command may dispatch its own agents. Then
 dispatch the driver below as written, with one line added to its brief: `REVIEW: <the report's first
 line>`, or `REVIEW: incomplete` when the call gave no report. The driver's `/adw:pr-ready` reads that line
-and runs no review (`pr-ready.md` §2). This session keeps what the driver cannot see: it records a
-review boundary row before and after the call (`date +%s`, the pushed head, the PR state, the last gate
-exit-code vector), counts one review cycle per call (`review n/2`), takes the `review` duration from
-those rows, and writes the tier as `own`. Wherever `/adw:build` names `/adw:code-review <N> <tier>
+and runs no review (`pr-ready.md` §2). This session keeps what the driver cannot see. Before the call and
+again after it, it runs `git fetch -q origin`, stamps `date +%s`, and runs §3's `adw-state.py boundary`
+with `--phase review`, `--branch origin/<unit-branch>` (the review pushes from its own worktree, so the
+local branch does not move), the last gate vector, `--review-cycle` set to this call's number, and, on
+the second run only and only when the review pushed, `--repeat`. A `fire 1 stop` line on the first run
+means no review call. One call is one review cycle (`review n/2`), the two stamps give the `review`
+duration, and the tier is `own`. Wherever `/adw:build` names `/adw:code-review <N> <tier>
 apply`, it names `<own> <N> post apply` in that repo.
 
 **Dispatch ONE `model: sonnet` review driver per PR** (adw-core §8's Drive row). Its brief

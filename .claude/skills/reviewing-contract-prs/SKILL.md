@@ -219,7 +219,7 @@ A cycle fixes the report and reviews again:
    most two more fix attempts, each committed in `<wt>` with the same `fix(review):` prefix and checked again; if it still fails, stop, push
    nothing, and name it.
 5. With `post`, first run `git -C <wt> diff --name-only pr/<N> HEAD`. When it names a path of
-   `repo-profile §8` (this repo: `.claude/adw/profile/shared.md`), push nothing and stop: the findings stay
+   `repo-profile §8` (in this repo, the list under `## §8` in `.claude/adw/profile/shared.md`), push nothing and stop: the findings stay
    open. Else `git -C <wt> push origin HEAD:<branch>`, where `<branch>` is what step 1's open-PR loop printed for
    `#<N>`. Never force-push. A PR body claim the fix changes is edited with `gh pr edit <N> --body-file`.
 6. Run a delta review (step 1 whole, the delta lane, step 3, step 4) with the head reviewed before the
