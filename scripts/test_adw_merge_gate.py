@@ -38,6 +38,8 @@ def seq(key, default):
 if fx.get("fail_all"):
     sys.stderr.write("HTTP 502: Bad Gateway\n"); sys.exit(1)
 if args[:2] == ["pr", "comment"]:
+    if fx.get("comment_fail"):
+        sys.stderr.write("HTTP 502: Bad Gateway\n"); sys.exit(1)
     sys.exit(0)
 if args[:2] == ["pr", "merge"]:
     if count("merge") < fx.get("merge_fail", 0):
@@ -907,6 +909,20 @@ class TestMergeOrchestratorMode(Merge):
         rc, out, _ = self.gate("--release", "7", "--cause", "x")
         self.assertEqual(rc, 2, out)
         self.assertEqual(self.merges(), [])
+
+    def test_a_body_with_no_smoke_section_is_never_released(self):
+        self.set_body(result="", cases="", screens="")
+        rc, out, _ = self.released(release="9")
+        self.assertEqual(rc, 1)
+        self.assertTrue(out.startswith("hold 9 "), out)
+        self.assertEqual(self.merges(), [])
+
+    def test_a_failed_release_comment_warns_and_the_merge_stands(self):
+        self.set_body(result="")
+        self.fx["comment_fail"] = True
+        rc, out, err = self.released()
+        self.assertEqual((rc, out), (0, "merged abcdef0"), err)
+        self.assertIn("release comment failed", err)
 
     def test_nothing_to_release_posts_no_comment(self):
         rc, out, err = self.released()

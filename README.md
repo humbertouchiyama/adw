@@ -37,7 +37,7 @@ to no product. Repositories that run ADW enable it as a Claude Code plugin; they
 | `docs/00-design.md` | The design, and a frozen archive of every contract change up to the extraction. |
 | `docs/repo-profile-EXAMPLE.md` | A filled-in `repo-profile.md` from a real repository, to copy and edit. |
 | `.claude-plugin/` | `plugin.json` (the plugin's name and its one `version`) and `marketplace.json` (this repo as a marketplace with one plugin, `adw`). See "Installing it as a plugin". |
-| `hooks/` | The plugin's hooks, registered by `hooks/hooks.json`: `adw-guard.py` (only in a repo with an ADW profile) denies `git stash`, a typed `gh pr merge`, typing into a herdr pane, and a subagent's EnterWorktree, and for an `adw-reader` agent also commits, pushes and `gh` writes; `adw-continue.py` and `adw-compact.py` keep a run going across a stop and a compaction; `adw-version.py` warns at session start when the plugin is behind this repo. |
+| `hooks/` | The plugin's hooks, registered by `hooks/hooks.json`: `adw-guard.py` (only in a repo with an ADW profile) denies `git stash`, a typed `gh pr merge`, typing into a herdr pane, and a subagent's EnterWorktree, and for an `adw-reader` agent also commits, pushes and `gh` writes; `adw-continue.py` and `adw-compact.py` keep a run going across a stop and a compaction (`adw-compact.py` also reminds an orchestrator or an orchestrated child of its role, in any repo); `adw-version.py` warns at session start when the plugin is behind this repo. |
 | `agents/adw-reader.md` | The read-only role the contract dispatches its lanes, refuters and read-only relays as. In the plugin it is `adw:adw-reader`. |
 | `skills/` | The seven entry skills: `/adw:init`, `/adw:build`, `/adw:dispatch`, `/adw:orchestrate`, `/adw:cleanup`, `/adw:pr-ready`, `/adw:code-review`. Each prints the plugin identity and tells the session which `commands/` file to read in full. |
 | `scripts/adw_profile.py` | The profile loader: `read_profile` joins a profile folder (or the single legacy file) for the scripts that parse it by section; `path`, `list` and `split` for a session and for the one-time cut. |
@@ -142,7 +142,8 @@ the SendMessage tool after `adw-dispatch.py check`, which only the contract orde
 fallback is `adw-dispatch.py prompt`), and EnterWorktree from a subagent. `adw-continue.py` blocks a stop, once,
 when the last message prints `Next: nothing — building` or `gate skipped —` and calls no tool: the
 run says it goes on, so it must. `adw-compact.py` runs after a compaction inside a run (an
-`adw-runs/<slug>/` folder or an `adw-*` worktree) and names the contract files to read again. They
+`adw-runs/<slug>/` folder or an `adw-*` worktree) and names the contract files to read again; in any
+repo, it also prints the orchestrator or child note when this session is one. They
 bind the main session and every subagent. The owner's own `! <command>` lines never reach them. A
 plugin installed at user scope covers a `/adw:dispatch` run from any folder.
 

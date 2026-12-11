@@ -48,7 +48,9 @@ failed call is retried once, and a read-back that fails three times is never ret
 merge call or its read-back fails.
 `--orchestrator` (an ADW orchestrator, commands/adw-orchestrate.md) is the gate mode with some of
 conditions 7, 8 and 9 released: it runs every other condition, and when a released one held it writes the
-hold and the cause in a PR comment after the merge.
+hold and the cause in a PR comment after the merge (a failed comment prints a warning; the merge stands).
+Condition 9 is released only for a `Smoke: none` line against the UI paths: a body with no Smoke section
+at all still holds.
 A gh call that fails, or a bad flag, prints `hold 0 gate error: <message>` and exits 2: the contract
 treats it as a hold. ADW_GATE_POLL_SECONDS (default 30) spaces the re-queries: 5 for an UNKNOWN
 mergeable state, 16 for a pending check, and all polling stops after
@@ -563,7 +565,7 @@ def check(a) -> None:
     elif re.search(r"^Smoke: none — +\S", pr["body"], re.M):
         releasable(released, ui_test, profiles, names, "Smoke: none")
     else:
-        releasable(released, no_cases)
+        no_cases()  # a body with no Smoke section at all is never released: there is nothing to judge
 
 
 FLAGS = {"squash": "--squash", "merge": "--merge", "rebase": "--rebase"}
@@ -605,8 +607,11 @@ def record_release(a) -> None:
     held = (getattr(a, "released", None) or {}).get("held")
     if not held:
         return
-    run_gh("pr", "comment", str(a.pr), "--repo", a.repo, "--body",
-           "adw orchestrator released %s\n\ncause: %s" % ("; released ".join(held), a.cause.strip()))
+    p = run_gh("pr", "comment", str(a.pr), "--repo", a.repo, "--body",
+               "adw orchestrator released %s\n\ncause: %s" % ("; released ".join(held), a.cause.strip()))
+    if p.returncode != 0:  # the merge stands; say that the PR does not carry the record
+        print("warning: merged, but the release comment failed: %s"
+              % (p.stderr.strip().splitlines() or ["exit %d" % p.returncode])[-1], file=sys.stderr)
 
 
 def merge(a) -> int:

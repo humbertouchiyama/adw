@@ -180,7 +180,8 @@ count as machine time.
 only when BOTH hold: (a) the answer needs knowledge only the owner has — goals, users, priorities,
 scope, what "done" means — and the repo cannot settle it; (b) a reasonable owner could reject the
 default. **Also `ask`, whatever (a) and (b) say:** the answer changes money, data or a public
-contract, is hard to reverse, or is the `base:` branch. Everything else is decided, with a reason.
+contract, is hard to reverse, is the `base:` branch, reaches production, sends anything to people or
+systems beyond the owner's repos and CI, or spends over $10 or an unknown amount. Everything else is decided, with a reason.
 A question about how to build it is never `ask`: which approach, which file, which library, whether
 a refactor is in scope. Three worked pairs, examples of the rule (not measured cases), pasted with it
 wherever the rule is pasted:
@@ -312,7 +313,9 @@ understand", 20% as bare `approve`, and only ~23% carried an owner decision. Eve
 from triage therefore goes through ONE read-only dispatch (`subagent_type: Explore`: it has no Edit or Write tool, though it keeps Bash) on `model: opus`
 (`model: sonnet` when every unit is D0–D1) that gets the question list, the proposal (with the D0
 draft spec when there is one) and the repo profile, and returns one line per question id:
-`decided: <answer>` or `ask`. An id it omits, or a reply it cannot parse, is `ask`.
+`decided: <answer>`, `ask owner` or `ask knowledge`. Both kinds are `ask`; the kind only tells an
+orchestrator (`adw-orchestrate.md`) who may answer. An id it omits, or a reply it cannot parse, is `ask`,
+and an orchestrator reads it as `ask owner`.
 **A question is `ask` only under Phase 0.7's ask rule**; every other question is `decided` (UX
 taste, naming, which items or copy, how to build it, a default no reasonable owner rejects). The
 code settles how-to-build questions, and the owner sends them back: 12 of the 64 gates after this

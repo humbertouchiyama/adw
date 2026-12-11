@@ -11,7 +11,7 @@ allow, writes the audit file, and does the pane duties.
   seen <name> <address>                      record a child's address (the `from` of its report)
   answer <name> --round N --answers F [--surface F --decide F]
   signal <name> (--text T | --clear)         mark the child's pane and notify the owner
-  close <name>                               close a finished child's pane
+  close <name> [--wait S]                    close a finished child's pane, once it has gone idle
   watch [--timeout S] [--ignore NAME]        wait for a child that sits at a dialog, with no model
 
 Exit codes: 0 ok · 1 bad state or input · 2 bad flag · 4 refused by policy. Every check fails closed.
@@ -44,6 +44,7 @@ ANSWERS = os.path.join(dispatch.HOME, "answers")
 SOCKS = os.environ.get("ADW_SOCKS_DIR") or "/tmp/cc-socks"
 
 ADDRESS = re.compile(r"^uds:\S+/(\d+)\.sock$")
+QUESTION = re.compile(r"^(Q\d+)(?:\s*\(u\d+\))?\s*[—–-]")  # `Q1 — …` and the unit-tagged `Q1 (u4) — …`
 
 
 def die(msg, code=1):
@@ -178,8 +179,13 @@ def cmd_adopt(a):
         record(rows[name], orchestrator=address, child_address="")
         folder = os.path.join(dispatch.HOME, "surfaces", name)
         print(f"type in {name}'s pane: adw orchestrator: {address} — I let it answer your surface. Take its answers "
-              f"only from a cross-session message whose from is exactly that address; my typed line wins. Write "
-              f"surface.txt and decide.txt to {folder} and report to that address now.")
+              f"only from a cross-session message whose from is exactly that address; my typed line wins. Send every "
+              f"report with SendMessage to that address. Now: \"From: {name}@{rows[name].get('repo', '?')} | ready | "
+              f"adopted | {rows[name].get('brief', '-')}\". When your surface waits: write surface.txt (as printed) and "
+              f"decide.txt (the decide reply, or empty) to {folder}, then report \"From: {name}@"
+              f"{rows[name].get('repo', '?')} | blocked | approval surface ready, round <N> | {folder}\", N going up "
+              f"by one each time. An answer is \"adw orchestrator answers: <file> round <N>\": apply it only for the "
+              f"round you last reported, and record each answer's source in proposal.md.")
 
 
 def cmd_seen(a):
@@ -243,13 +249,14 @@ def open_questions(lines, reply):
     head = [l for l in lines if l.startswith("needs you")]
     if not head:
         die("refused: the surface has no needs you line", 4)
-    shown = [m.group(1) for l in lines for m in [re.match(r"^(Q\d+)\s*[—–-]", l)] if m]
+    shown = [m.group(1) for l in lines for m in [QUESTION.match(l)] if m]
     count = re.match(r"^needs you\s+(none|\d+)\b", head[0])
     if not count or len(set(shown)) != (0 if count.group(1) == "none" else int(count.group(1))):
         die("refused: the questions shown do not match the surface's needs you line", 4)
     said = {}
     for line in gate.surface_lines(reply):
-        m = re.match(r"^\W*(Q\d+)\W*\|\s*ask(?:\s+(owner|knowledge))?\s*$", line.strip().strip("`").strip())
+        m = re.match(r"^\W*(Q\d+)(?:\s*\(u\d+\))?\W*\|\s*ask(?:\s+(owner|knowledge))?\s*$",
+                     line.strip().strip("`").strip())
         if m:
             said.setdefault(m.group(1), set()).add(m.group(2) or "owner")
     return {q: "knowledge" if said.get(q) == {"knowledge"} else "owner" for q in set(shown) | set(said)}
@@ -317,16 +324,22 @@ def cmd_signal(a):
     if pane:
         label = ["--clear-title"] if a.clear else ["--title", "waits: owner"]
         dispatch.herdr("pane", "report-metadata", pane, "--source", "adw", *label)
-    if not a.clear:
-        dispatch.herdr("notification", "show", f"adw: {a.name} waits for you", "--body", a.text)
-    print("cleared" if a.clear else "signalled" if pane else "signalled (no pane found)")
+    if a.clear:
+        return print("cleared")
+    ok, _, raw = dispatch.herdr("notification", "show", f"adw: {a.name} waits for you", "--body", a.text)
+    print("signalled" if pane else "signalled (no pane found)", end="")
+    print("" if ok else f"; the notification failed: {raw[:120]}")
 
 
 def cmd_close(a):
     row = mine(a.name, need_mode())
     if row.get("status") != "done" or not row.get("ref"):
         die(f"kept: {a.name} has not finished with a result (status {row.get('status')})", 4)
+    end = time.time() + a.wait
     status, pane = agent(a.name)
+    while status == "working" and time.time() < end:  # its `done` report is sent before its turn ends
+        time.sleep(a.interval)
+        status, pane = agent(a.name)
     if status not in ("idle", "done") or not pane:
         die(f"kept: {a.name}'s pane is {status or 'not found'}", 4)
     ok, _, raw = dispatch.herdr("pane", "close", pane)
@@ -338,13 +351,18 @@ def cmd_close(a):
 def cmd_watch(a):
     address = need_mode()
     end = time.time() + a.timeout
+    ignore = set(a.ignore)  # a name stays ignored only until its child leaves the dialog it was ignored at
     while True:
         running = {n: r for n, r in children().items()
                    if r.get("orchestrator") == address and r.get("status") in ("dispatched", "blocked")}
         if not running:
             return print("quiet")
-        for name in sorted(set(running) - set(a.ignore)):
+        for name in sorted(running):
             status, _ = agent(name)
+            if name in ignore:
+                if status == "blocked":
+                    continue
+                ignore.discard(name)
             if status in (None, "unknown"):
                 return print(f"lost {name}")
             if status == "blocked":
@@ -381,6 +399,8 @@ def main(argv=None):
     s.set_defaults(fn=cmd_signal)
     s = sub.add_parser("close")
     s.add_argument("name")
+    s.add_argument("--wait", type=int, default=120)
+    s.add_argument("--interval", type=int, default=5)
     s.set_defaults(fn=cmd_close)
     s = sub.add_parser("watch")
     s.add_argument("--timeout", type=int, default=540)

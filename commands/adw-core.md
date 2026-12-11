@@ -418,7 +418,10 @@ when they allow it. A run never merges a PR of another slug. A run never merges 
 production branch (`repo-profile §3`) on its own: no flag opens it. Only the owner's "merge" for
 that PR does, through `adw-merge-gate.py merge --owner` (review-core §8). Any other PR targeting the default base or the
 intent's `base:` branch (§2) requires explicit human consent, always — a `base:` override does not
-open a consent side-door.
+open a consent side-door. One more path: an orchestrator the owner turned on (`adw-orchestrate.md` §8)
+may release the merge gate's hold on condition 7, 8 or 9 of a run's PR into the default base, with a
+stated cause, through `adw-merge-gate.py merge --orchestrator`; every other condition still holds, and
+the PR carries an `adw orchestrator released` comment.
 
 **A chain asks the owner once, at the final PR.** The consent for every sub-PR merge of a chain
 was given when the owner typed `approve` on a cut that shows the chain (§7), or started the intent

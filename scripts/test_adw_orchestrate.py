@@ -20,7 +20,15 @@ if a[:2] == ["agent", "get"]:
     states = json.loads(os.environ.get("FAKE_STATES", "{}"))
     if a[2] not in states:
         print(json.dumps({"error": {"message": "agent_not_found"}})); sys.exit(1)
-    print(json.dumps({"result": {"agent": {"agent_status": states[a[2]], "pane_id": "w1:" + a[2]}}}))
+    state = states[a[2]]
+    if isinstance(state, list):  # a sequence: one state per call, the last one repeats
+        path = os.environ["FAKE_LOG"] + "." + a[2]
+        n = int(open(path).read()) if os.path.exists(path) else 0
+        open(path, "w").write(str(n + 1))
+        state = state[min(n, len(state) - 1)]
+    print(json.dumps({"result": {"agent": {"agent_status": state, "pane_id": "w1:" + a[2]}}}))
+elif a[:2] == ["notification", "show"] and os.environ.get("FAKE_NOTIFY_FAIL"):
+    print(json.dumps({"error": {"message": "no notifier"}})); sys.exit(1)
 else:
     print(json.dumps({"result": {"type": "ok"}}))
 '''
@@ -133,6 +141,8 @@ class TestMode(Base):
         out = self.ok("adopt", "kid")
         self.assertIn("adw orchestrator: " + self.me, out)
         self.assertIn(os.path.join(self.home, "surfaces", "kid"), out)  # the child learns where to write
+        self.assertIn("| ready | adopted |", out)  # its first report lets `seen` record its address
+        self.assertIn("round <N>", out)  # and the report and answer formats the brief would have given
         self.assertEqual(self.last("kid")["orchestrator"], self.me)
 
     def test_adopt_refuses_a_child_of_a_live_orchestrator(self):
@@ -189,6 +199,11 @@ class TestAnswer(Base):
     def deny(self, needle, **kw):
         self.refused(4, needle, *self.answer(**kw))
         self.assertFalse(os.path.exists(self.audit()))
+
+    def test_unit_tagged_questions_are_read(self):
+        surface = SURFACE.replace("Q1 — ", "Q1 (u4) — ").replace("Q2 — ", "Q2 (u1) - ")
+        decide = DECIDE.replace("Q1 | ask owner", "Q1 (u4) | ask owner")
+        self.ok(*self.answer(surface=surface, decide=decide))
 
     def test_a_sound_answer_writes_the_audit_file_and_prints_the_message(self):
         out = self.ok(*self.answer())
@@ -279,9 +294,19 @@ class TestPanes(Base):
         self.row("theirs", orchestrator="uds:/tmp/cc-socks/1.sock", status="done", ref="r")
         states = {"busy": "working", "asking": "blocked", "noref": "idle", "stuck": "idle", "theirs": "idle"}
         for name in states:
-            rc, out, err = self.run_cli("close", name, states=states)
+            rc, out, err = self.run_cli("close", name, "--wait", "0", states=states)
             self.assertEqual(rc, 4, name + out + err)
         self.assertEqual(self.closes(), [])
+
+    def test_close_waits_for_a_child_that_is_still_ending_its_turn(self):
+        self.row("kid", orchestrator=self.me, status="done", ref="r")
+        self.ok("close", "kid", "--interval", "0", states={"kid": ["working", "working", "idle"]})
+        self.assertEqual(self.closes(), [["pane", "close", "w1:kid"]])
+
+    def test_signal_says_when_the_notification_failed(self):
+        self.row("kid", orchestrator=self.me)
+        self.env["FAKE_NOTIFY_FAIL"] = "1"
+        self.assertIn("notification failed", self.ok("signal", "kid", "--text", "kid Q1", states={"kid": "idle"}))
 
     def test_signal_labels_the_pane_and_notifies(self):
         self.row("kid", orchestrator=self.me)
@@ -298,6 +323,12 @@ class TestPanes(Base):
         states = {"kid": "blocked", "other": "working"}
         self.assertEqual(self.ok("watch", "--timeout", "0", states=states), "blocked kid")
         self.assertEqual(self.ok("watch", "--timeout", "0", "--ignore", "kid", states=states), "quiet")
+
+    def test_an_ignored_child_is_reported_again_after_it_left_the_dialog(self):
+        self.row("kid", orchestrator=self.me)
+        out = self.ok("watch", "--timeout", "30", "--interval", "0", "--ignore", "kid",
+                      states={"kid": ["blocked", "working", "blocked"]})
+        self.assertEqual(out, "blocked kid")
 
     def test_watch_ends_at_once_when_no_child_is_left(self):
         self.row("kid", orchestrator=self.me, status="done", ref="r")
