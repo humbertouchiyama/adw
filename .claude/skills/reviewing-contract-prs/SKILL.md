@@ -187,37 +187,42 @@ re-run before merging. A `failed` component never allows `merge`; `skipped (delt
 findings still prints Coverage. **Do not post to the PR, push or edit the branch** unless the user
 asks or the argument says `apply` (step 5). When they ask to post, post this report as one `gh pr comment`.
 
-**5. Apply** (only with `apply`). A cycle fixes the report and reviews again:
+**5. Apply** (only with `apply`). `<root>` is the repo root; `<wt>` is `<root>/.claude/worktrees/review-apply-<N>`.
+A cycle fixes the report and reviews again:
 
 1. Stop and print the report when no `Blocking` or `Warning` survived, or the verdict is `incomplete`.
    A `merge` verdict with Warnings left goes on. Never merge: the owner merges every PR to this repo.
-2. Run every git command of this step from the repo root, never from inside a worktree. Write the report
-   to `<repo root>/.git/adw-review/pr-<N>-<short sha>.md` (inside `.git`, so no checkout sees it; first
-   `mkdir -p <repo root>/.git/adw-review`) and print its path.
-3. If `gh pr view <N> --json isCrossRepository` says `true`, stop: `apply` never pushes to a fork. Else
-   make a new worktree at the PR head, `git worktree add --detach .claude/worktrees/review-apply-<N> pr/<N>`
-   (never the PR author's worktree), and fix every surviving `Blocking` and `Warning` in the files they
-   name. Leave `Refuted` alone. A finding no edit to this PR fixes (`do not merge`), or one that needs the
-   owner's choice, stays: name it when you stop.
-4. Run the gates there: step 1's test command with the worktree as its directory, again with
-   `run_in_background: true`, then `check-anchors.py origin/<base> HEAD` and
-   `check-version-bump.py origin/<base> HEAD`. A failing test that the PR's diff does not touch may be
-   older than the PR: run it at the base (`git archive origin/<base> | tar -x -C "$(mktemp -d)"`, then the
-   same command there, naming only that test module). If it fails there too, it is not this PR's: stop
-   and name it. Any other failing gate gets at most two more fix attempts in this cycle; if it still
-   fails, stop, push nothing, and name it.
-5. Commit, then `git push origin HEAD:<branch>`, where `<branch>` is what step 1's open-PR loop printed for
+2. `mkdir -p <root>/.git/adw-review`, write the report to `<root>/.git/adw-review/pr-<N>-<short sha>.md`
+   (inside `.git`, so no checkout sees it) and print its path.
+3. If `gh pr view <N> --json isCrossRepository` says `true`, stop: `apply` never pushes to a fork. If
+   `<wt>` already exists, an earlier run left it: stop and print its path, for the owner to inspect. Else
+   `git -C <root> worktree add --detach <wt> pr/<N>` (never the PR author's worktree) and fix every
+   surviving `Blocking` and `Warning` in the files they name, inside `<wt>`. Leave `Refuted` alone. A
+   finding no edit to this PR fixes (`do not merge`), or one that needs the owner's choice, stays: name it
+   when you stop.
+4. Commit the fixes in `<wt>` (`git -C <wt> commit -am …`, plus `git -C <wt> add` for a new file). Nothing
+   is pushed yet. Then run the gates against that commit: step 1's test command with `<wt>` as its
+   directory, again with `run_in_background: true`; `python3 <wt>/.claude/skills/reviewing-contract-prs/check-anchors.py
+   origin/<base> HEAD` and `python3 <wt>/scripts/check-version-bump.py origin/<base> HEAD`, both run with
+   `<wt>` as the directory, so `HEAD` is the fix commit. A failing test that the PR's diff does not touch
+   may be older than the PR: `BASEDIR="$(mktemp -d)" && git -C <root> archive origin/<base> | tar -x -C
+   "$BASEDIR" && cd "$BASEDIR" && python3 -m unittest discover -s scripts -p '<that test file>'`. If it
+   fails there too, it is not this PR's: stop, push nothing, and name it. Any other failing gate gets at
+   most two more fix attempts, each committed in `<wt>` and checked again; if it still fails, stop, push
+   nothing, and name it.
+5. `git -C <wt> push origin HEAD:<branch>`, where `<branch>` is what step 1's open-PR loop printed for
    `#<N>`. Never force-push. A PR body claim the fix changes is edited with `gh pr edit <N> --body-file`.
 6. Run a delta review (step 1 whole, the delta lane, step 3, step 4) with the head reviewed before the
    fixes as its base. Add one line to the end of the delta lane's brief: `The last report is <the file
    from 5.2>.` A `STALE` line right after the push is GitHub's ref catching up: run the fetch and the loop
    up to three times before you stop.
-7. From the repo root, `git worktree remove .claude/worktrees/review-apply-<N>`. If it refuses because of
-   uncommitted edits, stop, keep the worktree and print its path. That is one cycle; the next one makes
-   its worktree afresh at the new head.
+7. `git -C <root> worktree remove <wt>`. That is one cycle; the next one makes its worktree afresh at the
+   new head.
 
 At most two cycles per run of this skill. After the second, stop and print the last report with what is
-still open; the owner decides. When you stop mid-cycle, remove the worktree as in 5.7.
+still open; the owner decides. A stop after 5.3 made `<wt>` ends with `git -C <root> worktree remove <wt>`;
+if it refuses because of uncommitted edits, keep `<wt>` and print its path. A stop before 5.3 made it
+removes nothing.
 
 ## Common mistakes
 
