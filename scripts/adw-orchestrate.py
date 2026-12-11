@@ -399,7 +399,7 @@ def main(argv=None):
     s.set_defaults(fn=cmd_signal)
     s = sub.add_parser("close")
     s.add_argument("name")
-    s.add_argument("--wait", type=int, default=120)
+    s.add_argument("--wait", type=int, default=100)  # under the Bash tool's 120 s default
     s.add_argument("--interval", type=int, default=5)
     s.set_defaults(fn=cmd_close)
     s = sub.add_parser("watch")

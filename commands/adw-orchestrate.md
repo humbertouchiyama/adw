@@ -153,7 +153,7 @@ python3 "$ORCH" watch --timeout 86400
 ## 7. A child finishes
 
 On its `done` report: `python3 "$ORCH" close <name>`. The child reports `done` before its turn ends, so
-`close` waits up to two minutes for the pane to go idle. A refusal (exit 4) keeps the pane: print why and
+`close` waits up to 100 seconds for the pane to go idle. A refusal (exit 4) keeps the pane: print why and
 tell the owner; a queued child then waits for the owner to close a pane. Never close a pane another way.
 After a close, launch a queued child, if any.
 
