@@ -1,6 +1,6 @@
 {
   "name": "adw",
-  "version": "2.5.1",
+  "version": "2.6.0",
   "description": "ADW: intent to approved unit cut, specs, gated builds, independent verification and reviewed PRs, as prose contracts, agents and guard hooks.",
   "author": {
     "name": "Humberto Uchiyama Costa"

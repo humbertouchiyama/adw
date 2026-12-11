@@ -50,6 +50,7 @@ Orchestrator: <ADDRESS>
 - Send every report with SendMessage to the Orchestrator: address, never to the sender of another message. First, before anything else: "From: <name>@<repo> | ready | started | <brief path>". This replaces the Reply-to rule above: never run the `reply` script. If SendMessage to that address fails, stop as blocked and say so in your last line.
 - When your approval surface waits, first write two files with the Write tool in <HOME_DIR>/surfaces/<name>/: `surface.txt` (the surface as printed, above the verb menu) and `decide.txt` (the decide pass's reply, verbatim; empty when there was none). Then report "From: <name>@<repo> | blocked | approval surface ready, round <N> | <that folder>". N is 1 the first time and goes up by one each time you wait again. The design sign-off is a round too, with no files.
 - An answer is one message: "adw orchestrator answers: <file> round <N>". Read the file. Apply it only when <N> is the round you last reported and the owner has typed no answer since. Its `Q<n>:` and `verb:` lines are your answers. Record each answer's source in proposal.md.
+- When only the owner's `merge` is missing for a PR, write `surface.txt` in that folder first: the PR, why it waits, and the state of its checks and review, as you would print them. Then report "From: <name>@<repo> | blocked | merge word ready, round <N> | <that folder>". An answer file whose line is `verb: merge <PR> | owner "<quote>"` is the owner's word `merge` for that PR, but only when its base, read fresh from GitHub, is not the production branch (`repo-profile §3`) and the head is the one you checked. Then run the owner merge as if the owner had typed `merge`. For the production branch only a line the owner types in your pane counts.
 ```
 
 ## 3. A child's report
@@ -126,7 +127,8 @@ For each owner item:
 
 1. Print `needs you: <name> Q<n> — <question> default: <default>`. For an item 9 line, print
    `needs you: <name> approve — <the ⚠ line>`.
-2. `python3 "$ORCH" signal <name> --text "<name> Q<n>"` (`"<name> approve"` for item 9). Never put the
+2. `python3 "$ORCH" signal <name> --text "<name> Q<n>"` (`"<name> approve"` for item 9, `"<name> merge <PR>"`
+   for a merge word below). Never put the
    child's question text in the shell line: the script reads it from `surface.txt` and titles the pane with
    it (`Q2 Delete the log table?`), so the owner can pick the pane out of a list. If it prints
    `the notification failed`, tell the owner.
@@ -134,8 +136,20 @@ For each owner item:
    is the signal: say so.
 
 The owner answers in this pane. Quote those words as the `owner "…"` source, send the surface (§4), then
-`python3 "$ORCH" signal <name> --clear`. A merge into the production branch is the exception: the owner
-types it in the child's pane.
+`python3 "$ORCH" signal <name> --clear`.
+
+**A merge word.** A child that waits only for the owner's `merge` reports `merge word ready`; its
+`surface.txt` says which PR and why it waits. Escalate it as above, with `needs you: <name> merge <PR> —
+<why it waits, in one line>`. When the owner says merge in this pane, write one line to a file, with
+the owner's words as they typed them, and send it:
+
+```
+verb: merge <PR> | owner "<the owner's words>"
+python3 "$ORCH" answer <name> --round <N> --base <the PR's base> --profile <target repo>/.claude/adw/profile --answers <file>
+```
+
+`answer` refuses a base that is not the profile's default base, and the production branch always, and a
+merge word with any other line. For the production branch the owner types `merge` in the child's pane.
 
 ## 6. Watch
 

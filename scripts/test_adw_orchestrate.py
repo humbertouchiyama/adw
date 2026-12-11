@@ -273,6 +273,81 @@ class TestAnswer(Base):
         self.refused(1, "seen", *self.answer(name="new"))
 
 
+class TestMergeWord(Base):
+    """The owner's `merge` for a PR into the default base travels through the orchestrator; never the production branch."""
+
+    WORD = 'verb: merge 12 | owner "merge"\n'
+
+    def setUp(self):
+        super().setUp()
+        self.row("kid", orchestrator=self.me, child_address="uds:/tmp/cc-socks/5.sock")
+        self.ok("on")
+        self.profile = os.path.join(self.tmp, "profile.md")
+        self.set_profile("| **production branch** | `main` |\n| **default base** | `develop` |\n")
+
+    def write(self, name, text):
+        path = os.path.join(self.tmp, name)
+        with open(path, "w") as f:
+            f.write(text)
+        return path
+
+    def audit(self, n=1):
+        return os.path.join(self.home, "answers", "kid-%d.md" % n)
+
+    def set_profile(self, rows):
+        with open(self.profile, "w") as f:
+            f.write("## §3 Merge\n\n| Role | Value |\n|---|---|\n" + rows)
+
+    def word(self, text=WORD, base="develop", profile=True, round_="1"):
+        args = ["answer", "kid", "--round", round_, "--answers", self.write("word.md", text)]
+        if base:
+            args += ["--base", base]
+        if profile:
+            args += ["--profile", self.profile]
+        return args
+
+    def test_the_owners_merge_word_needs_no_surface_and_is_audited_with_its_base(self):
+        out = self.ok(*self.word())
+        self.assertIn("send to: uds:/tmp/cc-socks/5.sock", out)
+        with open(self.audit()) as f:
+            text = f.read()
+        self.assertIn(self.WORD.strip(), text)
+        self.assertIn("base develop", text)
+
+    def test_it_is_refused_without_the_owners_words(self):
+        self.refused(4, "owner's words", *self.word('verb: merge 12 | default\n'))
+        self.refused(4, "owner's words", *self.word('verb: merge 12 | repo docs/x.md\n'))
+        self.assertFalse(os.path.exists(self.audit()))
+
+    def test_the_production_branch_is_never_forwarded(self):
+        self.refused(4, "production branch", *self.word(base="main"))
+        self.assertFalse(os.path.exists(self.audit()))
+
+    def test_a_base_that_is_not_the_default_base_is_refused(self):
+        self.refused(4, "default base", *self.word(base="feat/x"))
+
+    def test_a_profile_that_cannot_clear_the_base_refuses(self):
+        self.set_profile("| **default base** | `develop` |\n")
+        self.refused(4, "production branch", *self.word())
+        self.set_profile("| **production branch** | `main` |\n")
+        self.refused(4, "default base", *self.word())
+        self.refused(4, "cannot read", *self.word(), "--profile", os.path.join(self.tmp, "nothing-here"))
+
+    def test_the_base_and_the_profile_are_needed(self):
+        self.refused(2, "--base", *self.word(base=None))
+        self.refused(2, "--profile", *self.word(profile=False))
+
+    def test_a_merge_word_stands_alone(self):
+        for bad in (self.WORD + 'verb: approve | default\n', self.WORD + 'verb: merge 13 | owner "merge"\n',
+                    self.WORD + "Q1: default | default\n"):
+            self.refused(4, "stands alone", *self.word(bad))
+        self.ok(*self.word(self.WORD + 'verb: note "after the nightly" | owner "after the nightly"\n'))
+
+    def test_a_merge_word_is_not_a_verb_without_a_number(self):
+        self.refused(4, "not a verb", *self.word('verb: merge | owner "merge"\n'))
+        self.refused(4, "not a verb", *self.word('verb: merge now | owner "merge"\n'))
+
+
 class TestPanes(Base):
     def setUp(self):
         super().setUp()
@@ -337,6 +412,10 @@ class TestPanes(Base):
         self.assertEqual(title, "Q1 ]0;boomDelete everything…")
         self.assertLessEqual(len(title), 28)
         self.assertTrue(title.isprintable())
+
+    def test_a_pane_that_waits_for_a_merge_is_titled_with_the_pull_request(self):
+        self.row("kid", orchestrator=self.me)
+        self.assertEqual(self.title("kid merge 1638"), "merge PR 1638")
 
     def test_a_pane_with_no_readable_question_is_titled_with_the_child(self):
         self.row("kid", orchestrator=self.me)
