@@ -22,6 +22,8 @@ to no product. Repositories that run ADW enable it as a Claude Code plugin; they
 | `commands/cleanup.md` | Clear stale worktrees, branches and disposable state. |
 | `commands/adw-dispatch.md` | Hand an intent to a new herdr pane beside the caller, with a brief, a ledger row and an optional one-line reply. |
 | `scripts/adw-dispatch.py` | The mechanics of `adw-dispatch`: pane placement, the reply, the ledger, `check` (does this line answer the approval surface?), and `prompt`, the keystroke fallback, which types the owner's line into a child's pane and refuses one that could answer its approval surface. Run from `<plugin>/scripts/`. |
+| `commands/adw-orchestrate.md` | Orchestrator mode: the dispatching session answers its children's approval surfaces under a stated policy, sends the owner the rest, releases a walk or screenshot hold with a cause, and closes finished panes. |
+| `scripts/adw-orchestrate.py` | The mechanics of that mode: who owns which child, `answer` (which refuses what only the owner may say, and writes the audit file under `~/.claude/adw-dispatch/answers/`), and the pane duties. A guard against a slip, not a sandbox. |
 | `scripts/adw-state.py` | `/adw:build`'s per-PR state, by code: `boundary` evaluates §3's six progress conditions on a row log in `<git-common-dir>/adw-runs/<slug>/`, `evidence` writes one evidence-block row and checks the body it reads back, `label` adds a label and reads it back. Each prints one line the orchestrator acts on. |
 | `scripts/adw-cleanup.py` | `/adw:cleanup`'s worktree and branch buckets (its Phase 2 table) and their removal. It prints the plan and saves it, and `--execute` deletes only what that saved plan showed, after classifying again. §18's disposable state stays in `/adw:cleanup`'s prose: its commands are repo-specific. |
 | `scripts/adw-run-clean.py` | Removes what one `/adw:build` run left on disk (its worktrees, and the Xcode DerivedData they left) and nothing else. Run from `<plugin>/scripts/` at `adw-build` Phase 5. |
@@ -35,9 +37,9 @@ to no product. Repositories that run ADW enable it as a Claude Code plugin; they
 | `docs/00-design.md` | The design, and a frozen archive of every contract change up to the extraction. |
 | `docs/repo-profile-EXAMPLE.md` | A filled-in `repo-profile.md` from a real repository, to copy and edit. |
 | `.claude-plugin/` | `plugin.json` (the plugin's name and its one `version`) and `marketplace.json` (this repo as a marketplace with one plugin, `adw`). See "Installing it as a plugin". |
-| `hooks/` | The plugin's hooks, registered by `hooks/hooks.json`: `adw-guard.py` (only in a repo with an ADW profile) denies `git stash`, a typed `gh pr merge`, typing into a herdr pane, and a subagent's EnterWorktree, and for an `adw-reader` agent also commits, pushes and `gh` writes; `adw-continue.py` and `adw-compact.py` keep a run going across a stop and a compaction; `adw-version.py` warns at session start when the plugin is behind this repo. |
+| `hooks/` | The plugin's hooks, registered by `hooks/hooks.json`: `adw-guard.py` (only in a repo with an ADW profile) denies `git stash`, a typed `gh pr merge`, typing into a herdr pane, and a subagent's EnterWorktree, and for an `adw-reader` agent also commits, pushes and `gh` writes; `adw-continue.py` and `adw-compact.py` keep a run going across a stop and a compaction (`adw-compact.py` also reminds an orchestrator or an orchestrated child of its role, in any repo); `adw-version.py` warns at session start when the plugin is behind this repo. |
 | `agents/adw-reader.md` | The read-only role the contract dispatches its lanes, refuters and read-only relays as. In the plugin it is `adw:adw-reader`. |
-| `skills/` | The six entry skills: `/adw:init`, `/adw:build`, `/adw:dispatch`, `/adw:cleanup`, `/adw:pr-ready`, `/adw:code-review`. Each prints the plugin identity and tells the session which `commands/` file to read in full. |
+| `skills/` | The seven entry skills: `/adw:init`, `/adw:build`, `/adw:dispatch`, `/adw:orchestrate`, `/adw:cleanup`, `/adw:pr-ready`, `/adw:code-review`. Each prints the plugin identity and tells the session which `commands/` file to read in full. |
 | `scripts/adw_profile.py` | The profile loader: `read_profile` joins a profile folder (or the single legacy file) for the scripts that parse it by section; `path`, `list` and `split` for a session and for the one-time cut. |
 | `scripts/adw-contract.py` | Prints the plugin root, its version and the commit it came from: the run's `CONTRACT_SHA`. |
 | `scripts/check-version-bump.py` | Fails a PR that changes a file the plugin ships without raising `version` in `plugin.json`. Run by `reviewing-contract-prs`. |
@@ -140,7 +142,8 @@ the SendMessage tool after `adw-dispatch.py check`, which only the contract orde
 fallback is `adw-dispatch.py prompt`), and EnterWorktree from a subagent. `adw-continue.py` blocks a stop, once,
 when the last message prints `Next: nothing — building` or `gate skipped —` and calls no tool: the
 run says it goes on, so it must. `adw-compact.py` runs after a compaction inside a run (an
-`adw-runs/<slug>/` folder or an `adw-*` worktree) and names the contract files to read again. They
+`adw-runs/<slug>/` folder or an `adw-*` worktree) and names the contract files to read again; in any
+repo, it also prints the orchestrator or child note when this session is one. They
 bind the main session and every subagent. The owner's own `! <command>` lines never reach them. A
 plugin installed at user scope covers a `/adw:dispatch` run from any folder.
 

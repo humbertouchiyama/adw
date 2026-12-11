@@ -37,6 +37,19 @@ elif two == "agent prompt" and os.environ.get("FAKE_SEND_FAIL"):
     out({"error": {"message": "no such target"}}); sys.exit(1)
 elif two in ("agent rename", "pane run", "pane rename") and os.environ.get("FAKE_FAIL") == two:
     out({"error": {"message": "refused"}}); sys.exit(1)
+elif two == "pane get":
+    out({"result": {"pane": {"pane_id": a[2], "workspace_id": "w8", "tab_id": "w8:t1"}}})
+elif two == "tab list":
+    tabs = [{"tab_id": "w8:t1", "label": "1"}]
+    if os.environ.get("FAKE_RUNS"):
+        tabs.append({"tab_id": "w8:t2", "label": "runs"})
+    out({"result": {"tabs": tabs}})
+elif two == "pane list":
+    panes = [{"pane_id": "w8:p7", "tab_id": "w8:t1"}]
+    panes += [{"pane_id": "w8:r%d" % i, "tab_id": "w8:t2"} for i in range(1, int(os.environ.get("FAKE_RUNS") or 0) + 1)]
+    out({"result": {"panes": panes}})
+elif two == "tab create":
+    out({"result": {"tab": {"tab_id": "w8:t2"}, "root_pane": {"pane_id": "w1:pNEW"}}})
 elif two == "pane process-info":
     # FAKE_FG=shell: the shell still holds the foreground, so the typed line was not submitted.
     fg = 400 if os.environ.get("FAKE_FG") == "shell" else 401
@@ -84,7 +97,7 @@ class Base(unittest.TestCase):
             os.environ, PATH=self.bin + os.pathsep + os.environ["PATH"], HERDR_ENV="1",
             HERDR_PANE_ID="w8:p7", FAKE_LOG=self.log, ADW_DISPATCH_HOME=self.home)
         for k in ("FAKE_AGENTS", "FAKE_SPLIT_FAIL", "FAKE_STATUS", "FAKE_SEND_FAIL", "FAKE_FAIL",
-                  "FAKE_FG", "FAKE_READ_EMPTY"):
+                  "FAKE_FG", "FAKE_READ_EMPTY", "FAKE_RUNS"):
             self.env.pop(k, None)
 
     def run_cli(self, *args, **env):
@@ -109,6 +122,56 @@ class Base(unittest.TestCase):
             "launch", "--name", "fix-sse", "--repo-path", self.repo, "--brief", self.brief,
             "--model", "sonnet", "--from", "caller@adw", "--task", "adw", "--reply", "none",
             "--timeout-ms", "10", *extra, **env)
+
+
+class OrchestratedLaunch(Base):
+    """A child of an orchestrator opens in the workspace's `runs` tab, at most 2x2."""
+
+    ME = "uds:/tmp/cc-socks/42.sock"
+
+    def orchestrated(self, **env):
+        return self.launch("--orchestrator", self.ME, **env)
+
+    def of(self, two):
+        return [c for c in self.calls() if c[:2] == two]
+
+    def test_the_first_child_creates_the_runs_tab_without_focus(self):
+        r = self.orchestrated()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        create = self.of(["tab", "create"])[0]
+        self.assertEqual(create[create.index("--workspace") + 1], "w8")
+        self.assertEqual(create[create.index("--label") + 1], "runs")
+        self.assertEqual(create[create.index("--cwd") + 1], self.repo)
+        self.assertIn("--no-focus", create)
+        self.assertEqual(self.of(["pane", "split"]), [])
+        self.assertEqual(self.rows()[0]["orchestrator"], self.ME)
+
+    def test_later_children_split_the_runs_tab_to_two_by_two(self):
+        for panes, target, direction in ((1, "w8:r1", "right"), (2, "w8:r1", "down"), (3, "w8:r2", "down")):
+            with self.subTest(panes=panes):
+                if os.path.exists(self.log):
+                    os.remove(self.log)
+                self.assertEqual(self.orchestrated(FAKE_RUNS=str(panes)).returncode, 0)
+                split = self.of(["pane", "split"])[0]
+                self.assertEqual(split[split.index("--pane") + 1], target)
+                self.assertEqual(split[split.index("--direction") + 1], direction)
+
+    def test_a_full_runs_tab_exits_6_and_writes_no_row(self):
+        r = self.orchestrated(FAKE_RUNS="4")
+        self.assertEqual(r.returncode, 6, r.stderr)
+        self.assertIn("full", r.stderr)
+        self.assertEqual(self.rows(), [])
+        self.assertEqual(self.of(["pane", "split"]), [])
+
+    def test_a_bad_orchestrator_address_is_refused(self):
+        r = self.launch("--orchestrator", "some-name")
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertEqual(self.rows(), [])
+
+    def test_a_plain_launch_has_no_orchestrator_and_no_tab_calls(self):
+        self.assertEqual(self.launch().returncode, 0)
+        self.assertNotIn("orchestrator", self.rows()[0])
+        self.assertEqual(self.of(["tab", "list"]) + self.of(["tab", "create"]), [])
 
 
 class Launch(Base):

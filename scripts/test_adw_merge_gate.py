@@ -37,6 +37,10 @@ def seq(key, default):
     return items[min(count(key), len(items) - 1)]
 if fx.get("fail_all"):
     sys.stderr.write("HTTP 502: Bad Gateway\n"); sys.exit(1)
+if args[:2] == ["pr", "comment"]:
+    if fx.get("comment_fail"):
+        sys.stderr.write("HTTP 502: Bad Gateway\n"); sys.exit(1)
+    sys.exit(0)
 if args[:2] == ["pr", "merge"]:
     if count("merge") < fx.get("merge_fail", 0):
         sys.stderr.write("GraphQL: Head branch was modified. Review and try the merge again.\n"); sys.exit(1)
@@ -856,6 +860,74 @@ class Merge(Gate):
     def sub(self, *extra):
         self.fx["view"]["baseRefName"] = "adw/x"
         return self.merge("--sub", "--slug", "x", *extra)
+
+
+class TestMergeOrchestratorMode(Merge):
+    """The orchestrator releases a walk or screenshot hold with a cause; every other condition still holds."""
+
+    def released(self, *extra, release="7", cause="the walk tool crashed, not the screen"):
+        return self.gate("--orchestrator", "--release", release, "--cause", cause, *extra)
+
+    def comments(self):
+        return [c for c in self.gh_calls() if c[:2] == ["pr", "comment"]]
+
+    def test_a_released_walk_hold_merges_and_records_the_cause(self):
+        self.set_body(result="")
+        rc, out, err = self.released()
+        self.assertEqual((rc, out), (0, "merged abcdef0"), err)
+        self.assertEqual(len(self.comments()), 1)
+        said = " ".join(self.comments()[0])
+        self.assertIn("released 7", said)
+        self.assertIn("the walk tool crashed", said)
+
+    def test_a_hold_that_is_not_released_still_holds(self):
+        self.set_body(result="")
+        rc, out, _ = self.released(release="8")
+        self.assertEqual(rc, 1)
+        self.assertTrue(out.startswith("hold 7 "), out)
+        self.assertEqual(self.merges(), [])
+
+    def test_money_and_labels_are_never_released(self):
+        self.fx["view"]["labels"] = [{"name": "adw:hold"}]
+        rc, out, _ = self.released(release="7,8,9")
+        self.assertTrue(out.startswith("hold 1 "), out)
+        self.assertEqual(self.merges(), [])
+
+    def test_only_7_8_9_can_be_released(self):
+        for bad in ("4", "1", "10", "7,4", "", "x"):
+            rc, out, _ = self.released(release=bad)
+            self.assertEqual(rc, 2, bad)
+            self.assertTrue(out.startswith("hold 0 gate error"), out)
+        self.assertEqual(self.merges(), [])
+
+    def test_a_cause_is_required(self):
+        rc, out, _ = self.released(cause="  ")
+        self.assertEqual(rc, 2, out)
+        self.assertEqual(self.merges(), [])
+
+    def test_release_without_the_mode_is_a_gate_error(self):
+        rc, out, _ = self.gate("--release", "7", "--cause", "x")
+        self.assertEqual(rc, 2, out)
+        self.assertEqual(self.merges(), [])
+
+    def test_a_body_with_no_smoke_section_is_never_released(self):
+        self.set_body(result="", cases="", screens="")
+        rc, out, _ = self.released(release="9")
+        self.assertEqual(rc, 1)
+        self.assertTrue(out.startswith("hold 9 "), out)
+        self.assertEqual(self.merges(), [])
+
+    def test_a_failed_release_comment_warns_and_the_merge_stands(self):
+        self.set_body(result="")
+        self.fx["comment_fail"] = True
+        rc, out, err = self.released()
+        self.assertEqual((rc, out), (0, "merged abcdef0"), err)
+        self.assertIn("release comment failed", err)
+
+    def test_nothing_to_release_posts_no_comment(self):
+        rc, out, err = self.released()
+        self.assertEqual((rc, out), (0, "merged abcdef0"), err)
+        self.assertEqual(self.comments(), [])
 
 
 class TestMergeGateMode(Merge):

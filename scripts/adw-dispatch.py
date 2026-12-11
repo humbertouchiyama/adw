@@ -7,7 +7,8 @@ keep the ledger.
 
 Exit codes: 0 ok · 1 not inside herdr, or a bad path or name · 2 bad flag or value (argparse) ·
 3 the launch failed (the `failed` ledger row and the message say why) · 4 `prompt` refused a line that
-could answer the child's approval surface, or `check` found a line that could · 5 `prompt` was not delivered (herdr's message says why).
+could answer the child's approval surface, or `check` found a line that could · 5 `prompt` was not delivered (herdr's message says why) ·
+6 `launch --orchestrator` found the `runs` tab full: nothing was launched.
 """
 import argparse
 import datetime
@@ -129,8 +130,41 @@ def cmd_name(a):
     print(name)
 
 
+def runs_slot(caller, repo_path):
+    """Where an orchestrator's next child goes, in the `runs` tab of the caller's workspace.
+    (pane to split, direction), or (None, new pane id) when the tab had to be created."""
+    ok, data, raw = herdr("pane", "get", caller)
+    space = dig(data, "result", "pane", "workspace_id")
+    if not ok or not isinstance(space, str):
+        die(f"cannot read the caller pane {caller}: {raw[:200]}")
+    ok, data, raw = herdr("tab", "list", "--workspace", space)
+    tabs = dig(data, "result", "tabs")
+    if not ok or not isinstance(tabs, list):
+        die(f"cannot list the tabs of {space}: {raw[:200]}")
+    runs = next((t.get("tab_id") for t in tabs if isinstance(t, dict) and t.get("label") == "runs"), None)
+    if runs is None:
+        ok, data, raw = herdr("tab", "create", "--workspace", space, "--label", "runs", "--no-focus",
+                              "--cwd", repo_path, "--env", "PATH=" + os.environ.get("PATH", ""))
+        pane = dig(data, "result", "root_pane", "pane_id")
+        if not ok or not isinstance(pane, str):
+            die(f"cannot create the runs tab: {raw[:200]}")
+        return None, pane
+    ok, data, raw = herdr("pane", "list", "--workspace", space)
+    listed = dig(data, "result", "panes")
+    if not ok or not isinstance(listed, list):
+        die(f"cannot list the panes of {space}: {raw[:200]}")
+    panes = [p["pane_id"] for p in listed if isinstance(p, dict) and p.get("tab_id") == runs]
+    if len(panes) >= 4:
+        die("the runs tab is full (4 children): close a finished one, or wait", code=6)
+    if not panes:
+        die(f"the runs tab {runs} has no pane")
+    return panes[0 if len(panes) < 3 else 1], "right" if len(panes) == 1 else "down"
+
+
 def cmd_launch(a):
     need_herdr()
+    if a.orchestrator and not a.orchestrator.startswith("uds:"):
+        die(f"--orchestrator takes this session's messaging address (uds:…), not {a.orchestrator}")
     beside = a.beside or os.environ.get("HERDR_PANE_ID")
     if not beside:
         die("HERDR_PANE_ID is not set and --beside was not given")
@@ -148,6 +182,8 @@ def cmd_launch(a):
         "task": a.task, "reply": a.reply, "model": a.model,
         "status": "dispatched", "brief": a.brief, "ref": "",
     }
+    if a.orchestrator:
+        row["orchestrator"] = a.orchestrator
 
     def fail(why, close=None):
         if close:  # a pane with no agent in it is a bare shell: do not leave it beside the caller
@@ -155,15 +191,23 @@ def cmd_launch(a):
         append_row(dict(row, status="failed", ref=why[:200]))
         die(f"FAILED {a.name}: {why}", 3)
 
-    # --pane, never --current: the owner has usually focused another workspace by now.
-    ok, data, raw = herdr(
-        "pane", "split", "--pane", beside, "--direction", a.direction, "--no-focus",
-        "--cwd", a.repo_path, "--env", "PATH=" + os.environ.get("PATH", ""))
-    if not ok:
-        fail(f"pane split: {raw}")
-    pane = dig(data, "result", "pane", "pane_id")
-    if not isinstance(pane, str):
-        fail(f"pane split gave no pane id: {raw}")
+    pane, direction = None, a.direction
+    if a.orchestrator:
+        target, slot = runs_slot(beside, a.repo_path)
+        if target is None:
+            pane = slot
+        else:
+            beside, direction = target, slot
+    if pane is None:
+        # --pane, never --current: the owner has usually focused another workspace by now.
+        ok, data, raw = herdr(
+            "pane", "split", "--pane", beside, "--direction", direction, "--no-focus",
+            "--cwd", a.repo_path, "--env", "PATH=" + os.environ.get("PATH", ""))
+        if not ok:
+            fail(f"pane split: {raw}")
+        pane = dig(data, "result", "pane", "pane_id")
+        if not isinstance(pane, str):
+            fail(f"pane split gave no pane id: {raw}")
     # Best effort: a label on the bare shell (herdr >= 0.9 accepts it). It is cosmetic, the
     # ledger does not read it, so a herdr without `pane rename` is not a failure.
     herdr("pane", "rename", pane, a.name)
@@ -357,6 +401,7 @@ def main(argv=None):
     s.add_argument("--launcher", default="claude")
     s.add_argument("--direction", choices=("right", "down"), default="right")
     s.add_argument("--beside", default="")
+    s.add_argument("--orchestrator", default="")  # replaces --beside and --direction
     s.add_argument("--timeout-ms", type=int, default=60000)
     s.set_defaults(fn=cmd_launch)
 

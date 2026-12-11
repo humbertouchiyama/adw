@@ -31,6 +31,7 @@ The merge itself is the script's too, so no merge into a base runs without the g
   python3 adw-merge-gate.py merge --sub --repo <owner/repo> --pr <N> --head <full sha> --slug <slug>
   python3 adw-merge-gate.py merge --owner --repo <owner/repo> --pr <N> --head <full sha>
       --profile <profile folder or file> [--base <branch>] [--flag squash|merge|rebase] [--delete-branch]
+  python3 adw-merge-gate.py merge --orchestrator --release 7,8,9 --cause "<why>" <the gate mode's flags>
 
 The gate mode (independent and final PRs, adw-build §3.7) runs `check` again, then needs the base to equal
 --base, the head to equal --head and no `adw:hold` label. `--sub` (a sub-PR into its integration branch)
@@ -45,6 +46,11 @@ the profile's `long-lived integration branches` globs). The merge is `gh pr merg
 failed call is retried once, and a read-back that fails three times is never retried as a merge. It prints
 `merged <merge sha7>` (exit 0), `hold <n> <reason>` (exit 1), or `hold call — <gh error>` (exit 1) when the
 merge call or its read-back fails.
+`--orchestrator` (an ADW orchestrator, commands/adw-orchestrate.md) is the gate mode with some of
+conditions 7, 8 and 9 released: it runs every other condition, and when a released one held it writes the
+hold and the cause in a PR comment after the merge (a failed comment prints a warning; the merge stands).
+Condition 9 is released only for a `Smoke: none` line against the UI paths: a body with no Smoke section
+at all still holds.
 A gh call that fails, or a bad flag, prints `hold 0 gate error: <message>` and exits 2: the contract
 treats it as a hold. ADW_GATE_POLL_SECONDS (default 30) spaces the re-queries: 5 for an UNKNOWN
 mergeable state, 16 for a pending check, and all polling stops after
@@ -519,6 +525,23 @@ def parse_comments(out: str) -> list[dict]:
         return [json.loads(line) for line in out.splitlines() if line.strip()]
 
 
+def no_cases() -> None:
+    raise Hold(9, "the body has neither ## Smoke cases nor a Smoke: none line")
+
+
+RELEASABLE = (7, 8, 9)  # the walk, the screenshots, and `none` lines against the UI paths
+
+
+def releasable(released: dict, test, *args) -> None:
+    """Run one condition. A hold the orchestrator released is noted, not raised; any other one raises."""
+    try:
+        test(*args)
+    except Hold as h:
+        if h.n not in released["numbers"]:
+            raise
+        released["held"].append("%d: %s" % (h.n, h.reason))
+
+
 def check(a) -> None:
     pr = json.loads(gh("pr", "view", str(a.pr), "--repo", a.repo, "--json",
                        "number,baseRefName,headRefOid,labels,body,mergeable,mergeStateStatus"))
@@ -534,14 +557,15 @@ def check(a) -> None:
     names = sorted({p for f in files for p in f["paths"]})
     paths(profiles, files)
     github(a, pr)
+    released = getattr(a, "released", None) or {"numbers": set(), "held": []}
     smoke = section(pr["body"], "Smoke", stop_marker="<!-- /smoke -->")
     if smoke is not None and re.search(r"^### AC-\d+", smoke, re.M):
-        walk(pr)
-        screens(a, pr, profiles, names)
+        releasable(released, walk, pr)
+        releasable(released, screens, a, pr, profiles, names)
     elif re.search(r"^Smoke: none — +\S", pr["body"], re.M):
-        ui_test(profiles, names, "Smoke: none")
+        releasable(released, ui_test, profiles, names, "Smoke: none")
     else:
-        raise Hold(9, "the body has neither ## Smoke cases nor a Smoke: none line")
+        no_cases()  # a body with no Smoke section at all is never released: there is nothing to judge
 
 
 FLAGS = {"squash": "--squash", "merge": "--merge", "rebase": "--rebase"}
@@ -564,7 +588,34 @@ def needs(a, *names: str) -> None:
         raise GateError("merge%s needs %s" % (" --sub" if a.sub else " --owner" if a.owner else "", " ".join(missing)))
 
 
+def release_request(a) -> None:
+    """--orchestrator takes the held conditions to release and why. It never runs without both."""
+    if not a.orchestrator:
+        if a.release is not None or a.cause is not None:
+            raise GateError("--release and --cause need --orchestrator")
+        return
+    words = [w.strip() for w in (a.release or "").split(",")]
+    if not all(w.isdigit() and int(w) in RELEASABLE for w in words):
+        raise GateError("--release takes only %s" % ", ".join(map(str, RELEASABLE)))
+    if not (a.cause or "").strip():
+        raise GateError("merge --orchestrator needs --cause")
+    a.released = {"numbers": {int(w) for w in words}, "held": []}
+
+
+def record_release(a) -> None:
+    """Best effort after the merge: the PR says which holds were released, and why."""
+    held = (getattr(a, "released", None) or {}).get("held")
+    if not held:
+        return
+    p = run_gh("pr", "comment", str(a.pr), "--repo", a.repo, "--body",
+               "adw orchestrator released %s\n\ncause: %s" % ("; released ".join(held), a.cause.strip()))
+    if p.returncode != 0:  # the merge stands; say that the PR does not carry the record
+        print("warning: merged, but the release comment failed: %s"
+              % (p.stderr.strip().splitlines() or ["exit %d" % p.returncode])[-1], file=sys.stderr)
+
+
 def merge(a) -> int:
+    release_request(a)
     if not re.fullmatch(r"[0-9a-f]{40}", a.head or ""):
         raise GateError("--head must be a full 40-character sha")
     if a.sub:
@@ -602,7 +653,10 @@ def merge(a) -> int:
     keep = [local.default_base, local.production, "main", "master", "develop", *local.long_lived]
     if any(k and fnmatch.fnmatchcase(head, k) for k in keep):
         a.delete_branch = False  # a release PR's head is a long-lived branch
-    return do_merge(a, merge_flag(a, local))
+    code = do_merge(a, merge_flag(a, local))
+    if code == 0:
+        record_release(a)
+    return code
 
 
 def do_merge(a, flag: str) -> int:
@@ -720,6 +774,9 @@ def main(argv: list[str]) -> int:
     mode = m.add_mutually_exclusive_group()
     mode.add_argument("--sub", action="store_true")
     mode.add_argument("--owner", action="store_true")
+    mode.add_argument("--orchestrator", action="store_true")
+    m.add_argument("--release")
+    m.add_argument("--cause")
     m.add_argument("--repo", required=True)
     m.add_argument("--pr", type=int, required=True)
     m.add_argument("--head", required=True)

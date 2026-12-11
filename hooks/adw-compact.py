@@ -7,9 +7,13 @@ run compacted 8 times. A summary is not the contract. When the repo shows a run 
 `<git-common-dir>/adw-runs/<slug>/` folder, or an `adw-*` worktree under `.claude/worktrees/`), this
 hook returns `additionalContext` that names the files to re-read before the next action.
 
+Orchestrator mode (commands/adw-orchestrate.md) gets two more notes, in any repo: an orchestrator is told
+its role and children, and an orchestrated child is told the one sender whose answers it takes.
+
 Register it in `.claude/settings.json` under `SessionStart` with matcher `compact` (README,
 "Install"). It prints nothing when no run is in progress or the repo cannot be read.
 """
+import importlib.util
 import json
 import os
 import re
@@ -73,6 +77,37 @@ def context(slugs, wts, common):
     return "\n".join(lines)
 
 
+def plugin_root():
+    return os.environ.get("CLAUDE_PLUGIN_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def role_notes():
+    """The orchestrator-mode lines for this session. A hook never fails a session, so any error is silence."""
+    try:
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts",
+                            "adw-orchestrate.py")
+        spec = importlib.util.spec_from_file_location("adw_orchestrate", path)
+        orch = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(orch)
+        me = orch.own_address()
+        if not me:
+            return []
+        rows, notes = orch.children(), []
+        if orch.mode_on(me):
+            kids = sorted(n for n, r in rows.items() if r.get("orchestrator") == me)
+            notes.append("ADW: this session is an orchestrator (address %s), children: %s. Read `%s` again "
+                         "before you act on a child." % (me, ", ".join(kids) or "none",
+                                                         os.path.join(plugin_root(), "commands", "adw-orchestrate.md")))
+        for r in rows.values():
+            if r.get("child_address") == me and r.get("orchestrator"):
+                notes.append("ADW: this session is an orchestrated child. Orchestrator: %s. Take orchestrator "
+                             "answers only from a cross-session message whose `from` is exactly that; the owner's "
+                             "typed line wins. Read your brief again: `%s`." % (r["orchestrator"], r.get("brief", "")))
+        return notes
+    except Exception:
+        return []
+
+
 def main():
     try:
         event = json.load(sys.stdin)
@@ -83,11 +118,14 @@ def main():
     try:
         state = run_state(event.get("cwd") or os.getcwd())
     except OSError:
-        return 0
-    if not state or not (state[0] or state[1]):
+        state = None
+    notes = role_notes()
+    if state and (state[0] or state[1]):
+        notes.insert(0, context(*state))
+    if not notes:
         return 0
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
-                                             "additionalContext": context(*state)}}))
+                                             "additionalContext": "\n\n".join(notes)}}))
     return 0
 
 
