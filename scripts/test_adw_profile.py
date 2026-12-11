@@ -140,7 +140,7 @@ class ProfileTests(unittest.TestCase):
 
     def test_the_cut_matches_the_documented_table(self):
         self.assertEqual(sorted([n for ns in adw_profile.SPLIT.values() for n in ns] + list(adw_profile.RULE_FILES)),
-                         sorted([1, 2, 3, 4, 8, 10, 12, 18, 5, 6, 7, 9, 11, 20, 21, 22, 23, 24, 13, 14, 15, 19, 16, 17]))
+                         sorted([1, 2, 3, 4, 8, 10, 12, 18, 5, 6, 7, 9, 11, 20, 21, 22, 23, 24, 13, 14, 15, 19, 25, 16, 17]))
 
 
 if __name__ == "__main__":

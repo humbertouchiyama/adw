@@ -186,7 +186,8 @@ this session never does, each measured on five runs 2026-09-10..12 (Plantoes-app
   **Phase 4's composition read is the deliberate exception** — the `git show --cc` /
   `git merge-file` replay of a hand-resolved merge is the orchestrator's own act and is read
   by the one who did it (the #853 rule there); this bullet scopes per-PR findings only.
-- **It never runs `/adw:code-review` or `/adw:pr-ready` in its own window, and never reads them.** 3.4 and
+- **It never runs `/adw:code-review` or `/adw:pr-ready` in its own window, and never reads them** (a
+  `repo-profile §25` review is the one exception: §3.6). 3.4 and
   3.6 each dispatch a driver. The stretch from the 3.4 dispatch to the verdict was 31–62% of
   orchestrator cost on the four runs with a per-turn attribution, and the three review contracts
   it loads (~100k bytes) then rode along on every later turn.
@@ -869,6 +870,20 @@ against the base (step 2 and 3 of the merge gate).
 
 ### 3.6 Review loop — dispatched, never run in this session
 
+**A repo with its own review (`repo-profile §25`).** One thing differs, for every PR this section
+reviews, the final PR included. Before the driver, this session runs the review itself,
+`<own> <N> post apply`, at the top level, because such a command may dispatch its own agents. Then
+dispatch the driver below as written, with one line added to its brief: `REVIEW: <the report's first
+line>`, or `REVIEW: incomplete` when the call gave no report. The driver's `/adw:pr-ready` reads that line
+and runs no review (`pr-ready.md` §2). This session keeps what the driver cannot see. Before the call and
+again after it, it runs `git fetch -q origin`, stamps `date +%s`, and runs §3's `adw-state.py boundary`
+with `--phase review`, `--branch origin/<unit-branch>` (the review pushes from its own worktree, so the
+local branch does not move), the last gate vector, `--review-cycle` set to this call's number, and, on
+the second run only and only when the review pushed, `--repeat`. A `fire 1 stop` line on the first run
+means no review call. One call is one review cycle (`review n/2`), the two stamps give the `review`
+duration, and the tier is `own`. Wherever `/adw:build` names `/adw:code-review <N> <tier>
+apply`, it names `<own> <N> post apply` in that repo.
+
 **Dispatch ONE `model: sonnet` review driver per PR** (adw-core §8's Drive row). Its brief
 carries "wait for every agent you dispatch by `review-core.md` §10, never by polling, and end every
 brief you write with `review-core.md` §11's lines" (for a port
@@ -949,8 +964,8 @@ run did it four times). What only this session knows — `BASE`/`PASS`/`REF`, th
 `verify`, the cycle counters, the evidence block, the chain — is what the brief carries in
 and the return carries out.
 
-**`/adw:code-review <N> <tier> apply` IS the review. Dispatching your own review subagents is
-not a substitute for it, and not a supplement to it.** `/adw:code-review` carries the §3.1
+**`/adw:code-review <N> <tier> apply` IS the review (in a `repo-profile §25` repo, `<own>` is, above).
+Dispatching your own review subagents is not a substitute for it, and not a supplement to it.** `/adw:code-review` carries the §3.1
 adjudication bar, the `.agent/review-calibration.md` loop, the §7 safety stops and the
 `fix(review):` commit discipline the cycle counter is recovered from; a hand-authored fan-out
 of review agents returns findings and none of that, while every downstream surface still

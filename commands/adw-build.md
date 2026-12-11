@@ -14,7 +14,8 @@ argument-hint: "[<intent-slug>]"
 > rule loaded nowhere. Design rationale and evidence: the design doc `repo-profile §2` names, §4.
 >
 > **This session never reads `pr-ready.md` or `review-core.md` whole.** §3.4's verify and §3.6's
-> review are run by dispatched drivers, and each driver reads them in its own window. Where a step
+> review are run by dispatched drivers, and each driver reads them in its own window (a `repo-profile
+> §25` review is run by this session, §3.6; its driver still does the rest). Where a step
 > of this contract needs one section of `review-core.md` (its §1.2, §4, §9 or §11), it says so, and
 > the session reads that section alone, at that step: `grep -n '^##* §<n> ' <plugin>/commands/review-core.md`,
 > then Read from that line up to the next heading of the same level. The brief floor (§11) is read

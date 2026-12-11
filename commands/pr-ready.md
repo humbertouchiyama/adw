@@ -155,6 +155,32 @@ full, as it does when a person types this command.
 
 ### §2 Tier
 
+**A repo with its own review (`repo-profile §25`).** Where the profile's §25 names a review command
+`<own>`, it replaces `/adw:code-review` everywhere in this file and in `/adw:build`, and `<tier>` is the
+word `own`: compute none, and skip the rest of §2. The command promises:
+
+- it never merges;
+- it pushes only with `apply`, in commits prefixed `fix(review):`;
+- with `post`, it never pushes a fix that touches a `repo-profile §8` path: that finding stays open
+  (`review-core.md` §7's stop);
+- with `post`, each run that has a report adds one PR comment that starts `### Code review`, with each
+  open finding under `🔧 To fix` as `- **[Blocking]** …` or `- **[Warning]** …`, which §5 fetches;
+- its report's first line holds one of `merge`, `fix first`, `do not merge`, `incomplete`, and
+  `reviewed <sha>`, the head it reviewed.
+
+§3 is then one call, `<own> <N> post`, plus `apply` when the flag was given: no second cycle, no
+`since:` and no closure check. The command runs its own fix cycles and decides how much a re-review
+reads, §6's re-review included. **A caller that already ran it** hands in `REVIEW: <the report's first
+line>`: §3 then runs no review and takes that line. After §4, the line gives the review's result:
+
+- `merge`, and its `<sha>` is the start of `$VSHA` → review clean.
+- `merge` at any other `<sha>` → `blocked`: no review saw this head. `default: run /adw:pr-ready <N> apply`.
+- `incomplete`, or no report → `REVIEW NOT COMPLETE` (§3).
+- `fix first` or `do not merge` → `blocked` with the open findings.
+  `default: fix <finding> on <headRefName>, then re-run /adw:pr-ready <N>`.
+
+A `blocked` default line that names `/adw:code-review <N> <tier> apply` names `<own> <N> post apply`.
+
 Compute `<tier>` (`light` | `full` | `panel`) yourself from `/adw:code-review`'s own Phase 3 scoring
 table, its three ranges and its size floor (more than 15 changed files that map to a `repo-profile §13` layer → `panel`), applied to the **code** diff only — score
 `git diff --stat $BASE...origin/<headRefName> -- <repo-profile §2 artifact exclusion pathspec>`.
@@ -538,7 +564,9 @@ them — voids it:
   included, at the new `$VSHA`;
 - plus one `/adw:code-review` cycle **when the delta touches production code**. Docs-only →
   re-verify alone. **Not `since:`-scoped**: an owner amendment can be any size, and a `since:`
-  pass collapses to one lane with no refuter.
+  pass collapses to one lane with no refuter. (A `repo-profile §25` repo: the cycle is `<own> <N> post`, §2.
+  A driver that was handed `REVIEW:` does not run it: it prints `blocked`, no review saw this head, with
+  `default: run /adw:pr-ready <N> apply`.)
 
 Until both pass, no surface may print `review clean` or `ready` for a head the review
 never saw.
@@ -694,7 +722,8 @@ value across every `PASS` of a unit (§1), and pass `v1` runs before a number ex
 `/adw:build` §3.4 and §3.6 delegate here, passing `BASE`, `PASS` **and `REF`** explicitly
 (§1 makes `REF` a required override for that caller) and adding
 its pipeline-control layer on top (mutation check, progress conditions, chain state, run-report/PR-body
-surfaces). When a rule in this file changes, that is the caller to re-read — and the only
+surfaces). In a `repo-profile §25` repo, §3.6 runs the review itself and hands its driver `REVIEW:` (§2).
+When a rule in this file changes, that is the caller to re-read — and the only
 copy of these rules that should exist is this one.
 
 **§3.6 does not run this file in its own session.** It dispatches a `model: sonnet` driver

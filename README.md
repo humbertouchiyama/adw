@@ -43,7 +43,7 @@ to no product. Repositories that run ADW enable it as a Claude Code plugin; they
 | `scripts/adw_profile.py` | The profile loader: `read_profile` joins a profile folder (or the single legacy file) for the scripts that parse it by section; `path`, `list` and `split` for a session and for the one-time cut. |
 | `scripts/adw-contract.py` | Prints the plugin root, its version and the commit it came from: the run's `CONTRACT_SHA`. |
 | `scripts/check-version-bump.py` | Fails a PR that changes a file the plugin ships without raising `version` in `plugin.json`. Run by `reviewing-contract-prs` and by CI. |
-| `.claude/skills/reviewing-contract-prs/` | The skill that reviews a PR to this repo: an anchor checker, the version check and the test suite, three review lanes and one refuter on the first review, then one delta lane, one report; `apply` fixes and reviews again. |
+| `.claude/skills/reviewing-contract-prs/` | The skill that reviews a PR to this repo: an anchor checker, the version check and the test suite, three review lanes and one refuter on the first review, then one delta lane, one report; `apply` fixes and reviews again; `post` puts the report on the PR. |
 | `.github/workflows/checks.yml` | Runs the test suite, the anchor check and the version check on every PR. |
 
 ## The split
@@ -51,7 +51,7 @@ to no product. Repositories that run ADW enable it as a Claude Code plugin; they
 Nothing in `commands/` **reads** a repo-specific value. Every value that could differ between two
 repositories — paths, branch names, gate commands, trap domains, review emphasis — lives in a
 `repo-profile.md` **in the consuming repo**, cited from the contract as `repo-profile §N` against
-frozen anchors §1–§18 (plus optional §19, §20, §21, §22, §23 and §24). The test for whether a value belongs here is simple: could this sentence be
+frozen anchors §1–§18 (plus optional §19, §20, §21, §22, §23, §24 and §25). The test for whether a value belongs here is simple: could this sentence be
 true in a repo with a different stack? If not, it names a value, and the value belongs in the
 profile.
 
@@ -151,9 +151,10 @@ plugin installed at user scope covers a `/adw:dispatch` run from any folder.
 Then write the profile. Start from `docs/repo-profile-EXAMPLE.md`: `python3 <plugin>/scripts/adw_profile.py split --from
 docs/repo-profile-EXAMPLE.md --to .` cuts it into the layout below, and you replace every value. The section numbers
 are anchors and must not be renumbered. A contract file that cites a section your profile does not answer will stop
-the run, which is the intended failure. The optional §19, §20, §21, §22, §23 and §24 are the exception: a profile may
+the run, which is the intended failure. The optional §19, §20, §21, §22, §23, §24 and §25 are the exception: a profile may
 omit them, and `code-review.md` (§19), `adw-core.md` §2 (§20), `adw-build-smoke.md` §3.8 (§21), `adw-core.md` §10
-(§22), `adw-build-visual.md` §3.2a (§23) and `adw-core.md` §4.1 (§24) say what the absence does.
+(§22), `adw-build-visual.md` §3.2a (§23), `adw-core.md` §4.1 (§24) and `pr-ready.md` §2 (§25) say what the absence does. This repo's own
+profile is in `.claude/adw/profile/`: its review is `reviewing-contract-prs`, and nothing auto-merges.
 
 ### The profile layout
 
@@ -164,7 +165,7 @@ The profile is a folder, `.claude/adw/profile/`, plus two rules files. Every fil
 |---|---|
 | `.claude/adw/profile/shared.md` | the header, §1 identity, §2 paths, §3 branches, §4 provisioning, §8 blast radius, §10 environment faults, §12 one test, §18 disposable state |
 | `.claude/adw/profile/build.md` | §5 gates, §6 layer map, §7 gate files, §9 CI coverage, §11 trap domains, §20 to §24 |
-| `.claude/adw/profile/review.md` | §13 review layers, §14 risk scoring, §15 review emphasis, §19 review angles |
+| `.claude/adw/profile/review.md` | §13 review layers, §14 risk scoring, §15 review emphasis, §19 review angles, §25 own review |
 | `.claude/rules/adw-rules-project.md`, `adw-rules-conventions.md` | §16 project rule tables, §17 convention doc routing |
 
 §16 and §17 are the repo's own rules, not ADW's, so Claude Code loads them in every session of the repo, ADW or not.
