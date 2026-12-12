@@ -732,4 +732,4 @@ copy of these rules that should exist is this one.
 that way, §3's `/adw:code-review` invocation, the lanes it dispatches, §4's relay verifier and §5's
 grader all nest under the driver: a subagent can invoke skills and dispatch agents. §3.4 dispatches a driver too, for the
 pre-PR `v1` pass and any pass with no review to drive: its brief runs §1's setup, §4 and §8 (§5 too once
-the PR exists), and it returns its own block, not §7's lines. Measured reason in adw-build §3.6.
+the PR exists), and it returns its own block, not §7's lines. Reason in adw-build §3.6.
