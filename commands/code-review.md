@@ -8,7 +8,7 @@ argument-hint: "<PR> [light|full|panel] [apply] [interactive] [merge] [since:<sh
 > **Phase 1 reads [`review-core.md`](review-core.md) and
 > the consuming repo's `<profile>` first.** This skill owns only its *unique* signal
 > — arg parsing, the classification and scoring **procedure**, the review lanes,
-> triage routing, the output contract. All shared machinery (setup/worktree, ledger, adjudication,
+> triage routing, the output contract. All shared machinery (setup/worktree, adjudication,
 > verification, escalation, calibration, safety stops) lives in `review-core.md`; every repo-specific
 > **value** — layer table, score rows, review emphasis, severity classes, rule tables, doc routing —
 > lives in `repo-profile §13`–`§17`. This file quotes the one-line rule and links `→ review-core §N`
@@ -42,7 +42,7 @@ Each phase produces a typed output the next phase consumes. `apply` selects whic
 
 ```
 0 Dispatch    → run as a driver, or become one   (Phase 0)
-1 Setup       → {pr, $WT, mode, apply, interactive, ledger}   (review-core §1, §2)
+1 Setup       → {pr, $WT, mode, apply, interactive}   (review-core §1, §2)
 2 Scope       → {changedFiles[], stats, layers[]}
 3 Path        → "light" | "full" | "panel"
 4 Review      → findings[] {…, severity, originalSeverity}   (light, full: 1 lane / panel: 3 angled lanes)
@@ -116,11 +116,8 @@ mergeability, the merge — which need none of that state, and the report says s
 - **The driver is a window, not a reviewer.** It runs the same phases with the same rules and the
   same safety stops. Nothing about `apply`, §7's stops or §8's ship policy changes because the
   pipeline moved — `apply` still authorizes commit+push from inside the driver.
-- **The phase ledger cannot survive the dispatch, so the report replaces it.** `review-core §2`
-  makes the ledger mandatory because it is *visible to the user*; a ledger created inside a driver is
-  visible to nobody, and across this machine's subagent transcripts `TaskCreate` and `TodoWrite` are
-  called **zero** times against hundreds of `Agent` and `Skill` calls. The driver's `Phases:` line is
-  the only ledger that reaches the human, so it is required, not optional.
+- **The report's `Phases:` line is required** (`review-core §2`). It is the only record of the run's
+  phases that reaches the human.
 - **A dispatch that fails is not a silent light run.** `Async agent launched` is the normal
   immediate result, not a failure: wait for the hand-back. A hand-back that is `REVIEW NOT COMPLETE`
   (review-core §10 step 5) is a report: print it unchanged and never re-run over it. If the Agent
@@ -149,15 +146,7 @@ mergeability, the merge — which need none of that state, and the report says s
 
 5. **Worktree + symlink deps → follow review-core §1.1–§1.2** (idempotent add / reset, `git -C "$WT"`, never `cd`).
 
-6. **Phase ledger → follow review-core §2.** Create one TaskCreate per phase below; mark `in_progress` before, `completed` after:
-   - `Phase 1 — Setup`  *(Phase 0 precedes the ledger. **The driver creates it; a caller that dispatched one does not** — it runs no phases. review-core §2's "mandatory" binds whoever runs Phases 1–8, and the driver's `Phases:` line is what carries the result out to the human, since a ledger inside a subagent reaches nobody.)*
-   - `Phase 2 — Scope`
-   - `Phase 3 — Path`
-   - `Phase 4 — Review`
-   - `Phase 5 — Project checks`
-   - `Phase 6 — Triage + self-heal draft`
-   - `Phase 7 — Terminal action` (subject: `Phase 7 — Apply remediation` if `apply` set)
-   - `Phase 8 — Cleanup`
+6. **Phases → follow review-core §2.** Create no task per phase.
 
 ---
 
@@ -685,7 +674,7 @@ Phase 7 always runs.
 - **~15 lines total.** Longer than a screen has failed regardless of structure.
 - **No diagnostics** — path/score, layers, phase narration, findings counts, and the rejected list stay in the triage log. Never in the report.
 - Every bucket prints its header even when empty (`— none`; *Your decision*: `— none`).
-- The `Next:` line is the final line of the report; nothing follows it. **Two** things are allowed between the last bucket and the `Next:` line, each one plain line: a calibration line recorded this run (§6.4 requires the echo) — `Calibration recorded: <line> — delete if wrong` — and, when the run was dispatched into a driver (Phase 0), the `Phases:` line that replaces the ledger — `Phases: 1-8 complete`, or naming every phase that did not run and why. Nothing else.
+- The `Next:` line is the final line of the report; nothing follows it. **Two** things are allowed between the last bucket and the `Next:` line, each one plain line: a calibration line recorded this run (§6.4 requires the echo) — `Calibration recorded: <line> — delete if wrong` — and, when the run was dispatched into a driver (Phase 0), the `Phases:` line — `Phases: 1-8 complete`, or naming every phase that did not run and why. Nothing else.
 
 ### 7a — `apply` set
 
@@ -704,7 +693,7 @@ Phase 7 always runs.
    Address blocking findings + high-ROI warnings from /adw:code-review.
    See PR comment for full triage.
 
-   Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+   <attribution line, per review-core §1.3>
    ```
    **Re-runs are normal.** A later `/adw:code-review <N> apply` on the same PR produces a **new** commit + push — never amend, never force-push (§1.3). Before pushing, re-check `headRefOid` against the SHA read in Phase 1; a mismatch means the branch moved under you → re-fetch and rebase (`--force-with-lease` rejection = safety stop, §7).
 

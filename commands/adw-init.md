@@ -372,10 +372,9 @@ in this order:
 
 1. no question is `ask`: every id has a `Q<N> | decided: <answer>` line (an id the reply omits, or a
    line that does not parse, is `ask`), and the surface reads `needs you  none`;
-2. no **blocking** `⚠` line would print on the approval surface. Exactly three lines block, matched
-   by their fixed text (the tier line by its prefix): `⚠ orchestrator on <tier>` (adw-core §8: above sonnet, or `unknown` tier),
-   `⚠ spec criteria covered by no unit: <list>` with anything but `none` after the colon, and
-   `⚠ no trustworthy gate sees <uN>` (a unit with no gate at all). Every other `⚠` line (a trap, a
+2. no **blocking** `⚠` line would print on the approval surface. Exactly two lines block, matched
+   by their fixed text: `⚠ spec criteria covered by no unit: <list>` with anything but `none` after the colon, and
+   `⚠ no trustworthy gate sees <uN>` (a unit with no gate at all). Every other `⚠` line (the tier line, a trap, a
    shared file, a partial gate gap such as "SwiftUI is compile only", a scope note) still prints and
    does not block: the owner cannot answer it, and `needs you  none` says nothing is theirs to decide;
 3. the intent's base is the default base (`repo-profile §3`): the surface prints no `base` line.

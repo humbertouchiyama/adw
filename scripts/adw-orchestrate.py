@@ -265,7 +265,7 @@ def open_questions(lines, reply):
 def owner_risks(lines):
     """Surface lines only the owner can approve past."""
     for l in lines:
-        if l.startswith(("⚠ owner:", "⚠ orchestrator on ", "⚠ no trustworthy gate sees ")) \
+        if l.startswith(("⚠ owner:", "⚠ no trustworthy gate sees ")) \
                 or re.match(r"^(base|extends)\b", l):
             yield l
         elif l.startswith("⚠ spec criteria covered by no unit:") \
