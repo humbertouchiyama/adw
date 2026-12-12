@@ -145,6 +145,14 @@ class TestMode(Base):
         self.assertIn("round <N>", out)  # and the report and answer formats the brief would have given
         self.assertEqual(self.last("kid")["orchestrator"], self.me)
 
+    def test_the_adopt_line_carries_the_whole_merge_word_rule(self):
+        self.row("kid")
+        self.ok("on")
+        out = self.ok("adopt", "kid")
+        for part in ("read fresh from GitHub", "the head is the one you checked", "run the owner merge",
+                     "typed in your pane"):
+            self.assertIn(part, out)
+
     def test_adopt_refuses_a_child_of_a_live_orchestrator(self):
         other = self.socket(os.getppid())
         self.row("kid", orchestrator=other)
@@ -346,6 +354,9 @@ class TestMergeWord(Base):
     def test_a_merge_word_is_not_a_verb_without_a_number(self):
         self.refused(4, "not a verb", *self.word('verb: merge | owner "merge"\n'))
         self.refused(4, "not a verb", *self.word('verb: merge now | owner "merge"\n'))
+
+    def test_a_merge_word_takes_the_number_alone(self):
+        self.refused(4, "not a verb", *self.word('verb: merge #12 | owner "merge #12"\n'))
 
 
 class TestPanes(Base):

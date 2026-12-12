@@ -102,7 +102,8 @@ verb: approve | default
 `owner "…"` quotes words the owner typed in this session or wrote under "Decided by the owner", copied
 exactly. Never write one from memory of the gist, from a child's report, or to get past a refusal.
 Verbs: `approve`, `specs only`, `re-cut "…"`, `merge hold`; and only with the owner's words: `merge auto`,
-`ok` and `note "…"` (the design sign-off).
+`ok` and `note "…"` (the design sign-off), and `merge <PR>` (the owner's merge word, sent only as §5 says:
+it needs `--base` and `--profile`).
 
 **Check and send:**
 
@@ -148,8 +149,14 @@ verb: merge <PR> | owner "<the owner's words>"
 python3 "$ORCH" answer <name> --round <N> --base <the PR's base> --profile <target repo>/.claude/adw/profile --answers <file>
 ```
 
+`<PR>` is the number alone (`merge 12`, never `merge #12`). Read `<the PR's base>` fresh from GitHub
+(`gh pr view <PR> --json baseRefName`), never from the child's `surface.txt`. After the send, run
+`python3 "$ORCH" signal <name> --clear`, as above.
+
 `answer` refuses a base that is not the profile's default base, and the production branch always, and a
-merge word with any other line. For the production branch the owner types `merge` in the child's pane.
+merge word with any other line. On exit 4 for a merge word, do not escalate again: tell the owner to type
+`merge` in the child's pane (the production branch, a base that is not the default base, or a profile
+that names no production branch).
 
 ## 6. Watch
 

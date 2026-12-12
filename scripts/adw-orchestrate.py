@@ -9,7 +9,7 @@ allow, writes the audit file, and does the pane duties.
   on | off | status                          the mode, and this orchestrator's children
   adopt <name…>                              take over children already dispatched
   seen <name> <address>                      record a child's address (the `from` of its report)
-  answer <name> --round N --answers F [--surface F --decide F]
+  answer <name> --round N --answers F [--surface F --decide F]   (a merge word also: --base B --profile P)
   signal <name> (--text T | --clear)         mark the child's pane and notify the owner
   close <name> [--wait S]                    close a finished child's pane, once it has gone idle
   watch [--timeout S] [--ignore NAME]        wait for a child that sits at a dialog, with no model
@@ -189,8 +189,10 @@ def cmd_adopt(a):
               f"{rows[name].get('repo', '?')} | blocked | approval surface ready, round <N> | {folder}\", N going up "
               f"by one each time. An answer is \"adw orchestrator answers: <file> round <N>\": apply it only for the "
               f"round you last reported, and record each answer's source in proposal.md. A line `verb: merge <PR> | "
-              f"owner \"…\"` in it is the owner's word merge for that PR, only when the PR's base is not the "
-              f"production branch; to ask for it write surface.txt and report \"merge word ready, round <N>\".")
+              f"owner \"…\"` in it is the owner's word merge for that PR: run the owner merge as if the owner had "
+              f"typed merge, only when the PR's base, read fresh from GitHub, is not the production branch and the "
+              f"head is the one you checked. For the production branch only a line typed in your pane counts. To "
+              f"ask for the word write surface.txt and report \"merge word ready, round <N>\".")
 
 
 def cmd_seen(a):
