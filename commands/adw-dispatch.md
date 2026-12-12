@@ -149,6 +149,7 @@ The Rules lines, verbatim:
 - `Task: free` — `Do the Intent. Write any long result to a file and print its path. Do not
   summarise long output in the pane.`
 - Always — `Never merge a PR unless the Intent says so in those words, or adw-build §3.7's gate merges it.`
+- Always — `When you built something on a branch of your own, push that branch, open its pull request and run the review the repo names, without asking the owner first; never push the default branch. Ask the owner only for what is the owner's: a merge into any base (it stays the owner's word, as the line above says), applying a migration to a live database, deleting data or a branch you did not make, a production deploy or a secret, a write to money or personal records or consent text, a paid run above $10, and sending anything outside the repo and its pull requests, except the notifications and replies these Rules order. A wait at an approval surface stays a wait. For anything else, decide, and say in your last line what you decided.`
 - Always — `When you stop, for any reason, run:
   python3 "<CHILD_DISPATCH>" finish <name> <done|blocked|failed> "<PR URL or report path>"`
 - Always — `When you stop as blocked, also call the PushNotification tool with your one line, so the
