@@ -75,16 +75,16 @@ only grows: a rule found missing is appended with the next id, and no entry line
 - R029 · §3 · L112-119 — Evaluate condition 5 only at a boundary closing a repeat cycle, never on a first pass, which may legitimately change nothing.
   ⟦**Evaluate this ONLY at a boundary closing a REPEAT cycle** — a fix cycle, or a review pass that pushed. A first pass is a completion, and a completion may legitimately change nothing⟧
 - R030 · §3 · L120-122 — Condition 6: 16 boundary crossings for one PR is blocked, not failed, with default re-run /adw:build <slug>; it is the last resort.
-  ⟦**Boundary cap: 16 boundary crossings for one PR** → `blocked` (not `failed` — the work is gate-green, just unconverged), `default: re-run /adw:build <slug>`. It is deliberately the last resort, behind the other five.⟧
+  ⟦**Boundary cap: 16 boundary crossings for one PR** → `blocked` (not `failed` — the work is gate-green, just unconverged), `default: re-run /adw:build <slug>`. It is the last resort, behind the other five.⟧
 - R031 · §3 · L122-130 — Count boundaries, not minutes; the cap is sized above the legitimate maximum.
-  ⟦Count boundaries, not minutes, and size the cap above the legitimate maximum.⟧
+  ⟦Count boundaries, not minutes.⟧
 - R032 · §3 · L130-133 — A smoke fix cycle restarts the boundary count (as Phase 4's answer commit does): its fix gates, verify and review count from zero, walks and check are not boundaries, and the smoke cap bounds the restarts.
   ⟦A §3.8 smoke fix cycle starts the count again, as Phase 4's answer commit does: its fix gates, 3.4 verify and 3.6 review are boundaries counted from zero, and §3.8's walks and check are not boundaries. Condition 1's smoke cap bounds how many times the count restarts.⟧
 - R033 · §3 · L135-137 — The first pass of a mandatory stage always runs and no condition suppresses it: the 3.4 verify, the single 3.6 review and Phase 4's composition review.
   ⟦**The FIRST pass of a mandatory stage always runs, and no condition above suppresses it:** the 3.4 verify, the single 3.6 review, **and Phase 4's composition review**.⟧
 - no-rule · L138-138 — history of skipped reviews
 - R034 · §3 · L140-141 — 4 hours inside a single phase with no boundary crossed is failed, classified as an environment fault under §3.3.
-  ⟦**One clock survives: 4 hours inside a single phase with no boundary crossed** → `failed`, classified as an environment fault under §3.3.⟧
+  ⟦**One clock applies: 4 hours inside a single phase with no boundary crossed** → `failed`, classified as an environment fault under §3.3.⟧
 - R035 · §3 · L141-144 — Never re-size the ceiling from per-PR totals.
   ⟦Never re-size it from per-PR totals.⟧
 - R036 · §3 · L146-150 — The ceiling is evaluated at the next boundary as a post-hoc failed; it does not bound a subagent that never returns.
@@ -95,7 +95,7 @@ only grows: a rule found missing is appended with the next id, and no entry line
   ⟦A live bound on subagent hangs, if ever wanted, is a `Monitor` poll from this top-level session (`review-core.md` §10 exempts it), not a number in this paragraph.⟧
 - no-rule · L155-156 — history of stalled subagents
 - R039 · §3 · L158-159 — Every run-report PR line carries the minutes, and §3.4 puts it in the PR body; reported, not enforced.
-  ⟦Every run-report PR line still carries `· ⏱ <N>m`, and §3.4 lands it in the **PR body** (adw-core §7.2). Reported, not enforced.⟧
+  ⟦Every run-report PR line carries `· ⏱ <N>m`, and §3.4 lands it in the **PR body** (adw-core §7.2). Reported, not enforced.⟧
 - R040 · §3 · L161-165 — Reading discipline: a file read in order to edit it stays inline; a read made to answer something is what a subagent returns.
   ⟦A file read in order to **edit** it stays inline, you need the content; a file read to **answer** something (does this symbol survive, which surfaces does this rename touch) is what a subagent returns in ~2 KB.⟧
 - R041 · §3 · L165-168 — Check size first and narrow with offset, limit or grep; a small read stays inline rather than being dispatched.
@@ -103,7 +103,7 @@ only grows: a rule found missing is appended with the next id, and no entry line
 - R042 · §3 · L168-169 — This governs the orchestrator's own reads; subagent spend is ruled by adw-core §8 by tier, not volume.
   ⟦This governs the orchestrator's own reads; subagent-internal spend is ruled by **adw-core §8** by tier, not by volume.⟧
 - R043 · §3 · L169-170 — When measuring this, dedup by message.id.
-  ⟦When measuring any of this, dedup by `message.id`.⟧
+  ⟦When measuring this reading spend, dedup by `message.id`.⟧
 - no-rule · L171-173 — reasons about re-reading the window
 - R044 · §3 · L175-176 — Orchestrator discipline: dispatch, classify, count, record, nothing else.
   ⟦**Orchestrator discipline — dispatch, classify, count, record. Nothing else.** Three things this session never does:⟧
@@ -239,8 +239,9 @@ only grows: a rule found missing is appended with the next id, and no entry line
   ⟦A red that starts no fix cycle starts no such run: a port unit's render red (§3.1), `/adw:pr-ready` §4.2's clean-checkout evidence, and a baseline red (§3.3).⟧
 - R103 · §3.2 · L328-331 — A skipped: slow slot is not a missing row (that rule is for the verifier's report) and does not hold back the mutation check.
   ⟦A `skipped: slow` slot is not "a report missing an obligated gate's row". That rule is for the verifier's report (§3.4), not for the implementer's vector. A `skipped: slow` slot does not hold back the mutation check below either⟧
+  ⟦"the gates first go green" means every gate the implementer runs.⟧
 - R104 · §3.2 · L333-336 — Cheapest gate first.
-  ⟦**Cheapest first.** A type error found in ten seconds must not cost a full test run.⟧
+  ⟦**Cheapest first.**⟧
 - R105 · §3.2 · L337-338 — Conditional gates are computed from git diff --name-only <BASE>...HEAD, never judged; a gate the diff reaches is not optional.
   ⟦**Conditional gates are computed from `git diff --name-only <BASE>...HEAD`, never judged.** A gate the diff reaches is not optional because it looks unrelated to the change.⟧
 - R106 · §3.2 · L339-341 — A gate that inspected nothing is not a pass; §5 states how to opt into an empty scope, and the opt-in is never used to turn a real code change green.
@@ -250,7 +251,7 @@ only grows: a rule found missing is appended with the next id, and no entry line
 - R108 · §3.2 · L343-347 — Commit first and never neutralise uncommitted work, because the restore replays a real commit and would silently replay <BASE>.
   ⟦**Commit first — never neutralise uncommitted work.** The restore step below is `git checkout <unit-branch> -- <path>`, which replays a real commit; run it against a `<unit-branch>` that never received the WIP and it silently replays `<BASE>` instead⟧
 - R109 · §3.2 · L347-350 — git stash is not the fix: it is banned, and with no commit yet it empties the diff and skips the check.
-  ⟦`git stash` is not the fix: `adw-build.md` bans it (repo-global, shared across worktrees), and for a unit with no commit yet it also empties `git diff --name-status <BASE>...HEAD` below, which skips the check outright.⟧
+  ⟦`git stash` is not the fix: `adw-build.md` bans it (repo-global, shared across worktrees).⟧
 - R110 · §3.2 · L350-354 — Commit the current state; a wip: commit is fine if squashed or amended into the implementation commit before §3.4 derives $VSHA, never after; the prefix keeps it out of the cycle counters.
   ⟦Commit the unit's current state instead — a throwaway `wip:`-prefixed commit is fine (squash or amend it into the unit's implementation commit before §3.4 derives `$VSHA` — never after, or the rewrite mismatches the pinned head and the unit goes `blocked` at merge; the `wip:` prefix keeps it out of the `fix-attempt-N` / `fix(review):` counters).⟧
 - no-rule · L355-358 — the incident that lost a file
@@ -265,7 +266,7 @@ only grows: a rule found missing is appended with the next id, and no entry line
 - R115 · §3.2 · L367-369 — Write the worktree path as a literal and never delete with rm.
   ⟦**Write the worktree path out as a literal, and never delete with `rm`.**⟧
 - R116 · §3.2 · L369-371 — Neutralisation is file-level, accepted for grouped units sharing a file: the check asserts only that each verify can fail.
-  ⟦(Neutralisation is file-level, coarser than design §2.2(5)'s line-scoped wording, also for grouped units that share a file: the check asserts only that each verify CAN fail.)⟧
+  ⟦(Neutralisation is file-level, also for grouped units that share a file: the check asserts only that each verify CAN fail.)⟧
 - R117 · §3.2 · L372-373 — A port unit runs the check and the sweep with verify in §20's fast mode.
   ⟦**A port unit runs this check, and the per-file sweep, with its `verify` in `repo-profile §20`'s fast mode.**⟧
 - R118 · §3.2 · L373-376 — Run fast-mode verify on the unneutralised code first; if not green, run the whole check in gate mode, aggregate only, skip the sweep, and the PR line carries the sweep-skipped flag.
@@ -305,6 +306,7 @@ only grows: a rule found missing is appended with the next id, and no entry line
 - R133 · §3.2 · L419-421 — Each fix is its own commit fix-attempt-N: <what>, re-run from the failed gate; the third cycle exhausted is failed.
   ⟦fix lands as its own commit `fix-attempt-N: <what>`⟧
   ⟦re-run from the failed gate. Third cycle exhausted → `failed`.⟧
+  ⟦(a failed PR must be reviewable as `feat` + `fix-attempt-1..3`, never one blob)⟧
 
 ## §3.2a — Visual verify
 
@@ -364,6 +366,7 @@ only grows: a rule found missing is appended with the next id, and no entry line
   ⟦the absolute paths of `pr-ready.md` and `review-core.md` in the plugin's `commands/` folder (`<plugin>/commands/`, absolute), and of every profile file (the `profile` lines this session was given, written out as absolute paths)⟧
 - R156 · §3.4 · L488-490 — The brief carries the quoted order to read §1, §4 and §8 and run nothing else.
   ⟦and this order: "Read `pr-ready.md` §1, §4 and §8, then `review-core.md` and the profile, as §1 says. Run §1's setup, §4 and §8 with the values below, and nothing else of that file.⟧
+  ⟦Before the PR exists there is no `<N>`: skip §1's `gh pr view` and its state check, and use the head branch as `<headRefName>`.⟧
 - R157 · §3.4 · L491-492 — After 3.5 the brief gives <N>, adds §5 with its quoted words and drops the missing-<N> sentence.
   ⟦On a pass after 3.5, the brief gives `<N>`, adds §5 to the list ("then §5, and print its open-findings lines"), and drops the sentence about a missing `<N>`;⟧
 - R158 · §3.4 · L493-495 — The brief carries BASE, PASS, REF and the head branch (final PR: adw/<slug>) written out, and no PRIOR: a 3.4 pass runs in full.
@@ -415,6 +418,7 @@ only grows: a rule found missing is appended with the next id, and no entry line
 - R180 · §3.4 · L569-574 — G rows last, after the mutation check and everything needing $VWT at $VSHA: checkout the fork point (not the base tip), render, copy outside under another name (absent state: no image), compare head crop with base crop.
   ⟦Do the `G` rows last: after §3.2's mutation check and every other step that needs `$VWT` at `$VSHA`, run `git -C "$VWT" checkout --detach "$(git -C "$VWT" merge-base "$BASE" "$VSHA")"` (the fork point, the commit the implementer's base render used, not the base's tip), render the states of the `G` rows, copy those images outside `$VWT`⟧
   ⟦(a state that does not exist at the fork point: the `G` row is `no image`, as §23 Guard capture says), and compare each `G` row's crop of the head copy with its crop of the base copy.⟧
+  ⟦copy those images outside `$VWT`, in the directory of §23 Guard capture under another name⟧
 - R181 · §3.4 · L575-575 — Then check out $VSHA again; the verifier opens no image.
   ⟦Then run `git -C "$VWT" checkout --detach "$VSHA"` again. The verifier opens no image.⟧
 - R182 · §3.4 · L575-580 — A fail row is a red like a gate, except one §3.2a landed visual not converged, or under Sign-off end of run (or before verify) one already fail in the last result table; the brief carries that table and the exception in these words.
@@ -432,7 +436,8 @@ only grows: a rule found missing is appended with the next id, and no entry line
   ⟦**Where the evidence lands: the PR body, not only a comment.** Copy the per-gate table and the mutation row into the PR body at 3.5 (re-pass → edit the body).⟧
 - no-rule · L600-605 — history of rows lost in comments
 - R188 · §3.4 · L606-608 — The body also carries one fenced evidence block, the whole durable record of the build, updated by one gh pr edit per pass.
-  ⟦**The evidence block.** Alongside the table, the body carries one fenced block — the whole durable record of how this PR was built. Each pass updates it by one `gh pr edit`.⟧
+  ⟦**The evidence block.** Alongside the table, the body carries one fenced block — the whole durable record of how this PR was built.⟧
+  ⟦Every later edit of one row of the block is one call, which rewrites the row and runs this check on the body it reads back⟧
 - no-rule · L608-610 — why the block exists
 - R189 · §3.4 · L612-624 — The evidence block's rows are the fenced block.
   ⟦contract <CONTRACT_SHA> depth D2 resumed-from 0 tier orchestrator sonnet · author sonnet · impl sonnet · level u2+u3⟧
@@ -441,6 +446,7 @@ only grows: a rule found missing is appended with the next id, and no entry line
   ⟦A port unit's block reads `depth D1 · shape port`, its `cycles` row adds `rounds N` (the unit's total across fix cycles), its `mutation` row ends `· fast` or `· gate` (the mode that graded discrimination; `gate` means the per-file sweep was skipped), and its `gates` field adds `render gate-mode <exit code>`.⟧
 - R191 · §3.4 · L630-633 — A visual unit gets a visual row from the last pass's table and the implementer's rounds (kept from the body after compaction), replaced by each later pass.
   ⟦A unit with a `## Visual scope` table (§3.2a) gets one more row, written from the last pass's table and the implementer's rounds (the orchestrator holds them from the implementer's return, and keeps the earlier `visual` row of the body as its record after a compaction), and replaced by each later pass:⟧
+  ⟦`visual rows <n> · pass <p> · fail <f> · unscored <u> · no image <i> · rounds <r> · sign-off <state>`⟧
 - R192 · §3.4 · L633-636 — Its sign-off state is none when §23 Sign-off is none; with end of run pending on a covered PR until the owner's ok then the docs(spec): visual limits sha7, and final on a sub-PR.
   ⟦`<state>` is `none` when `repo-profile §23` Sign-off is `none`. With `end of run` (§3.2a) it is `pending` on a PR the pack covers (an independent PR, a final PR) until the owner's `ok`, then the `<sha7>` of its `docs(spec): visual limits` commit; and `final` on a sub-PR, whose sign-off is its final PR's.⟧
 - R193 · §3.4 · L636-638 — §3.7's merge gate holds a sign-off pending row (condition 10); a final PR's row sums the units' rounds and their rows stay in their own bodies.
@@ -450,6 +456,7 @@ only grows: a rule found missing is appended with the next id, and no entry line
 - R195 · §3.4 · L643-646 — A PR §3.8 applies to gets one smoke row after each walk, replaced by the next, in one of the three forms.
   ⟦A PR that §3.8 applies to gets one more row after each walk, written by one more `gh pr edit` and replaced by the next walk's:⟧
   ⟦`smoke not runnable: <reason> · fixed <f>`, or `smoke not run — <reason> · fixed <f>`.⟧
+  ⟦`smoke walk <k> · <d> defects (<b> blocking) · <g> gaps · valid <v> · refuted <r> · fixed <f> (<u> unconfirmed) · cases <passed>/<total> · audit <exit> · <m>m`⟧
 - R196 · §3.4 · L646-649 — Counts are the last walk's except fixed (all fixed rows, u still unconfirmed) and m (minutes of every walk); no other PR carries the row.
   ⟦The counts are the last walk's, except `fixed`, which counts every row a smoke fix cycle fixed (`<u>` of them with a `fixed:` line still ending `, unconfirmed`, §3.8), and `<m>`, the minutes of every walk. No other PR carries the row.⟧
 - R197 · §3.4 · L651-653 — The pass row is in the body from the start: the last pass that ran gates and its $VSHA, written at 3.5 from the driver's pass line.
@@ -463,6 +470,7 @@ only grows: a rule found missing is appended with the next id, and no entry line
 - R201 · §3.4 · L662-667 — The merge row has the merged, hold and owner-merged forms; n is the gate condition 1-10 or call.
   ⟦`merge merged <merge sha7> · base unmoved`, `· base trial ok at <base sha7>` or `· registry overlap ok at <base sha7>`, or `merge hold <n> — <reason> · at <head sha7>`: written by §3.7's merge gate on an independent or final PR. `<n>` is the gate's condition number 1–10, or `call` for a denied or failed merge call.⟧
   ⟦§3.7's owner-word merge writes `merge owner-merged <merge sha7> · base unmoved`⟧
+  ⟦`· base trial ok at <base sha7>`, `· registry overlap ok at <base sha7>` or `· overlap re-reviewed at <base sha7>` instead⟧
 - R202 · §3.4 · L668-670 — An owner-merged row is not an auto-merge: metrics.py must not count it (merged match anchored at row start), and it stays in the auto_merged_share denominator.
   ⟦it is not an auto-merge, and `scripts/adw_analyze/metrics.py` must not count it as one (its `merged` match is anchored at the start of the row). It stays in the denominator of `outcome.auto_merged_share`.⟧
 - R203 · §3.4 · L672-678 — owner-wait is measured, not defaulted to 0m: every halt waiting on the owner while the PR is in flight stamps its own T1/T2 pair charged to the unit; sum them and subtract from the per-PR minutes.
@@ -473,6 +481,7 @@ only grows: a rule found missing is appended with the next id, and no entry line
 - R205 · §3.4 · L681-682 — asks is the init handoff's asks line verbatim, the same in every PR of the intent, or one of the two n/a forms; never rebuild it.
   ⟦`asks` is the init handoff's `asks` line (adw-core §7), copied verbatim, the same in every PR of the intent;⟧
   ⟦writes `asks n/a — fresh /adw:build`, and one whose handoff is no longer in context writes `asks n/a — handoff not in context`. Never rebuild the line.⟧
+  ⟦a build not reached through adw-init Phase 5 step 3 (`approve`, or a gate adw-init Phase 2 skipped)⟧
 - R206 · §3.4 · L683-684 — open-findings is pr-ready §5's result: none with count, or one closed line per graded finding, copied verbatim from the driver.
   ⟦`open-findings` is `/adw:pr-ready` §5's result: `none — read <n> comments`, or one `closed: <file:line> — <guard>` per graded finding, copied verbatim from the driver's return.⟧
 - R207 · §3.4 · L685-688 — tier records ORCH_TIER and the tiers §8's depth gate selected; level the sibling units built alongside, level none alone.
@@ -480,7 +489,7 @@ only grows: a rule found missing is appended with the next id, and no entry line
 - R208 · §3.4 · L689-691 — The run report's note tier and note level lines mirror them; the body is the copy that survives.
   ⟦The run report's `note tier` / `note level` lines mirror these for the terminal; the body is the copy that survives.⟧
 - R209 · §3.4 · L692-693 — The block is not a run database: no file and no directory.
-  ⟦This block is **not** a run database: no file, no directory, nothing to maintain (design §5.1 forbids the file, not the PR body).⟧
+  ⟦This block is **not** a run database: no file, no directory, nothing to maintain.⟧
 - R210 · §3.4 · L694-695 — On a blocked or failed PR the block goes inside the details fold, never above the decision line.
   ⟦On a `blocked`/`failed` PR the body is the PR body template — put the block inside the `<details>` fold, never above the decision line (adw-core §7's PR body template).⟧
 - R211 · §3.4 · L696-697 — pr-ready blocked maps to adw blocked; a red gate goes to the 3.3 classifier first and only a genuine red is a fix cycle.
@@ -589,6 +598,8 @@ only grows: a rule found missing is appended with the next id, and no entry line
 - R257 · §3.5 · L856-865 — Every body carries the depth-conditional line: the D3, D2, or D0 and D1 form.
   ⟦Every adw PR body carries one depth-conditional line, naming the spec/plan dirs (`repo-profile §2`) — D3:⟧
   ⟦D2 (one artifact, critical-passed whole — adw-core §3): `… = the unit's contract; the spec and its `## Implementation` were critical-passed at init — review surface is the code diff.` · D0/D1 (no critical pass runs at these depths):⟧
+  ⟦`<specs-dir>/<plans-dir> in this PR = the unit's contract, authored and critical-passed at init (design + spec + plan) — review surface is the code diff.`⟧
+  ⟦`… = the unit's contract, authored at init and approval-approved — review surface is the code diff; verify discrimination is carried by the mutation gate.`⟧
 - R258 · §3.5 · L865-867 — A port unit's line replaces the mutation gate with the render score and mutation mode.
   ⟦A port unit takes that line with "the mutation gate" replaced by "the render score, and the mutation check ran in `<fast|gate>` mode" (the mode its `mutation` row records).⟧
 - R259 · §3.5 · L867-868 — Never claim a critical pass a depth did not run.
@@ -652,6 +663,7 @@ only grows: a rule found missing is appended with the next id, and no entry line
 - R285 · §3.6 · L938-942 — A driver that cannot invoke a skill says so first: dispatch once more with the quoted line and put the note on the run report; a second is blocked with default run /adw:pr-ready <N> apply.
   ⟦A driver that cannot invoke a skill at all returns that as its first line. Dispatch it once more, its brief adding:⟧
   ⟦Put `note review #NNN — driver could not run /adw:pr-ready` on the run report. A second such return → the PR is `blocked`, `default: run /adw:pr-ready <N> apply`.⟧
+  ⟦"Read `pr-ready.md` from `<plugin>/commands/` (absolute path) and follow it as the command, and `code-review.md` the same way where its §3 invokes `/adw:code-review`."⟧
 - R286 · §3.6 · L942-942 — This session never runs §3.6 inline.
   ⟦This session never runs §3.6 inline.⟧
 - no-rule · L942-943 — status of the nesting proof
@@ -794,6 +806,7 @@ only grows: a rule found missing is appended with the next id, and no entry line
 - R346 · §3.7 · L1166-1170 — A fix cycle there first fast-forwards the unit worktree and checks it; non-zero starts no cycle and halts blocked.
   ⟦A fix cycle on that head first brings the unit's worktree to it, in one Bash call: `git -C "<unit worktree>" fetch -q origin && git -C "<unit worktree>" merge --ff-only origin/<head branch>⟧
   ⟦A non-zero exit starts no cycle: the chain halts `blocked`, `registry sync — the unit worktree is not at the synced head`.⟧
+  ⟦merge --ff-only origin/<head branch> && [ "$(git -C "<unit worktree>" rev-parse HEAD)" = "$(git -C "<unit worktree>" rev-parse origin/<head branch>)" ]`⟧
 - R347 · §3.7 · L1170-1171 — A blocked sub-PR stays blocked with its earlier reason and is carried or halts as above.
   ⟦A `blocked` sub-PR stays `blocked`, with its earlier reason, whatever the re-pass returns, and is carried or halts by the rules above.⟧
 - R348 · §3.7 · L1171-1173 — At most two syncs per PR, counted before each; at 2 the chain halts.
@@ -896,6 +909,7 @@ only grows: a rule found missing is appended with the next id, and no entry line
   ⟦When every file in the conflict is a registry path (`repo-profile §24`), the default names the mechanical fix: `default: merge <INTENT_BASE> into <head branch> and run repo-profile §24's Regenerate, then /adw:pr-ready <N>`.⟧
 - R397 · §3.7 · L1302-1304 — (e) The merge is step 4's call with --owner in place of the check's inputs and the verified sha, alone.
   ⟦**(e)** The merge: the gate's step 4 call with `--owner` in place of the check's inputs, and the `verified` row's sha, alone in its own Bash call: `python3 "$C" merge --owner --repo⟧
+  ⟦python3 "$C" merge --owner --repo "$(gh repo view --json nameWithOwner --jq .nameWithOwner)" --pr <N> --head <full sha> --base <INTENT_BASE> --profile "$R/.claude/adw/profile"⟧
 - R398 · §3.7 · L1305-1306 — Into the production branch add --flag with the word code-review 7a's convention check reads.
   ⟦Where `<INTENT_BASE>` is the production branch, add `--flag <word>`, the word that `/adw:code-review` 7a's merge-convention check reads from the base's history.⟧
 - R399 · §3.7 · L1307-1308 — It runs no check or label test, merges into any base, still refuses a moved base or head.

@@ -88,17 +88,16 @@ and evaluate the list below by hand at this one boundary, against the earlier ro
    `verify` commits nothing, and `/adw:code-review` with nothing to apply commits and pushes
    nothing).
 6. **Boundary cap: 16 boundary crossings for one PR** → `blocked` (not `failed` — the work is
-   gate-green, just unconverged), `default: re-run /adw:build <slug>`. It is deliberately the last
-   resort, behind the other five. Count boundaries, not minutes, and size the cap above the
-   legitimate maximum. A §3.8 smoke fix cycle starts the count again, as Phase 4's answer commit
-   does: its fix gates, 3.4 verify and 3.6 review are boundaries counted from zero, and §3.8's walks
+   gate-green, just unconverged), `default: re-run /adw:build <slug>`. It is the last resort,
+   behind the other five. Count boundaries, not minutes. A §3.8 smoke fix cycle starts the count
+   again, as Phase 4's answer commit does: its fix gates, 3.4 verify and 3.6 review are boundaries counted from zero, and §3.8's walks
    and check are not boundaries. Condition 1's smoke cap bounds how many times the count restarts.
 
 **The FIRST pass of a mandatory stage always runs, and no condition above suppresses it:** the 3.4
 verify, the single 3.6 review, **and Phase 4's composition review**. Each is a completion, not a
 loop.
 
-**One clock survives: 4 hours inside a single phase with no boundary crossed** → `failed`,
+**One clock applies: 4 hours inside a single phase with no boundary crossed** → `failed`,
 classified as an environment fault under §3.3. Never re-size it from per-PR totals.
 
 The ceiling is evaluated at the *next* boundary, as a post-hoc `failed` classification rather than a
@@ -108,15 +107,15 @@ already bounded — the `Bash` timeout maxes at 600000 ms, and a port unit's bac
 build by its own deadline (§3.1). A live bound on subagent hangs, if ever wanted, is a `Monitor`
 poll from this top-level session (`review-core.md` §10 exempts it), not a number in this paragraph.
 
-Every run-report PR line still carries `· ⏱ <N>m`, and §3.4 lands it in the **PR body** (adw-core
+Every run-report PR line carries `· ⏱ <N>m`, and §3.4 lands it in the **PR body** (adw-core
 §7.2). Reported, not enforced.
 
 **Reading discipline.** A file read in order to **edit** it stays inline, you need the content; a
 file read to **answer** something (does this symbol survive, which surfaces does this rename touch)
 is what a subagent returns in ~2 KB. Check size first (`wc -c`/`wc -l`) and narrow with
 `offset`/`limit` or `grep` — a small read stays inline. This governs the orchestrator's own reads;
-subagent-internal spend is ruled by **adw-core §8** by tier, not by volume. When measuring any of
-this, dedup by `message.id`.
+subagent-internal spend is ruled by **adw-core §8** by tier, not by volume. When measuring this
+reading spend, dedup by `message.id`.
 
 **Orchestrator discipline — dispatch, classify, count, record. Nothing else.** Three things this
 session never does:
@@ -260,7 +259,7 @@ means every gate the implementer runs.
 
 Three properties hold in every repo, whatever that file declares:
 
-- **Cheapest first.** A type error found in ten seconds must not cost a full test run.
+- **Cheapest first.**
 - **Conditional gates are computed from `git diff --name-only <BASE>...HEAD`, never judged.** A gate
   the diff reaches is not optional because it looks unrelated to the change.
 - **A gate that inspected nothing is not a pass.** Where a repo's audit-style gate can be handed an
@@ -271,8 +270,7 @@ Three properties hold in every repo, whatever that file declares:
   <unit-branch> -- <path>`, which replays a real commit; run it against a `<unit-branch>` that never
   received the WIP and it silently replays `<BASE>` instead, discarding the uncommitted edit with
   nothing left to recover. `git stash` is not the fix: `adw-build.md` bans it (repo-global, shared
-  across worktrees), and for a unit with no commit yet it also empties `git diff --name-status
-  <BASE>...HEAD` below, which skips the check outright. Commit the unit's current state instead — a
+  across worktrees). Commit the unit's current state instead — a
   throwaway `wip:`-prefixed commit is fine (squash or amend it into the unit's implementation commit
   before §3.4 derives `$VSHA` — never after, or the rewrite mismatches the pinned head and the unit
   goes `blocked` at merge; the `wip:` prefix keeps it out of the `fix-attempt-N` / `fix(review):`
@@ -283,9 +281,8 @@ Three properties hold in every repo, whatever that file declares:
   mirror image: `M`/`A` → `git checkout <unit-branch> -- <path>` (in a verify worktree: `$VSHA`) ·
   `D` → `git -C <worktree path> rm -qf -- <path>` again. After the restore, `git -C <worktree path>
   status --porcelain` must print nothing. **Write the worktree path out as a literal, and never
-  delete with `rm`.** (Neutralisation is file-level, coarser than design §2.2(5)'s line-scoped
-  wording, also for grouped units that share a file: the check asserts only that each verify CAN
-  fail.)
+  delete with `rm`.** (Neutralisation is file-level, also for grouped units that share a
+  file: the check asserts only that each verify CAN fail.)
   **A port unit runs this check, and the per-file sweep, with its `verify` in `repo-profile §20`'s
   fast mode.** Run the fast-mode `verify` on the unneutralised code first: if it is not green there,
   run the whole check in gate mode instead, aggregate check only: the per-file sweep is skipped and
@@ -307,7 +304,7 @@ Three properties hold in every repo, whatever that file declares:
   test proximity, never by diff size:** changed production files with no sibling `__tests__` entry
   and no same-name `*.test.*` first, remaining slots by delta. The covered/total ratio goes in the
   PR body's evidence block (§3.4), never terminal-only.
-- e2e narrowing is a standing practice, not a clock concession → **narrow the spec selection to the
+- e2e narrowing is a standing practice → **narrow the spec selection to the
   touched surfaces rather than dropping the gate** (design §4.2), and carry `· ⚠ e2e narrowed to
   <specs>`. Baseline-red e2e (the red reproduces at `<BASE>`, by §3.3's test) ⇒ skip the e2e gate
   for this unit and carry `· ⚠ no trustworthy gate sees this unit's correctness` beside §3.3's `· ⚠
@@ -488,7 +485,7 @@ what this session does with the return:
 - **Where the evidence lands: the PR body, not only a comment.** Copy the per-gate table and the
   mutation row into the PR body at 3.5 (re-pass → edit the body).
 - **The evidence block.** Alongside the table, the body carries one fenced block — the whole durable
-  record of how this PR was built. Each pass updates it by one `gh pr edit`.
+  record of how this PR was built.
 
   ```
   contract   <CONTRACT_SHA>            depth D2       resumed-from 0
@@ -562,8 +559,7 @@ what this session does with the return:
   gate actually selected, and `level` the sibling units this one built alongside (Phase 1) — `level
   none` when it built alone. The run report's `note tier` / `note level` lines mirror these for the
   terminal; the body is the copy that survives.
-  This block is **not** a run database: no file, no directory, nothing to maintain
-  (design §5.1 forbids the file, not the PR body).
+  This block is **not** a run database: no file, no directory, nothing to maintain.
   On a `blocked`/`failed` PR the body is the PR body template — put the block inside the `<details>` fold,
   never above the decision line (adw-core §7's PR body template).
 - **Verdict routing.** `/adw:pr-ready`'s `blocked` maps to adw `blocked` (3.7). A red gate
@@ -799,6 +795,9 @@ review-evidence gate (with the `submittedAt` / UTC-normalisation facts it depend
 open-findings grade, the `$VSHA` void rule, and the post-review re-pass. One copy; do not restate,
 and do not run any of it here.
 
+**Why a driver.** Run in this session, the review's contracts, lanes and diff reads enter its window
+and are re-read on every later turn; a driver's window drops them when it returns.
+
 What only this session knows — `BASE`/`PASS`/`REF`, the unit's `verify`, the cycle counters, the
 evidence block, the chain — is what the brief carries in and the return carries out.
 
@@ -831,8 +830,8 @@ consent — and adds:
   `$VSHA` 3.7 keys on is the returned value, never a fresh derivation.
 - **A void the session cannot re-earn** — the review cap is spent, the boundary cap (§3 condition 6)
   fired, or the run is ending — lands `blocked`, never `failed`. (Conditions 1–5 route to `failed`
-  per §3; this bullet covers only the gate-green-but-unconverged shapes.) The line: `blocked  #NNN
-  <unit> — amended post-review (head ≠ reviewed <sha>); default: re-run /adw:build <slug> · ⏱ <N>m`.
+  per §3; this bullet covers only the gate-green-but-unconverged shapes.) The line:
+  `blocked  #NNN  <unit> — amended post-review (head ≠ reviewed <sha>); default: re-run /adw:build <slug> · ⏱ <N>m`.
   `blocked` is terminal, so Phase 3's not-terminal abort stops applying to it. Commits landing after
   the session ends move the head off its `verified` row, so no run merges that PR (§3.7).
 - **The `blocked` default line names adw**, not `/adw:pr-ready`: `default: run /adw:code-review <N>

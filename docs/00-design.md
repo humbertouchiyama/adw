@@ -2453,7 +2453,7 @@ entry already records a fact, one line points to it.
 - **Condition 6.** Why it exists beside the other five: see §4.8 above. It counts boundaries because they are the one
   quantity that rises whatever the implementer does. 16 and not 12: a full legitimate run is 5 base boundaries, 3
   fix-cycle gate passes and 2 review boundaries, 10 in all, and a void re-pass adds more; a cap at the legitimate
-  maximum becomes the 45-minute bound again.
+  maximum becomes the 45-minute bound again, so the cap is sized above that maximum.
 - **First passes.** Two runs shipped PRs unreviewed by reading the old clock literally on a run with no fix cycle
   (v2.7 and v2.8 in §10). The mandatory stages are three, not two.
 - **The 4-hour ceiling.** It is sized not to bind: the largest legitimate single-phase run on record was a 31-file
@@ -2492,15 +2492,17 @@ entry already records a fact, one line points to it.
 **From §3.2 and §3.3, gates and faults.**
 
 - Independence is the point of 3.4: a re-run in the orchestrator's window is neither independent nor cheap.
-- Cheapest first is not cosmetic. Using the empty-scope opt-in on a real code change reinstates the exact lie the
+- Cheapest first is not cosmetic: a type error found in ten seconds must not cost a full test run. Using the empty-scope opt-in on a real code change reinstates the exact lie the
   exit code exists to close.
 - **Commit first has already cost a unit its own file.** A port unit that commits once ran the check before
   committing, the bare checkout replayed `<BASE>`, and the file was rebuilt from memory and spec fragments
-  (2026-09-22). `adw-build.md` words the ban as "**Never:** `git stash` (repo-global, shared across worktrees)".
+  (2026-09-22). `adw-build.md` words the ban as "**Never:** `git stash` (repo-global, shared across worktrees)". For a unit with
+  no commit yet, `git stash` also empties the diff that scopes the check, which skips it outright.
 - `A` paths are removed, not checked out, because the file does not exist at `<BASE>`: `checkout <BASE> --` fails on
   its pathspec and can leave a partial revert. `rm "$VAR/<path>"` is refused by a permission check whenever it cannot
   resolve the variable, which stopped the mutation check 34 times in 16 sessions.
-- File-level neutralisation conflates the changes of grouped units that share a file; that is accepted. A port unit
+- File-level neutralisation is coarser than §2.2(5) above, which words it line-scoped. It conflates the changes of
+  grouped units that share a file; that is accepted. A port unit
   uses fast mode so the sweep stays affordable, and a red after neutralising proves nothing when the untouched code is
   not green. The mutation gate is what makes the D0 and D1 depths safe: it mechanizes the discriminating-verify
   property the D2+ critical pass provides by hand.
@@ -2509,10 +2511,10 @@ entry already records a fact, one line points to it.
 - No clock cuts the sweep because §5.2 above credits the mutation proof as the only system-level detector of a lying
   gate ("not via the verifier, which re-runs the same blind gates"). A D1 unit may pass 2 production files because
   §3.1 lets it pass its 4-file promise without a bounce. A bound by file count lets the signal degrade smoothly
-  instead of dropping to zero above a threshold. Blindness follows untested surface, not line count: a blind CSS rule
+  instead of dropping to zero above a threshold. Trading the sweep for a costing proxy inverts the deliverable. Blindness follows untested surface, not line count: a blind CSS rule
   is small and would never rank in a largest-delta top 8, and ranking by delta spends the budget on the files most
   likely to have tests already. "Ran, unreported" and "never ran" must stay distinguishable.
-- The e2e flag makes a shrunk surface leave a trace; the mutation skip was always flagged and this one never was. A
+- E2e narrowing is not a clock concession. The e2e flag makes a shrunk surface leave a trace; the mutation skip was always flagged and this one never was. A
   baseline-broken e2e suite does not block because the approval gate already approved the targeting (§2.1 and §2.2
   above).
 - Every red is classified first because an implementer holding only red output and its own diff will edit source.
@@ -2534,10 +2536,12 @@ entry already records a fact, one line points to it.
 - The port unit's extra fields leave a record for the port trial (adw-core §3). An owner merge stays in the
   denominator of `outcome.auto_merged_share` because the gate was reached and the owner merged.
 - `owner-wait` is the decisive field: it is the one bit that tells a 21-hour owner gate from a 21-hour stalled
-  pipeline, and three retros failed on that (v2.12 in §10). A field reported without being measured is the shape §4.8
+  pipeline, and three retros failed on that (v2.12 in §10). Git already
+  exposes the gap via commit timestamps; only the attribution is missing. A field reported without being measured is the shape §4.8
   retired the clock over.
 - The session's own tier is the one cost term no dispatch line carries. Tier and level exist nowhere else once the
   session compacts, and they are the sample for any later question of what the cheaper tier or the concurrency cost.
+- The evidence block costs one `gh pr edit` per pass. §5.1 above forbids a run-database file, not the PR body.
 - Fork-point verification as the accepted bound is §4.8 above.
 
 **From §3.5, open the PR.**
