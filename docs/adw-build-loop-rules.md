@@ -103,7 +103,7 @@ only grows: a rule found missing is appended with the next id, and no entry line
 - R042 · §3 · L168-169 — This governs the orchestrator's own reads; subagent spend is ruled by adw-core §8 by tier, not volume.
   ⟦This governs the orchestrator's own reads; subagent-internal spend is ruled by **adw-core §8** by tier, not by volume.⟧
 - R043 · §3 · L169-170 — When measuring this, dedup by message.id.
-  ⟦When measuring this reading spend, dedup by `message.id`.⟧
+  ⟦When measuring any spend here, dedup by `message.id`.⟧
 - no-rule · L171-173 — reasons about re-reading the window
 - R044 · §3 · L175-176 — Orchestrator discipline: dispatch, classify, count, record, nothing else.
   ⟦**Orchestrator discipline — dispatch, classify, count, record. Nothing else.** Three things this session never does:⟧
@@ -284,7 +284,7 @@ only grows: a rule found missing is appended with the next id, and no entry line
   ⟦a file whose lone neutralisation leaves verify green is mutation-blind; carry `· ⚠ mutation-blind: <path>` on the PR/run-report line. Aggregate-green stays the hard red; per-file blindness is a flag, not a bounce.⟧
 - no-rule · L389-390 — how often mutation-blind fires
 - R124 · §3.2 · L391-391 — No clock may cut this check; the port gate-mode fallback is the one flagged carve-out.
-  ⟦**No clock may cut this check** (a port unit's gate-mode fallback is the one flagged carve-out) — the per-file sweep is N first passes on N distinct files, not loop iterations.⟧
+  ⟦**No clock may cut this check** (a port unit's gate-mode fallback is the one flagged carve-out).⟧
 - no-rule · L392-395 — why no clock cuts the sweep
 - R125 · §3.2 · L396-396 — Bound by file count: the sweep is mandatory at D0 and D1, port fallback excepted.
   ⟦**Bound it by file count instead: mandatory at D0/D1** (a port unit's gate-mode fallback excepted)⟧
@@ -900,7 +900,7 @@ only grows: a rule found missing is appended with the next id, and no entry line
 - R392 · §3.7 · L1287-1288 — All green and no Blocking left goes to (e), otherwise (f).
   ⟦All gates green and no `Blocking` left after the refuter → (e). Otherwise → (f).⟧
 - R393 · §3.7 · L1288-1291 — With §24 run the overlap test first: registry files leave the review list (the Check gate proves them) and with none left no review agent runs.
-  ⟦Where the profile has `repo-profile §24`, run the overlap test (the registry sync, above) first: a file it prints as `registry` leaves the review's file list, since the gates, with §24's Check gate added, prove it. When no file is left, no review agent is dispatched.⟧
+  ⟦Where the profile has `repo-profile §24`, run the overlap test (the registry sync, above) first: a file it prints as `registry` leaves the review's file list. When no file is left, no review agent is dispatched.⟧
 - R394 · §3.7 · L1292-1295 — (c2) Any other trial line means no merge: print the not merged line; the same holds at later gate calls in (b) and (e).
   ⟦**(c2)** Any other trial line (`hold 0 gate error: …`, `hold 6 lock held by <s>`, `hold 2`, `hold 3`, or no line) → no merge. Print `not merged #<N> — <the line>; default: say merge again when the cause is gone, or /adw:pr-ready <N>`. The same holds for those lines at any later call of the gate's steps in (b) and (e).⟧
 - R395 · §3.7 · L1296-1298 — (d) A conflict means no merge, since a resolution commit voids ready: print the conflict line.

@@ -114,8 +114,8 @@ Every run-report PR line carries `· ⏱ <N>m`, and §3.4 lands it in the **PR b
 file read to **answer** something (does this symbol survive, which surfaces does this rename touch)
 is what a subagent returns in ~2 KB. Check size first (`wc -c`/`wc -l`) and narrow with
 `offset`/`limit` or `grep` — a small read stays inline. This governs the orchestrator's own reads;
-subagent-internal spend is ruled by **adw-core §8** by tier, not by volume. When measuring this
-reading spend, dedup by `message.id`.
+subagent-internal spend is ruled by **adw-core §8** by tier, not by volume. When measuring any spend
+here, dedup by `message.id`.
 
 **Orchestrator discipline — dispatch, classify, count, record. Nothing else.** Three things this
 session never does:
@@ -297,8 +297,7 @@ Three properties hold in every repo, whatever that file declares:
   verify green is mutation-blind; carry `· ⚠ mutation-blind: <path>` on the PR/run-report line.
   Aggregate-green stays the hard red; per-file blindness is a flag, not a bounce.
   Cost is `verify` × N files. **No clock may cut this check** (a port unit's gate-mode fallback is
-  the one flagged carve-out) — the per-file sweep is N first passes on N distinct files, not loop
-  iterations. **Bound it by file count instead: mandatory at D0/D1** (a port unit's gate-mode
+  the one flagged carve-out). **Bound it by file count instead: mandatory at D0/D1** (a port unit's gate-mode
   fallback excepted); above **2 changed production files** (the count, not the depth) iterate **8
   files** and report what you covered — `· ⚠ mutation per-file 8/31`. **Select those 8 by inverse
   test proximity, never by diff size:** changed production files with no sibling `__tests__` entry
@@ -1093,7 +1092,7 @@ the merge gate above, and every Bash call starts with the first line of the gate
   review worktree, and the claim as `POSITIVE | <file:line> | <consequence>`. Then `discard`. All
   gates green and no `Blocking` left after the refuter → (e). Otherwise → (f). Where the profile
   has `repo-profile §24`, run the overlap test (the registry sync, above) first: a file it prints as
-  `registry` leaves the review's file list, since the gates, with §24's Check gate added, prove it.
+  `registry` leaves the review's file list.
   When no file is left, no review agent is dispatched.
 - **(c2)** Any other trial line (`hold 0 gate error: …`, `hold 6 lock held by <s>`, `hold 2`,
   `hold 3`, or no line) → no merge. Print `not merged #<N> — <the line>; default: say merge again
