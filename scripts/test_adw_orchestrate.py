@@ -145,6 +145,14 @@ class TestMode(Base):
         self.assertIn("round <N>", out)  # and the report and answer formats the brief would have given
         self.assertEqual(self.last("kid")["orchestrator"], self.me)
 
+    def test_the_adopt_line_carries_the_whole_merge_word_rule(self):
+        self.row("kid")
+        self.ok("on")
+        out = self.ok("adopt", "kid")
+        for part in ("read fresh from GitHub", "the head is the one you checked", "run the owner merge",
+                     "typed in your pane"):
+            self.assertIn(part, out)
+
     def test_adopt_refuses_a_child_of_a_live_orchestrator(self):
         other = self.socket(os.getppid())
         self.row("kid", orchestrator=other)
@@ -276,6 +284,84 @@ class TestAnswer(Base):
         self.refused(1, "seen", *self.answer(name="new"))
 
 
+class TestMergeWord(Base):
+    """The owner's `merge` for a PR into the default base travels through the orchestrator; never the production branch."""
+
+    WORD = 'verb: merge 12 | owner "merge"\n'
+
+    def setUp(self):
+        super().setUp()
+        self.row("kid", orchestrator=self.me, child_address="uds:/tmp/cc-socks/5.sock")
+        self.ok("on")
+        self.profile = os.path.join(self.tmp, "profile.md")
+        self.set_profile("| **production branch** | `main` |\n| **default base** | `develop` |\n")
+
+    def write(self, name, text):
+        path = os.path.join(self.tmp, name)
+        with open(path, "w") as f:
+            f.write(text)
+        return path
+
+    def audit(self, n=1):
+        return os.path.join(self.home, "answers", "kid-%d.md" % n)
+
+    def set_profile(self, rows):
+        with open(self.profile, "w") as f:
+            f.write("## §3 Merge\n\n| Role | Value |\n|---|---|\n" + rows)
+
+    def word(self, text=WORD, base="develop", profile=True, round_="1"):
+        args = ["answer", "kid", "--round", round_, "--answers", self.write("word.md", text)]
+        if base:
+            args += ["--base", base]
+        if profile:
+            args += ["--profile", self.profile]
+        return args
+
+    def test_the_owners_merge_word_needs_no_surface_and_is_audited_with_its_base(self):
+        out = self.ok(*self.word())
+        self.assertIn("send to: uds:/tmp/cc-socks/5.sock", out)
+        with open(self.audit()) as f:
+            text = f.read()
+        self.assertIn(self.WORD.strip(), text)
+        self.assertIn("base develop", text)
+
+    def test_it_is_refused_without_the_owners_words(self):
+        self.refused(4, "owner's words", *self.word('verb: merge 12 | default\n'))
+        self.refused(4, "owner's words", *self.word('verb: merge 12 | repo docs/x.md\n'))
+        self.assertFalse(os.path.exists(self.audit()))
+
+    def test_the_production_branch_is_never_forwarded(self):
+        self.refused(4, "production branch", *self.word(base="main"))
+        self.assertFalse(os.path.exists(self.audit()))
+
+    def test_a_base_that_is_not_the_default_base_is_refused(self):
+        self.refused(4, "default base", *self.word(base="feat/x"))
+
+    def test_a_profile_that_cannot_clear_the_base_refuses(self):
+        self.set_profile("| **default base** | `develop` |\n")
+        self.refused(4, "production branch", *self.word())
+        self.set_profile("| **production branch** | `main` |\n")
+        self.refused(4, "default base", *self.word())
+        self.refused(4, "cannot read", *self.word(), "--profile", os.path.join(self.tmp, "nothing-here"))
+
+    def test_the_base_and_the_profile_are_needed(self):
+        self.refused(2, "--base", *self.word(base=None))
+        self.refused(2, "--profile", *self.word(profile=False))
+
+    def test_a_merge_word_stands_alone(self):
+        for bad in (self.WORD + 'verb: approve | default\n', self.WORD + 'verb: merge 13 | owner "merge"\n',
+                    self.WORD + "Q1: default | default\n"):
+            self.refused(4, "stands alone", *self.word(bad))
+        self.ok(*self.word(self.WORD + 'verb: note "after the nightly" | owner "after the nightly"\n'))
+
+    def test_a_merge_word_is_not_a_verb_without_a_number(self):
+        self.refused(4, "not a verb", *self.word('verb: merge | owner "merge"\n'))
+        self.refused(4, "not a verb", *self.word('verb: merge now | owner "merge"\n'))
+
+    def test_a_merge_word_takes_the_number_alone(self):
+        self.refused(4, "not a verb", *self.word('verb: merge #12 | owner "merge #12"\n'))
+
+
 class TestPanes(Base):
     def setUp(self):
         super().setUp()
@@ -311,12 +397,64 @@ class TestPanes(Base):
         self.env["FAKE_NOTIFY_FAIL"] = "1"
         self.assertIn("notification failed", self.ok("signal", "kid", "--text", "kid Q1", states={"kid": "idle"}))
 
+    def surface(self, text, name="kid"):
+        folder = os.path.join(self.home, "surfaces", name)
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "surface.txt"), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def title(self, text, name="kid"):
+        self.ok("signal", name, "--text", text, states={name: "idle"})
+        meta = [c for c in self.herdr_calls() if c[:2] == ["pane", "report-metadata"]][-1]
+        return meta[meta.index("--title") + 1]
+
+    def test_signal_titles_the_pane_with_the_question(self):
+        self.row("kid", orchestrator=self.me)
+        self.surface("needs you  2\n  Q1 — Delete the log table? default: no\n  Q2 — Short or long? default: short\n")
+        self.assertEqual(self.title("kid Q1"), "Q1 Delete the log table?")
+        self.assertEqual(self.title("kid Q2"), "Q2 Short or long?")
+
+    def test_a_unit_tagged_question_is_titled_with_the_question(self):
+        self.row("kid", orchestrator=self.me)
+        self.surface("needs you  2\n  Q1 (u4) \u2014 Delete the log table? default: no\n  Q2 (u1) - Short or long? default: short\n")
+        self.assertEqual(self.title("kid Q1"), "Q1 Delete the log table?")
+        self.assertEqual(self.title("kid Q2"), "Q2 Short or long?")
+
+    def test_a_risk_row_with_column_padding_is_titled_with_one_space(self):
+        self.row("kid", orchestrator=self.me)
+        self.surface("needs you  none\nbase    develop \u2014 hotfix\n")
+        self.assertEqual(self.title("kid approve"), "approve base develop \u2014 hotf\u2026")
+
+    def test_signal_titles_an_item_9_pane_with_the_risk(self):
+        self.row("kid", orchestrator=self.me)
+        self.surface("needs you  none\n⚠ owner: chat writes money records\n")
+        self.assertEqual(self.title("kid approve"), "approve chat writes money r…")
+
+    def test_a_long_question_is_cut_and_a_title_has_only_printable_characters(self):
+        self.row("kid", orchestrator=self.me)
+        self.surface("needs you  1\n  Q1 — \x1b]0;boom\x07Delete everything in the stored chat history table? default: no\n")
+        title = self.title("kid Q1")
+        self.assertEqual(title, "Q1 ]0;boomDelete everything…")
+        self.assertLessEqual(len(title), 28)
+        self.assertTrue(title.isprintable())
+
+    def test_a_pane_that_waits_for_a_merge_is_titled_with_the_pull_request(self):
+        self.row("kid", orchestrator=self.me)
+        self.assertEqual(self.title("kid merge 1638"), "merge PR 1638")
+
+    def test_a_pane_with_no_readable_question_is_titled_with_the_child(self):
+        self.row("kid", orchestrator=self.me)
+        self.assertEqual(self.title("kid Q1"), "waits: kid")  # no surface file
+        self.surface("needs you  1\n  Q2 — Another question?\n")
+        self.assertEqual(self.title("kid Q1"), "waits: kid")  # no such question
+        self.assertEqual(self.title("kid q one"), "waits: kid")  # text not in the form
+
     def test_signal_labels_the_pane_and_notifies(self):
         self.row("kid", orchestrator=self.me)
-        self.ok("signal", "kid", "--text", "Q1 needs you", states={"kid": "idle"})
+        self.ok("signal", "kid", "--text", "kid Q1 needs you", states={"kid": "idle"})
         calls = self.herdr_calls()
-        self.assertTrue(any(c[:3] == ["pane", "report-metadata", "w1:kid"] and "waits: owner" in c for c in calls), calls)
-        self.assertTrue(any(c[:2] == ["notification", "show"] and "Q1 needs you" in c for c in calls), calls)
+        self.assertTrue(any(c[:3] == ["pane", "report-metadata", "w1:kid"] and "waits: kid" in c for c in calls), calls)
+        self.assertTrue(any(c[:2] == ["notification", "show"] and "kid Q1 needs you" in c for c in calls), calls)
         self.ok("signal", "kid", "--clear", states={"kid": "idle"})
         self.assertIn("--clear-title", self.herdr_calls()[-1])
 

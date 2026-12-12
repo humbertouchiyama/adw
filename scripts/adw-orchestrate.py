@@ -9,7 +9,7 @@ allow, writes the audit file, and does the pane duties.
   on | off | status                          the mode, and this orchestrator's children
   adopt <name…>                              take over children already dispatched
   seen <name> <address>                      record a child's address (the `from` of its report)
-  answer <name> --round N --answers F [--surface F --decide F]
+  answer <name> --round N --answers F [--surface F --decide F]   (a merge word also: --base B --profile P)
   signal <name> (--text T | --clear)         mark the child's pane and notify the owner
   close <name> [--wait S]                    close a finished child's pane, once it has gone idle
   watch [--timeout S] [--ignore NAME]        wait for a child that sits at a dialog, with no model
@@ -38,9 +38,12 @@ def load(name, filename):
 
 dispatch = load("adw_dispatch", "adw-dispatch.py")  # the ledger and herdr
 gate = load("adw_gate", "adw-gate.py")  # how a surface line reads
+mergegate = load("adw_merge_gate", "adw-merge-gate.py")  # how a profile names the production branch
 
 MODE = os.path.join(dispatch.HOME, "orchestrators.jsonl")
 ANSWERS = os.path.join(dispatch.HOME, "answers")
+SURFACES = os.path.join(dispatch.HOME, "surfaces")
+TITLE_MAX = 28  # the herdr sidebar cuts a long title
 SOCKS = os.environ.get("ADW_SOCKS_DIR") or "/tmp/cc-socks"
 
 ADDRESS = re.compile(r"^uds:\S+/(\d+)\.sock$")
@@ -185,7 +188,11 @@ def cmd_adopt(a):
               f"decide.txt (the decide reply, or empty) to {folder}, then report \"From: {name}@"
               f"{rows[name].get('repo', '?')} | blocked | approval surface ready, round <N> | {folder}\", N going up "
               f"by one each time. An answer is \"adw orchestrator answers: <file> round <N>\": apply it only for the "
-              f"round you last reported, and record each answer's source in proposal.md.")
+              f"round you last reported, and record each answer's source in proposal.md. A line `verb: merge <PR> | "
+              f"owner \"…\"` in it is the owner's word merge for that PR: run the owner merge as if the owner had "
+              f"typed merge, only when the PR's base, read fresh from GitHub, is not the production branch and the "
+              f"head is the one you checked. For the production branch only a line typed in your pane counts. To "
+              f"ask for the word write surface.txt and report \"merge word ready, round <N>\".")
 
 
 def cmd_seen(a):
@@ -201,8 +208,9 @@ def cmd_seen(a):
 
 LINE = re.compile(r'^(Q\d+|verb):\s*(.+?)\s*\|\s*(owner\s+"[^"]+"|owner\s+“[^”]+”|repo\s+\S+|default)$')
 OPEN_VERBS = re.compile(r'^(approve|specs only|merge hold|re-cut ".+")$')
-OWNER_VERBS = re.compile(r'^(merge auto|ok|note ".+")$')
-SIGNOFF_VERBS = re.compile(r'^(ok|note ".+")$')
+OWNER_VERBS = re.compile(r'^(merge auto|merge \d+|ok|note ".+")$')
+SIGNOFF_VERBS = re.compile(r'^(ok|merge \d+|note ".+")$')  # a page of these has no questions, so no surface
+MERGE_WORD = re.compile(r"^merge (\d+)$")
 
 
 def read(path):
@@ -241,7 +249,29 @@ def parse_answers(text):
         die("refused: no verb line", 4)
     if "approve" in verbs and "specs only" in verbs:
         die("refused: approve and specs only together", 4)
+    words = [v for v in verbs if MERGE_WORD.match(v)]
+    if words and (len(words) > 1 or answers or any(v not in words and not v.startswith("note ") for v in verbs)):
+        die("refused: a merge word stands alone: one PR, no questions, no other verb", 4)
     return answers, verbs
+
+
+def clear_merge_base(base, profile):
+    """The owner's merge word may travel through an orchestrator only for the profile's default base.
+    The production branch is typed by the owner in the child's pane."""
+    if not base:
+        die("--base is needed with a merge word", 2)
+    if not profile:
+        die("--profile is needed with a merge word", 2)
+    try:
+        prof = mergegate.Profile(mergegate.read_local_profile(profile))
+    except mergegate.GateError as e:
+        die(f"refused: {e}", 4)
+    if not prof.production:
+        die("refused: the profile names no production branch, so the base cannot be cleared", 4)
+    if base == prof.production:
+        die(f"refused: {base} is the production branch: the owner types merge in the child's pane", 4)
+    if base != prof.default_base:
+        die(f"refused: {base} is not the default base ({prof.default_base or 'none named'})", 4)
 
 
 def open_questions(lines, reply):
@@ -282,6 +312,9 @@ def cmd_answer(a):
         die(f"no address for {a.name} yet: run `seen` with the `from` of its report")
     text = read(a.answers)
     answers, verbs = parse_answers(text)
+    merging = any(MERGE_WORD.match(v) for v in verbs)
+    if merging:
+        clear_merge_base(a.base, a.profile)
     if not all(SIGNOFF_VERBS.match(v) for v in verbs):  # a sign-off page has no questions
         if not a.surface or not a.decide:
             die("--surface and --decide are needed to answer an approval surface")
@@ -303,7 +336,8 @@ def cmd_answer(a):
     path = os.path.join(ANSWERS, f"{a.name}-{a.round}.md")
     with open(path, "x", encoding="utf-8") as f:
         f.write(f"# adw orchestrator answers · {a.name} · round {a.round}\n"
-                f"# orchestrator {address} · {stamp()}\n\n{text.strip()}\n")
+                f"# orchestrator {address} · {stamp()}\n" + (f"# base {a.base}\n" if merging else "")
+                + f"\n{text.strip()}\n")
     print(f"send to: {row['child_address']}")
     print(f"adw orchestrator answers: {path} round {a.round}")
 
@@ -318,11 +352,39 @@ def agent(name):
     return dispatch.dig(data, "result", "agent", "agent_status"), dispatch.dig(data, "result", "agent", "pane_id")
 
 
+def pane_title(name, text):
+    """What a waiting pane says: the question or the risk itself, so the owner can pick it out of a list.
+    `text` is `<name> Q<n>` or `<name> approve`. The subject is read from the child's surface file: it is
+    data, so only printable characters, cut short. Anything unreadable gives `waits: <name>`."""
+    fallback = f"waits: {name}"
+    m = re.fullmatch(re.escape(name) + r" (Q\d+|approve|merge \d+)\b.*", text.strip())
+    if not m or not re.fullmatch(r"[A-Za-z0-9._-]+", name):
+        return fallback
+    if m.group(1).startswith("merge "):
+        return f"merge PR {m.group(1)[6:]}"
+    try:
+        with open(os.path.join(SURFACES, name, "surface.txt"), encoding="utf-8", errors="replace") as f:
+            lines = gate.surface_lines(f.read())
+    except OSError:
+        return fallback
+    key = m.group(1)
+    if key == "approve":
+        risk = next(owner_risks(lines), None)
+        subject = re.sub(r"^⚠\s*(owner:)?\s*", "", risk) if risk else None
+    else:
+        subject = next((q.group(1) for l in lines for q in [re.match(rf"^{key}(?:\s*\(u\d+\))?\s*[—–-]\s*(.+?)(?:\s+default:.*)?$", l)] if q), None)
+    subject = " ".join("".join(c for c in (subject or "") if c.isprintable()).split())
+    if not subject:
+        return fallback
+    title = f"{key} {subject}"
+    return title if len(title) <= TITLE_MAX else title[:TITLE_MAX - 1].rstrip() + "…"
+
+
 def cmd_signal(a):
     mine(a.name, need_mode())
     _, pane = agent(a.name)
     if pane:
-        label = ["--clear-title"] if a.clear else ["--title", "waits: owner"]
+        label = ["--clear-title"] if a.clear else ["--title", pane_title(a.name, a.text)]
         dispatch.herdr("pane", "report-metadata", pane, "--source", "adw", *label)
     if a.clear:
         return print("cleared")
@@ -390,6 +452,8 @@ def main(argv=None):
     s.add_argument("--answers", required=True)
     s.add_argument("--surface")
     s.add_argument("--decide")
+    s.add_argument("--base")  # with a merge word: the PR's base branch
+    s.add_argument("--profile")  # with a merge word: the target repo's profile folder
     s.set_defaults(fn=cmd_answer)
     s = sub.add_parser("signal")
     s.add_argument("name")

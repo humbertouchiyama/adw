@@ -95,7 +95,9 @@ Every answer cites one source: `owner: "<quote>"`, `repo: <path>`, or `default`.
 - a caller that is not the child's orchestrator in the ledger (a check against slips, not security).
 
 The owner's answers to owner-only questions are typed in the orchestrator pane, which forwards them quoted.
-A merge into the production branch is the exception: the owner types it in the child's pane.
+The owner's `merge` for a pull request into the default base is forwarded the same way, as
+`verb: merge <PR>` with the owner's quote, and `answer` refuses any other base. A merge into the production
+branch is the exception: the owner types it in the child's pane.
 
 **Merge.** The auto-merge gate still runs on the real diff. For "database change waits", each repo lists its
 database folders (schema, migrations, triggers) in the profile's `merge-protected paths`, and the example profile and `/adw:init` setup say so. The orchestrator never runs
@@ -193,7 +195,7 @@ another live orchestrator holds.
 A permission prompt does neither (§6): the herdr `blocked` state covers it.
 
 **Escalation.** One line in the orchestrator pane (child, question, default), a herdr notification, a
-"waits: owner" label on the child pane, and PushNotification.
+label on the child pane (its question or risk, cut short), and PushNotification.
 
 **Closing a pane.** Only when the child's last ledger row is `done`, its PR or report path is recorded, and
 herdr shows it `idle` or `done`. A `blocked`, `failed` or `unknown` pane stays.
