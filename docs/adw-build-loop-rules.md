@@ -900,7 +900,7 @@ only grows: a rule found missing is appended with the next id, and no entry line
 - R392 · §3.7 · L1287-1288 — All green and no Blocking left goes to (e), otherwise (f).
   ⟦All gates green and no `Blocking` left after the refuter → (e). Otherwise → (f).⟧
 - R393 · §3.7 · L1288-1291 — With §24 run the overlap test first: registry files leave the review list (the Check gate proves them) and with none left no review agent runs.
-  ⟦Where the profile has `repo-profile §24`, run the overlap test (the registry sync, above) first: a file it prints as `registry` leaves the review's file list. When no file is left, no review agent is dispatched.⟧
+  ⟦Where the profile has `repo-profile §24`, run the overlap test (the registry sync, above) first: a file it prints as `registry` leaves the review's file list, since the gates, with §24's Check gate added, prove it. When no file is left, no review agent is dispatched.⟧
 - R394 · §3.7 · L1292-1295 — (c2) Any other trial line means no merge: print the not merged line; the same holds at later gate calls in (b) and (e).
   ⟦**(c2)** Any other trial line (`hold 0 gate error: …`, `hold 6 lock held by <s>`, `hold 2`, `hold 3`, or no line) → no merge. Print `not merged #<N> — <the line>; default: say merge again when the cause is gone, or /adw:pr-ready <N>`. The same holds for those lines at any later call of the gate's steps in (b) and (e).⟧
 - R395 · §3.7 · L1296-1298 — (d) A conflict means no merge, since a resolution commit voids ready: print the conflict line.

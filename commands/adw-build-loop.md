@@ -1092,7 +1092,7 @@ the merge gate above, and every Bash call starts with the first line of the gate
   review worktree, and the claim as `POSITIVE | <file:line> | <consequence>`. Then `discard`. All
   gates green and no `Blocking` left after the refuter → (e). Otherwise → (f). Where the profile
   has `repo-profile §24`, run the overlap test (the registry sync, above) first: a file it prints as
-  `registry` leaves the review's file list.
+  `registry` leaves the review's file list, since the gates, with §24's Check gate added, prove it.
   When no file is left, no review agent is dispatched.
 - **(c2)** Any other trial line (`hold 0 gate error: …`, `hold 6 lock held by <s>`, `hold 2`,
   `hold 3`, or no line) → no merge. Print `not merged #<N> — <the line>; default: say merge again

@@ -2511,7 +2511,8 @@ entry already records a fact, one line points to it.
 - No clock cuts the sweep because §5.2 above credits the mutation proof as the only system-level detector of a lying
   gate ("not via the verifier, which re-runs the same blind gates"). A D1 unit may pass 2 production files because
   §3.1 lets it pass its 4-file promise without a bounce. A bound by file count lets the signal degrade smoothly
-  instead of dropping to zero above a threshold. Trading the sweep for a costing proxy inverts the deliverable. Blindness follows untested surface, not line count: a blind CSS rule
+  instead of dropping to zero above a threshold. Trading the sweep for a costing proxy inverts the deliverable. The
+  per-file sweep is N first passes on N distinct files, not loop iterations. Blindness follows untested surface, not line count: a blind CSS rule
   is small and would never rank in a largest-delta top 8, and ranking by delta spends the budget on the files most
   likely to have tests already. "Ran, unreported" and "never ran" must stay distinguishable.
 - E2e narrowing is not a clock concession. The e2e flag makes a shrunk surface leave a trace; the mutation skip was always flagged and this one never was. A
