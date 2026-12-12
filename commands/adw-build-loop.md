@@ -935,9 +935,7 @@ in the main checkout; `/adw:code-review`, its lanes, §4's relay verifier and §
 driver's window — a subagent can invoke skills and dispatch agents (`Skill` and `Agent` calls
 from inside subagents are routine in the measured transcripts, `docs/adw/run-log.md`
 2026-09-13), and every one of those dispatches is pinned by adw-core §8 as it would be here.
-`review-core.md` §2's `TaskCreate` ledger has **never** been used from a subagent in those
-transcripts — the brief tells the driver to keep the phase ledger as a printed checklist
-instead. A driver that cannot invoke a skill at all returns that as its first line. Dispatch it
+A driver that cannot invoke a skill at all returns that as its first line. Dispatch it
 once more, its brief adding: "Read `pr-ready.md` from `<plugin>/commands/` (absolute path) and follow it as the
 command, and `code-review.md` the same way where its §3 invokes `/adw:code-review`." Put `note review
 #NNN — driver could not run /adw:pr-ready` on the run report. A second such return → the PR is

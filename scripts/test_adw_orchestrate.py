@@ -248,9 +248,12 @@ class TestAnswer(Base):
 
     def test_approve_over_an_owner_risk_needs_the_owners_words(self):
         for line in ("⚠ owner: chat writes money records", "base    release/x", "extends  old · u1 merged",
-                     "⚠ no trustworthy gate sees u1", "⚠ orchestrator on opus — x"):
+                     "⚠ no trustworthy gate sees u1"):
             self.deny(line[:12], surface=SURFACE + line + "\n")
         self.deny("spec criteria", surface=SURFACE.replace("covered by no unit: none", "covered by no unit: AC 3"))
+
+    def test_the_tier_line_is_no_owner_risk(self):
+        self.ok(*self.answer(surface=SURFACE + "⚠ orchestrator on opus — x\n"))
 
     def test_approve_over_an_owner_risk_passes_with_the_owners_words(self):
         self.ok(*self.answer(surface=SURFACE + "⚠ owner: chat writes money records\n",

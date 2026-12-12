@@ -141,8 +141,6 @@ def skip(a) -> None:
         if rest != "none":
             raise Wait(2, "⚠ spec criteria covered by no unit: %s" % rest[:60])
     for l in lines:
-        if l.startswith("⚠ orchestrator on "):
-            raise Wait(2, l[:80])
         if l.startswith("⚠ no trustworthy gate sees "):
             raise Wait(2, l[:80])
 

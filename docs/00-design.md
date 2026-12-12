@@ -191,7 +191,7 @@ decide pass and, since 2026-10-22, every later question of the run (§6.1 rule 4
 the unit cut, a **depth** per unit, and a **packaging** per unit (§3.5). Nothing expensive
 runs before approval — the per-unit front-end (§3.3) can cost more than the implementation,
 and burning it on a mis-cut is the failure this gate exists to prevent. The gate waits only when
-something on it needs the human: a question still `ask`, a blocking `⚠` line (the tier line, a `spec criteria
+something on it needs the human: a question still `ask`, a blocking `⚠` line (a `spec criteria
 covered by no unit` list other than `none`, or a unit no trustworthy gate sees; other `⚠` notes print and do not block), a `base:` other than the default, or an extension of a live intent. Otherwise
 the surface prints, the intent the human started is the approval, and the run goes on (adw-init Phase 2).
 Over 58 intents with an approval surface in 30 days, 88% were built on the proposed cut unchanged, and the
@@ -2404,3 +2404,17 @@ own call, so children asked the owner before a push, a pull request or a review.
 - **The merge word is checked harder.** `adw-orchestrate.py answer` refuses a merge word whose quote does not
   contain `merge`, and `review-core` §8 and `code-review` accept the owner's quoted word that an orchestrator
   forwards for a PR into the default base. The production branch is still typed in the child's pane.
+
+### 2026-12-11 — the tier line no longer holds the gate (plugin version 2.7.0)
+
+A new entry; nothing above is rewritten. It comes from a harness audit of the contract against Opus 5.5 and
+Sonnet 5.5.
+
+- **The tier line is a cost note.** `⚠ orchestrator on <tier>` still prints, and it no longer blocks the gate
+  skip or an orchestrator's `approve`. The two lines that still block the skip are about correctness. A session on
+  Opus held every gate, also when no question was the owner's.
+- **No task per phase.** `review-core.md` §2 asked for one; review drivers never made one, by the contract's own
+  count. The `Phases:` line stays, and now an inline run prints it too.
+- **The commit trailer** comes from the session. The contract named a model that no longer writes the commits.
+- **Models stay pinned in `adw-core §8`.** A per-repo model table was considered and left out: no repo needs a
+  different tier, and Claude Code does not support non-Claude models.

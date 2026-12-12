@@ -99,9 +99,9 @@ class Skip(unittest.TestCase):
     def test_no_needs_you_line_waits(self):
         self.assertWait(1, self.run_skip(surface=SURFACE.replace("needs you  none\n", "")))
 
-    def test_tier_line_blocks(self):
+    def test_tier_line_does_not_block(self):
         s = SURFACE + "⚠ orchestrator on opus — 60–91% of run cost is this window; restart with claude --model sonnet\n"
-        self.assertWait(2, self.run_skip(surface=s), "⚠ orchestrator on opus")
+        self.assertEqual(self.run_skip(surface=s), (0, "skip"))
 
     def test_uncovered_criteria_block(self):
         s = SURFACE.replace("no unit: none", "no unit: AC 3 of u1")
@@ -135,7 +135,7 @@ class Skip(unittest.TestCase):
         self.assertEqual(self.run_skip(surface=s), (0, "skip"))
 
     def test_drifted_lines_are_still_read(self):
-        self.assertWait(2, self.run_skip(surface=SURFACE + "  ⚠ orchestrator on opus — x\n"))
+        self.assertWait(2, self.run_skip(surface=SURFACE + "  ⚠ no trustworthy gate sees u1\n"))
         self.assertWait(2, self.run_skip(surface=SURFACE + "- ⚠ no trustworthy gate sees u1\n"))
         self.assertWait(3, self.run_skip(surface=SURFACE.replace("merge   auto", "base:   feature/x — y\nmerge   auto")))
         self.assertWait(4, self.run_skip(surface=SURFACE + " extends foo · u1\n"))

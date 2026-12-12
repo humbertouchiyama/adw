@@ -539,9 +539,9 @@ cut     chain A ── adw/<intent-slug>: u1 → u3 · independent: u4 · u5 · 
 
 ⚠ spec criteria covered by no unit: <list | none>   ← ALWAYS prints, `none` included
 ⚠ owner: <reason>   ← only for an owner-only risk that is no question (adw-init Phase 2); never blocks the skip
-⚠ orchestrator on <tier> — 60–91% of run cost is this window; restart with claude --model sonnet   ← only when above sonnet (§8)
+⚠ orchestrator on <tier> — 60–91% of run cost is this window; restart with claude --model sonnet   ← only when above sonnet (§8); never blocks the skip
 ⚠ <one line each: gate-visibility gap (design §2.2 rollout rule), shared-file hazard,
-   uncharted territory>                    ← these print only when they exist. A no-gate unit prints exactly `⚠ no trustworthy gate sees <uN>`; that line, a non-`none` coverage line and the tier line block the gate skip, no other `⚠` does (adw-init Phase 2)
+   uncharted territory>                    ← these print only when they exist. A no-gate unit prints exactly `⚠ no trustworthy gate sees <uN>`; that line and a non-`none` coverage line block the gate skip, no other `⚠` does (adw-init Phase 2)
 
 approve → cut + build · decide → you settle the open questions, then build · specs only → stop after specs ·
 detail · re-cut "<instruction>" · regroup "u3→sub-PR 1" · depth "u4→spec" · shape "u4→port" · merge auto · merge hold · reopen Q3   ← `merge auto` only when the base is not the production branch (§2 merge:); `decide` only when `needs you` is not `none`; `shape` only when repo-profile has a complete §20 (§2); `reopen` only when a `decided` line prints
@@ -923,7 +923,8 @@ both commands reads the session's own tier from its system prompt (the line
 wherever it prints: the approval surface's `⚠ orchestrator on <tier>` line when above sonnet,
 the evidence block's `tier` line always (adw-build §3.4), and the run report's
 `note orchestrator` line when above sonnet (§7). Measure, never refuse — a run that started
-on Opus finishes on it; the ⚠ exists so the next one does not.
+on Opus finishes on it; the ⚠ exists so the next one does not. It is a cost note: it never holds the
+approval gate (adw-init Phase 2).
 
 Why: on five runs measured 2026-09-10..12 (Plantoes-app `docs/adw/run-log.md`) the orchestrator
 was **60–91% of each run's price-weighted cost**, against 26% in August. Its subagents had moved
@@ -977,7 +978,7 @@ Explore`.
 **Every dispatch declares `model:`. An omitted `model:` is a defect, not a default.** An
 unpinned dispatch inherits the session's tier — so the omission is invisible in the prompt and
 in the result, and whatever the session happens to run on becomes that agent's tier by
-accident. On an Opus session that is a ~5× multiplier; on a sonnet session it silently
+accident. On an Opus session that is a 2× multiplier on input and output tokens (Opus 5.5 against Sonnet 5.5, list price 2026-10-28); on a sonnet session it silently
 demotes a D3 author.
 
 Classify by **what the agent is asked to produce**, never by who dispatches it or how

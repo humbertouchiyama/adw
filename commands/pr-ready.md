@@ -82,7 +82,7 @@ and does not belong in this file.
 
 ## Phases
 
-Create one `TaskCreate` per phase (`review-core.md` §2): `Setup` · `Tier` · `Review` ·
+The phases, in order: `Setup` · `Tier` · `Review` ·
 `Independence` · `Evidence` · `Verdict` · `Cleanup`.
 
 ### §1 Setup

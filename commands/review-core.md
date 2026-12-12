@@ -17,7 +17,7 @@ cited below as `repo-profile §N`. Read that file at Phase 1 too — it is not a
 | § | Section | Owns |
 |---|---|---|
 | §1 | Setup & worktree lifecycle | fetch, idempotent worktree, symlink, commit/push convention, cleanup |
-| §2 | Phase ledger contract | TaskCreate-per-phase discipline |
+| §2 | Phases line | the `Phases:` line that names every phase that did not run |
 | §3 | Adjudication principle | the single apply/escalate/reject decision; §3.1 escalation bar |
 | §4 | Smart verification | verification branches on changed layers |
 | §5 | Escalation surface | report/terminal gate (default) vs `AskUserQuestion` (opt-in) |
@@ -75,10 +75,8 @@ Two properties hold in every repo, whatever `repo-profile §4` declares:
 
 - **Stage exactly the files you touched** — never `git add .` / `git add -A` (worktree may hold stray symlinks or build output).
 - **`.agent/review-calibration.md` is never staged alongside review fixes** — it is its own concern (§6).
-- Commit with a Conventional-Commit subject and the trailer:
-  ```
-  Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
-  ```
+- Commit with a Conventional-Commit subject, and end the message with the attribution line this
+  session's own instructions give. They give none → no trailer. Never write a model name from this file.
 - `git -C "$WT" push origin HEAD:<headRefName>`.
 - **Never `--no-verify`.** Pre-commit hook failure → fix the underlying issue, create a **new** commit (do NOT amend).
 - Never force-merge, never bypass branch protection. A `--force-with-lease` rejection (parallel session pushed) is a safety stop (§7).
@@ -98,12 +96,10 @@ and the owner's settings deny it. **File mode: nothing to clean up.**
 
 ---
 
-## §2 — Phase ledger contract
+## §2 — Phases line
 
-**Mandatory for whoever runs the phases.** A skill that dispatches its pipeline into a driver
-(code-review Phase 0) creates no ledger in the caller — it runs no phases — and the driver's own
-ledger is invisible to the human, so that skill states what carries the result out instead. At
-Phase 1, create one `TaskCreate` per phase the skill declares. Mark each `in_progress` before starting, `completed` immediately after. The ledger is the contract that **the run is incomplete until every task is `completed`** — forgetting a phase requires forgetting to update its task, which is visible to the user. Each skill lists its own phase set.
+Create no task per phase. Every `/adw:code-review` report, dispatched or inline, carries one `Phases:` line:
+`Phases: 1-8 complete`, or every phase that did not run, and why.
 
 ---
 

@@ -17,7 +17,9 @@ The repo's profile files (`<profile>`, adw-core §9):
 `<plugin>` below is the `plugin-root` path above. The contract for this command is in the plugin, not
 in this repo.
 
-1. Read `<plugin>/commands/code-review.md` **in full** before doing anything else. That file is the
+1. Read `<plugin>/commands/code-review.md` **in full** before doing anything else. One Read
+   call can stop before the end of a long file: when it says the view is partial, Read on from the next
+   line to the last. This holds for every contract file. That file is the
    contract; this one only points at it and binds nothing. Reading a summary of it, or acting on what
    you remember of it, is the one failure this design cannot detect.
 2. While reading it: every `repo-profile §N` resolves to the profile files above (`<profile>`) in THIS repo, every
