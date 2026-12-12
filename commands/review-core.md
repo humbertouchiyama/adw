@@ -98,8 +98,8 @@ and the owner's settings deny it. **File mode: nothing to clean up.**
 
 ## §2 — Phases line
 
-Create no task per phase. A dispatched `/adw:code-review` driver ends its report with one `Phases:` line
-(code-review Phase 0): `Phases: 1-8 complete`, or every phase that did not run, and why.
+Create no task per phase. Every `/adw:code-review` report, dispatched or inline, carries one `Phases:` line:
+`Phases: 1-8 complete`, or every phase that did not run, and why.
 
 ---
 

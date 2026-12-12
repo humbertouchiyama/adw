@@ -976,7 +976,7 @@ Explore`.
 **Every dispatch declares `model:`. An omitted `model:` is a defect, not a default.** An
 unpinned dispatch inherits the session's tier — so the omission is invisible in the prompt and
 in the result, and whatever the session happens to run on becomes that agent's tier by
-accident. On an Opus session that is a 2× multiplier at list price (Opus 5.5 against Sonnet 5.5); on a sonnet session it silently
+accident. On an Opus session that is a 2× multiplier on input and output tokens (Opus 5.5 against Sonnet 5.5, list price 2026-10-28); on a sonnet session it silently
 demotes a D3 author.
 
 Classify by **what the agent is asked to produce**, never by who dispatches it or how

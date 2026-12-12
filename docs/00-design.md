@@ -2399,7 +2399,7 @@ Sonnet 5.5.
   skip or an orchestrator's `approve`. The two lines that still block the skip are about correctness. A session on
   Opus held every gate, also when no question was the owner's.
 - **No task per phase.** `review-core.md` §2 asked for one; review drivers never made one, by the contract's own
-  count. The driver's `Phases:` line stays.
+  count. The `Phases:` line stays, and now an inline run prints it too.
 - **The commit trailer** comes from the session. The contract named a model that no longer writes the commits.
 - **Models stay pinned in `adw-core §8`.** A per-repo model table was considered and left out: no repo needs a
   different tier, and Claude Code does not support non-Claude models.
