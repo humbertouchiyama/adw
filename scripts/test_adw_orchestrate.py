@@ -400,6 +400,17 @@ class TestPanes(Base):
         self.assertEqual(self.title("kid Q1"), "Q1 Delete the log table?")
         self.assertEqual(self.title("kid Q2"), "Q2 Short or long?")
 
+    def test_a_unit_tagged_question_is_titled_with_the_question(self):
+        self.row("kid", orchestrator=self.me)
+        self.surface("needs you  2\n  Q1 (u4) \u2014 Delete the log table? default: no\n  Q2 (u1) - Short or long? default: short\n")
+        self.assertEqual(self.title("kid Q1"), "Q1 Delete the log table?")
+        self.assertEqual(self.title("kid Q2"), "Q2 Short or long?")
+
+    def test_a_risk_row_with_column_padding_is_titled_with_one_space(self):
+        self.row("kid", orchestrator=self.me)
+        self.surface("needs you  none\nbase    develop \u2014 hotfix\n")
+        self.assertEqual(self.title("kid approve"), "approve base develop \u2014 hotf\u2026")
+
     def test_signal_titles_an_item_9_pane_with_the_risk(self):
         self.row("kid", orchestrator=self.me)
         self.surface("needs you  none\n⚠ owner: chat writes money records\n")
