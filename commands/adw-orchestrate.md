@@ -154,9 +154,10 @@ python3 "$ORCH" answer <name> --round <N> --base <the PR's base> --profile <targ
 `python3 "$ORCH" signal <name> --clear`, as above.
 
 `answer` refuses a base that is not the profile's default base, and the production branch always, and a
-merge word with any other line. On exit 4 for a merge word, do not escalate again: tell the owner to type
-`merge` in the child's pane (the production branch, a base that is not the default base, or a profile
-that names no production branch).
+merge word with any other line. When exit 4 names the base (the production branch, a base that is not the default base, or a profile
+that names no production branch), do not escalate again: tell the owner to type `merge` in the child's
+pane. For any other exit 4 (an unreadable profile, a line that is not understood, a word that does not
+stand alone, a round not above the last), fix the file and send it again.
 
 ## 6. Watch
 
