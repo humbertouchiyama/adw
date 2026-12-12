@@ -2401,3 +2401,6 @@ own call, so children asked the owner before a push, a pull request or a review.
   data or a branch the child did not make, and sending outside the repo and its PRs. A wait at an approval
   surface stays a wait. For anything else the child decides and says so in its last line.
 - **Running children keep their old brief.** The rule reaches them only through a new brief.
+- **The merge word is checked harder.** `adw-orchestrate.py answer` refuses a merge word whose quote does not
+  contain `merge`, and `review-core` §8 and `code-review` accept the owner's quoted word that an orchestrator
+  forwards for a PR into the default base. The production branch is still typed in the child's pane.

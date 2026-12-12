@@ -150,14 +150,15 @@ python3 "$ORCH" answer <name> --round <N> --base <the PR's base> --profile <targ
 ```
 
 `<PR>` is the number alone (`merge 12`, never `merge #12`). Read `<the PR's base>` fresh from GitHub
-(`gh pr view <PR> -R <the child's repo> --json baseRefName`), never from the child's `surface.txt`. After the send, run
+(`gh pr view <PR> -R <OWNER/REPO of the child's repo> --json baseRefName`), never from the child's `surface.txt`. After the send, run
 `python3 "$ORCH" signal <name> --clear`, as above.
 
 `answer` refuses a base that is not the profile's default base, and the production branch always, and a
 merge word with any other line but a `note`. When exit 4 names the base (the production branch, a base that is not the default base, or a profile
 that names no production branch), do not escalate again: tell the owner to type `merge` in the child's
-pane; if the target repo has no readable profile, that is also the owner's route. For any other exit 4, fix
-what the message names (the answers file, the `--round`, or the `--profile` path) and send it again.
+pane. If the message says there is no profile file at the path you gave, check the path once and send it
+again; a repo that truly has no profile is the owner's route too. For any other exit 4, fix what the
+message names (the answers file or the `--round`) and send it again.
 
 ## 6. Watch
 
