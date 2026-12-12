@@ -2389,3 +2389,15 @@ reviewer: the PR is prose that agents execute, and `reviewing-contract-prs` revi
   measured.
 - **A verdict counts for one head.** `merge` counts only when the reviewed sha is the verified head.
 - **This repo.** Auto-merge is `off`: the owner merges every PR.
+
+### 2026-12-11 — a dispatched child decides push, PR and review itself (plugin version 2.6.1)
+
+A new entry; nothing above is rewritten. The brief told a child what it must never do and never what is its
+own call, so children asked the owner before a push, a pull request or a review.
+
+- **One Rules line.** `commands/adw-dispatch.md` now says: for a branch of its own, the child pushes, opens the
+  PR and runs the repo's review without asking, and never pushes the default branch.
+- **The owner's list stays short.** A merge into any base, applying a migration to a live database, deleting
+  data or a branch the child did not make, and sending outside the repo and its PRs. A wait at an approval
+  surface stays a wait. For anything else the child decides and says so in its last line.
+- **Running children keep their old brief.** The rule reaches them only through a new brief.
