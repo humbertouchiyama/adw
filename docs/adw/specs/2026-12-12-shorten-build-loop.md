@@ -112,7 +112,8 @@ list is complete or that a reworded rule means the same. AC 2 to AC 5 cover that
 - **AC 4** A fresh read-only agent that did not write the cut compared old and new in both directions,
   rule by rule, and its last pass ends `open: 0` (step 11). The PR body holds that pass's full output,
   with the head sha it compared, and `git diff <that sha> HEAD -- commands docs/00-design.md
-  docs/adw-build-loop-rules.md` prints nothing.
+  docs/adw-build-loop-rules.md` prints nothing. Exception: later edits that change no rule text of
+  `adw-build-loop.md` (the AC 9 citation word in `commands/pr-ready.md`, review fixes to the list's intro).
 - **AC 5** Every code span and number that step 8 prints as gone belonged only to moved history or a moved
   reason (read by the agent of step 11).
 - **AC 6** `grep -nE '20[0-9]{2}-[0-9]{2}-[0-9]{2}|#[0-9]{3}|design §10|run-log|run-[0-9]|v2\.[0-9]|retro' commands/adw-build-loop.md`
@@ -124,7 +125,7 @@ list is complete or that a reworded rule means the same. AC 2 to AC 5 cover that
 - **AC 9** Every citation of §3 or §3.x from another file still finds its content in that section (read by
   the agent of step 11), and all of "Must survive unchanged" holds (check 8 of step 11).
 - **AC 10** The three repo checks of step 12 pass, `version` is `2.7.1`, and the PR changes only the four
-  files below plus this spec.
+  files below plus this spec, and the one word in `commands/pr-ready.md` that AC 9 needs.
 - **AC 11** The PR body carries: bytes before and after, under or over 60,000 and why; the output AC 4
   and AC 12 name; the owner's list of possibly unneeded guidance (section, first words of the passage, why a
   current model may not need it); any defect left alone; and the `predicts` line of step 13.

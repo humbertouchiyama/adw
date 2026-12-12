@@ -1,9 +1,11 @@
 # The rules of `commands/adw-build-loop.md`
 
-Every rule of the file as it stood at `d898c00`. `L<a>-<b>` are line numbers in that version
-(`git show d898c00:commands/adw-build-loop.md`). Under each rule are quotes from the current file: where the
-rule lives now. `no-rule` marks lines that hold none (frontmatter, headings, history, reasons). The list
-only grows: a rule found missing is appended with the next id, and no entry line is edited or removed.
+A record of one change (plugin version 2.7.1), not a file to keep up to date: later changes to the contract
+do not update it. It lists every rule of the file as it stood at `d898c00`. `L<a>-<b>` are line numbers in that
+version (`git show d898c00:commands/adw-build-loop.md`), and each description is the old rule, sometimes with
+its old reason in it. Under each rule are quotes from the file as this change left it: where the rule lives.
+`no-rule` marks lines that hold none (frontmatter, headings, history, reasons). While the change was made the
+list only grew: a rule found missing was appended with the next id, and no entry line was edited or removed.
 
 ## Preamble
 
