@@ -236,6 +236,8 @@ def parse_answers(text):
             if OWNER_VERBS.match(value):
                 if not source.startswith("owner"):
                     die(f"refused: `{value}` needs the owner's words", 4)
+                if MERGE_WORD.match(value) and "merge" not in source.lower():
+                    die(f"refused: `{value}` must quote the owner's word merge, not `{source[:40]}`", 4)
             elif not OPEN_VERBS.match(value):
                 die(f"refused: `{value}` is not a verb an orchestrator sends", 4)
             verbs[value] = source

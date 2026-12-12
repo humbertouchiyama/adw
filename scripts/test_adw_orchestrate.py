@@ -358,6 +358,10 @@ class TestMergeWord(Base):
         self.refused(4, "not a verb", *self.word('verb: merge | owner "merge"\n'))
         self.refused(4, "not a verb", *self.word('verb: merge now | owner "merge"\n'))
 
+    def test_a_merge_word_quotes_the_owners_merge(self):
+        self.refused(4, "quote", *self.word('verb: merge 12 | owner "ok"\n'))
+        self.ok(*self.word('verb: merge 12 | owner "Merge it"\n'))
+
     def test_a_merge_word_takes_the_number_alone(self):
         self.refused(4, "not a verb", *self.word('verb: merge #12 | owner "merge #12"\n'))
 

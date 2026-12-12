@@ -92,6 +92,7 @@ Every answer cites one source: `owner: "<quote>"`, `repo: <path>`, or `default`.
 - an answer with no source;
 - a round that is not above the last one answered;
 - a line it does not understand;
+- a merge word with no quote of the owner's `merge`, with a base that is not the profile's default base, with a profile that names no production branch, or with any other line but a `note`;
 - a caller that is not the child's orchestrator in the ledger (a check against slips, not security).
 
 The owner's answers to owner-only questions are typed in the orchestrator pane, which forwards them quoted.
