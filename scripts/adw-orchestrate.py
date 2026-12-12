@@ -338,8 +338,8 @@ def pane_title(name, text):
         risk = next(owner_risks(lines), None)
         subject = re.sub(r"^⚠\s*(owner:)?\s*", "", risk) if risk else None
     else:
-        subject = next((q.group(1) for l in lines for q in [re.match(rf"^{key}\s*[—–-]\s*(.+?)(?:\s+default:.*)?$", l)] if q), None)
-    subject = "".join(c for c in (subject or "") if c.isprintable()).strip()
+        subject = next((q.group(1) for l in lines for q in [re.match(rf"^{key}(?:\s*\(u\d+\))?\s*[—–-]\s*(.+?)(?:\s+default:.*)?$", l)] if q), None)
+    subject = " ".join("".join(c for c in (subject or "") if c.isprintable()).split())
     if not subject:
         return fallback
     title = f"{key} {subject}"
