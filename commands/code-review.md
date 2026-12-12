@@ -824,6 +824,7 @@ PR #742: <title> (https://github.com/…/742)
 ## ⏳ Your decision (0)
 - none
 
+Phases: 1-8 complete
 Next: say "merge" to ship — 2 fixes pushed, gates green; visual QA not run (no browser), eyeball the <flow> first.
 ```
 Between the last bucket and the `Next:` line, print — each as ONE plain line, in this order:
