@@ -1,0 +1,489 @@
+# The rules of `commands/adw-build-loop.md`
+
+Every rule of the file as it stood at `d898c00`. `L<a>-<b>` are line numbers in that version
+(`git show d898c00:commands/adw-build-loop.md`). Under each rule are quotes from the current file: where the
+rule lives now. `no-rule` marks lines that hold none (frontmatter, headings, history, reasons). The list
+only grows: a rule found missing is appended with the next id, and no entry line is edited or removed.
+
+## Preamble
+
+- no-rule · L1-3 — frontmatter
+- no-rule · L5-5 — title heading
+- R001 · preamble · L7-8 — This file is part of the /adw:build contract: adw-build.md is its entry and its section map says when to read it; bare §N and Phase N mean that contract's sections, whichever file holds them.
+
+## §3 — the per-PR loop
+
+- no-rule · L10-10 — heading
+- R002 · §3 · L12-16 — The loop is implement with gates, verify, open PR, review, re-verify, then ready, blocked or failed; at most 3 fix cycles and 2 review cycles.
+- R003 · §3 · L18-19 — A unit whose spec has a Visual scope table runs §3.2a between its gates and verify: render, compare and fix.
+- R004 · §3 · L19-20 — The owner's visual sign-off, where repo-profile §23 asks for it, comes once, after the last unit.
+- R005 · §3 · L22-23 — An independent or final PR runs §3.8's smoke on its verified head after the state is decided; never a sub-PR.
+- R006 · §3 · L23-25 — A confirmed smoke defect starts a smoke fix cycle, at most two per PR (final PR: per code-changing owner reply), and each comes back through gates, verify and review.
+- R007 · §3 · L27-28 — Progress, not elapsed time, terminates a loop.
+- R008 · §3 · L28-30 — Record date +%s at PR start, which is this loop's first implementer dispatch, never gh pr create; the number is reported and never a trigger.
+- no-rule · L32-43 — history and reasons for having no clock
+- R009 · §3 · L45-47 — At every phase boundary (gates, verify, PR open, review, re-verify) evaluate the six progress conditions and stamp date +%s; the evidence block's phase split is these stamps.
+- R010 · §3 · L48-49 — When a condition fires, finish the phase in flight, then abort to failed if the PR is not terminal, or to the verdict the script's line names.
+- R011 · §3 · L51-51 — adw-state.py boundary evaluates the conditions, never a reading of the list.
+- R012 · §3 · L51-54 — At each boundary make one Bash call with every value written out: the gate vector from the gates that ran (green, red or not-run) and the first red's command, test id and message, raw.
+- R013 · §3 · L54-56 — Pass --repeat on a boundary closing a fix cycle or a pushing review pass, --env-fault for a §3.3 environment fault, --smoke-restart at a smoke fix cycle's first boundary, --pr 0 before the PR opens.
+- R014 · §3 · L58-61 — The boundary call is the fenced command.
+- R015 · §3 · L63-65 — The script reads the fix cycle from fix-attempt-N commits, keeps rows in adw-runs/<slug>/pr<N>.jsonl (--pr 0 rows per unit branch, moved when the PR opens), adds no row for a repeated call and prints one line.
+- R016 · §3 · L65-69 — ok means go on; fire <n> failed means finish the phase then failed; fire <n> blocked means blocked; fire 1 stop means the review cycle does not start and cycle 2's verdict stands; the why is the progress-conditions value.
+- R017 · §3 · L69-71 — boundary error (exit 2) means the boundary is unchecked: print it as a note line and evaluate the list by hand at this one boundary against the file's earlier rows.
+- R018 · §3 · L73-74 — Condition 1: fix cycle 4 never starts; cycle 3 runs and its exhaustion is failed.
+- R019 · §3 · L74-78 — Condition 1: review cycle 3 never starts; cycle 2's verdict stands as /adw:pr-ready §3 returns it: ready when its report-only closure check finds nothing to apply, else blocked, not failed; that check cannot push and is no cycle.
+- R020 · §3 · L78-80 — Condition 1: smoke fix cycle 3 never starts; a valid smoke row left after cycle 2 is blocked; the caps permit the cycle they name.
+- R021 · §3 · L80-83 — Condition 2: the same (gate command, first failing test id or TSxxxx, normalised message) at cycle N and N-1 fires, ahead of the 3-cap.
+- R022 · §3 · L83-87 — Condition 2: normalise before comparing by stripping numeric and quoted-string literals; the test id must match too.
+- R023 · §3 · L88-92 — Condition 3: a gate green at N-1 and red at N is re-run alone once, then classified by §3.3 like any red; only a genuine red costs a fix cycle and an environment fault costs none.
+- R024 · §3 · L92-93 — Condition 3 terminates only on a second consecutive genuine regression.
+- R025 · §3 · L93-98 — The gate vector is three-valued: §3.2 stops at the first red so later gates are not-run, and only green to red is a regression.
+- R026 · §3 · L98-105 — Condition 4: any two fix-attempt commits with an empty diff fire; use the pairwise diff (the log tree form catches only A-B-A), with -C "$WT", the unit branch by name, never bare HEAD, and <BASE>^.
+- R027 · §3 · L106-107 — Condition 4 exempts a deliberate git revert of a reviewer-rejected fix and a mutation-check restore.
+- R028 · §3 · L108-111 — Condition 5: two consecutive boundaries with an unchanged (HEAD, gate vector, PR state) triple; not-run counts as unchanged; a PR-body edit or base assertion is not advancement.
+- R029 · §3 · L112-119 — Evaluate condition 5 only at a boundary closing a repeat cycle, never on a first pass, which may legitimately change nothing.
+- R030 · §3 · L120-122 — Condition 6: 16 boundary crossings for one PR is blocked, not failed, with default re-run /adw:build <slug>; it is the last resort.
+- R031 · §3 · L122-130 — Count boundaries, not minutes; the cap is sized above the legitimate maximum.
+- R032 · §3 · L130-133 — A smoke fix cycle restarts the boundary count (as Phase 4's answer commit does): its fix gates, verify and review count from zero, walks and check are not boundaries, and the smoke cap bounds the restarts.
+- R033 · §3 · L135-137 — The first pass of a mandatory stage always runs and no condition suppresses it: the 3.4 verify, the single 3.6 review and Phase 4's composition review.
+- no-rule · L138-138 — history of skipped reviews
+- R034 · §3 · L140-141 — 4 hours inside a single phase with no boundary crossed is failed, classified as an environment fault under §3.3.
+- R035 · §3 · L141-144 — Never re-size the ceiling from per-PR totals.
+- R036 · §3 · L146-150 — The ceiling is evaluated at the next boundary as a post-hoc failed; it does not bound a subagent that never returns.
+- R037 · §3 · L150-152 — A hung gate is bounded by the Bash timeout of 600000 ms and a port unit's backgrounded gate-mode build by its own deadline.
+- R038 · §3 · L152-154 — A live bound on subagent hangs, if ever wanted, is a Monitor poll from this top-level session, not a number here.
+- no-rule · L155-156 — history of stalled subagents
+- R039 · §3 · L158-159 — Every run-report PR line carries the minutes, and §3.4 puts it in the PR body; reported, not enforced.
+- R040 · §3 · L161-165 — Reading discipline: a file read in order to edit it stays inline; a read made to answer something is what a subagent returns.
+- R041 · §3 · L165-168 — Check size first and narrow with offset, limit or grep; a small read stays inline rather than being dispatched.
+- R042 · §3 · L168-169 — This governs the orchestrator's own reads; subagent spend is ruled by adw-core §8 by tier, not volume.
+- R043 · §3 · L169-170 — When measuring this, dedup by message.id.
+- no-rule · L171-173 — reasons about re-reading the window
+- R044 · §3 · L175-176 — Orchestrator discipline: dispatch, classify, count, record, nothing else.
+- no-rule · L177-178 — where the three behaviours were measured
+- R045 · §3 · L179-181 — The orchestrator never runs a gate: the implementer runs §3.2's gates and returns an exit-code vector with tails, and 3.4's verifier re-executes them.
+- R046 · §3 · L181-182 — §3.3's reproduce-at-base check goes to a model: sonnet relay.
+- R047 · §3 · L183-185 — It never reads the diff to second-guess a returned finding; a missing fact goes to a model: haiku look-up; no sed or grep over the worktree from this session.
+- R048 · §3 · L186-188 — Exception: the orchestrator itself runs and reads Phase 4's composition read (git show --cc or git merge-file replay); the rule above covers per-PR findings only.
+- R049 · §3 · L189-190 — It never runs or reads /adw:code-review or /adw:pr-ready in its own window, except a repo-profile §25 review.
+- R050 · §3 · L190-193 — 3.4 and 3.6 each dispatch a driver.
+- R051 · §3 · L195-196 — Every Agent call this loop makes declares model:; adw-core §8 owns the table: look it up, do not restate it or reason per dispatch.
+- no-rule · L197-199 — why the pin rule exists
+
+## §3.1 — Implement
+
+- no-rule · L201-201 — heading
+- R052 · §3.1 · L203-204 — One implementer subagent per PR, in the provisioned worktree, pinned by the unit's depth: opus at D3, sonnet at D0-D2.
+- R053 · §3.1 · L205-207 — Its brief carries the wait line and the absolute path of review-core.md in the main plugin's commands folder.
+- R054 · §3.1 · L207-208 — Its brief ends, like every brief this contract dispatches, with review-core §11's brief floor, pasted.
+- R055 · §3.1 · L209-209 — A grouped sub-PR takes the tier of its deepest unit.
+- R056 · §3.1 · L209-210 — D3 follows the plan file, D2 the spec's Implementation section, D0 and D1 the spec.
+- R057 · §3.1 · L210-212 — A unit with a Visual scope table also gets §3.2a's loop, its table and repo-profile §23 in the brief.
+- R058 · §3.1 · L213-213 — Units sharing a sub-PR: one commit each, in dependency order.
+- R059 · §3.1 · L213-214 — Keep the same implementer across fix cycles via SendMessage; the orchestrator counts the cycles.
+- R060 · §3.1 · L214-217 — A fix cycle reuses the implementer at its tier and is never re-dispatched higher; a second consecutive genuine regression is §3's stop condition.
+- R061 · §3.1 · L219-220 — Where the profile has §24 the brief carries its Paths, its Regenerate command and the registry rule, which wins over any spec or plan step that says otherwise.
+- R062 · §3.1 · L221-223 — Never write by hand a count Regenerate writes; after the last edit and before each gate run, run Regenerate in the worktree and commit what it changed with the work (fix cycle: that cycle's commit).
+- R063 · §3.1 · L223-224 — Regenerate only reads and writes files, so it is not a gate and needs no slot.
+- no-rule · L224-225 — why registry files let units build in parallel
+- R064 · §3.1 · L227-229 — The spec and plan live uncommitted in the main tree: pass their absolute main-repo paths in the implementer prompt; read-only access.
+- R065 · §3.1 · L229-231 — The implementer's first commit copies the spec (and the plan, D3 only) into the worktree at the same repo-relative paths.
+- R066 · §3.1 · L233-234 — Once that commit exists the orchestrator deletes the unit's main-tree originals: rm of the exact spec and plan paths.
+- R067 · §3.1 · L234-238 — The PR branch carries them from then on, also for a failed or blocked PR.
+- R068 · §3.1 · L238-240 — A unit with a PR is resumed by Phase 0 step 7, not its main-tree spec; extending an intent reads merged units' specs from git.
+- R069 · §3.1 · L242-245 — D0 and D1 depth-envelope check after implement, before gates: a diff touching any trap domain of adw-core §3's D1 negative list halts blocked with the depth-escalation PR body.
+- no-rule · L246-246 — why the envelope check reads the diff
+- R070 · §3.1 · L247-247 — The envelope check counts production files only.
+- R071 · §3.1 · L247-250 — Exceeding the 4-production-file bound without a trap domain does not bounce; the run-report line carries the depth-envelope flag.
+- R072 · §3.1 · L252-253 — A port unit's check replaces the D0 and D1 envelope check.
+- R073 · §3.1 · L253-254 — A port unit's implementer brief carries repo-profile §20, the spec's Screens table and the port loop.
+- R074 · §3.1 · L254-258 — With deferred rows, first one gate-mode run of §20 Renders then Score on each of those rows, joined with ;, never the fail-closed verify, measures them into the table; a missing score stays deferred, never guessed.
+- R075 · §3.1 · L258-258 — The baselines are committed on their own as docs(spec): baselines after the spec-copy commit.
+- R076 · §3.1 · L258-261 — Then render every screen in one fast-mode build, score all, fix every independent cause and repeat until each passes or §20's stop rule stops; then one gate-mode round, which is the grade.
+- R077 · §3.1 · L261-262 — The implementer returns the number of rounds across all fix cycles, for the evidence block.
+- R078 · §3.1 · L262-264 — Every gate-mode run of a port unit (baseline, grade verify, mutation fallback, §3.4 verifier) goes through the gate-mode wait, with the verify command being whichever command that run is.
+- R079 · §3.1 · L264-267 — A screen still over its ceiling after the grade round halts blocked with the port-not-converged line: an owner decision, not a fix cycle.
+- R080 · §3.1 · L267-267 — The unit does not skip review: it goes through 3.4, 3.5 and 3.6.
+- R081 · §3.1 · L267-269 — Its render gate is red by construction: never fed back as a fix cycle, never classified by 3.3, and the unit lands blocked with that reason whatever the verifier and driver return.
+- no-rule · L270-270 — history of PRs merged without review
+- R082 · §3.1 · L270-272 — To name every such screen run Score on each row once more, joined with ;; a missing score is unmeasured and the halt says so.
+- R083 · §3.1 · L272-274 — A port unit's envelope check swaps the file bound for §20's port surface: a production path outside it, or any trap domain, halts blocked with the shape-escalation line.
+- R084 · §3.1 · L276-277 — A gate-mode build runs in the background and its exit code is read from a file.
+- R085 · §3.1 · L277-279 — Launch in one Bash call that prints the directory, pid and start time; copy all three as literals into every later call.
+- R086 · §3.1 · L281-283 — The launch command is the fenced block.
+- R087 · §3.1 · L285-288 — Wait in one Bash call with timeout 600000, re-issued until it prints exit or DEADLINE; one call ends within 270 s; <n> is §20's Gate mode maximum minutes written as a number.
+- R088 · §3.1 · L289-291 — The wait command is the fenced block.
+- R089 · §3.1 · L293-294 — exit <code> is the result; scores are in the log tail and more of the log is read when a row is missing.
+- R090 · §3.1 · L294-299 — On DEADLINE kill the whole process tree in one Bash call with the fenced command.
+- R091 · §3.1 · L301-302 — Then return gate-mode build exceeded <n> min, which the orchestrator classifies as an environment fault, not a red.
+- R092 · §3.1 · L302-303 — Never poll with echo calls.
+- R093 · §3.1 · L303-306 — Every agent running a gate-mode build (implementer, 3.4 verifier briefed by the verify or review driver from this session's brief, adw-init port author) pastes these commands and §20's Gate mode row and needs no other file.
+
+## §3.2 — Gates
+
+- no-rule · L308-308 — heading
+- R094 · §3.2 · L310-312 — Gate list and order live in repo-profile §5, obligations in §6, single-test traps in §12, environment faults in §10, provisioning in §4; read them before the first gate.
+- R095 · §3.2 · L312-313 — <BASE> is adw/<slug> for a sub-PR, otherwise the chain's origin base.
+- R096 · §3.2 · L315-316 — The implementer runs the gates, and its brief carries the list, order, obligation rule, slow rule and, when §5 names a gate script, review-core §4's gate-script rule read alone; it returns the exit-code vector with each red's tail.
+- R097 · §3.2 · L316-319 — The orchestrator classifies, counts and feeds back and does not re-run a gate to check the report; independence is 3.4's job.
+- R098 · §3.2 · L319-319 — The mutation check is the implementer's too, and 3.4's verifier repeats it.
+- R099 · §3.2 · L321-322 — A gate marked [slow] belongs to 3.4's verifier; the implementer runs every other obligated gate.
+- R100 · §3.2 · L323-325 — The implementer returns <gate> skipped: slow for each, counted as not-run for §3, iterates on the unit's verify meanwhile, and the verifier runs the marked gate.
+- R101 · §3.2 · L325-327 — Exception: in a fix cycle started by a marked gate's genuine red, the implementer runs that gate after its fix.
+- R102 · §3.2 · L327-328 — A red that starts no fix cycle starts no such run: port render red, pr-ready §4.2 clean-checkout evidence, baseline red.
+- R103 · §3.2 · L328-331 — A skipped: slow slot is not a missing row (that rule is for the verifier's report) and does not hold back the mutation check.
+- R104 · §3.2 · L333-336 — Cheapest gate first.
+- R105 · §3.2 · L337-338 — Conditional gates are computed from git diff --name-only <BASE>...HEAD, never judged; a gate the diff reaches is not optional.
+- R106 · §3.2 · L339-341 — A gate that inspected nothing is not a pass; §5 states how to opt into an empty scope, and the opt-in is never used to turn a real code change green.
+- R107 · §3.2 · L342-342 — Mutation check: the unit's verify must be able to fail.
+- R108 · §3.2 · L343-347 — Commit first and never neutralise uncommitted work, because the restore replays a real commit and would silently replay <BASE>.
+- R109 · §3.2 · L347-350 — git stash is not the fix: it is banned, and with no commit yet it empties the diff and skips the check.
+- R110 · §3.2 · L350-354 — Commit the current state; a wip: commit is fine if squashed or amended into the implementation commit before §3.4 derives $VSHA, never after; the prefix keeps it out of the cycle counters.
+- no-rule · L355-358 — the incident that lost a file
+- R111 · §3.2 · L358-361 — Once the gates first go green and the state is committed, neutralise the changed production files (tests stay), scoped by git diff --name-status <BASE>...HEAD.
+- R112 · §3.2 · L362-364 — M and D paths: git checkout <BASE> --. A paths: git rm -qf in the worktree.
+- R113 · §3.2 · L364-365 — Re-run the unit's verify: it must go red.
+- R114 · §3.2 · L365-367 — Restore: M and A by checkout <unit-branch> (verify worktree: $VSHA), D by git rm again; then status --porcelain must print nothing.
+- R115 · §3.2 · L367-369 — Write the worktree path as a literal and never delete with rm.
+- R116 · §3.2 · L369-371 — Neutralisation is file-level, accepted for grouped units sharing a file: the check asserts only that each verify can fail.
+- R117 · §3.2 · L372-373 — A port unit runs the check and the sweep with verify in §20's fast mode.
+- R118 · §3.2 · L373-376 — Run fast-mode verify on the unneutralised code first; if not green, run the whole check in gate mode, aggregate only, skip the sweep, and the PR line carries the sweep-skipped flag.
+- R119 · §3.2 · L376-377 — §3.4's verifier repeats the check the same way and still runs verify once in gate mode; gate-mode runs use §3.1's wait.
+- R120 · §3.2 · L378-379 — A verify still green against neutralised code is a genuine red fed to the implementer: the test is wrong and it counts as a fix cycle.
+- R121 · §3.2 · L380-381 — Skip the check only for verify forms with no test to mutate (tsc or grep proofs); the 3.4 verifier's re-run includes it.
+- no-rule · L382-383 — why the gate makes D0 and D1 safe
+- R122 · §3.2 · L384-385 — Then iterate per file, skipped only in a port unit's gate-mode fallback: neutralise each production file alone and re-run verify.
+- R123 · §3.2 · L385-388 — A file that stays green alone is mutation-blind: carry the flag on the PR and run-report line; aggregate green is the hard red, per-file blindness is a flag.
+- no-rule · L389-390 — how often mutation-blind fires
+- R124 · §3.2 · L391-391 — No clock may cut this check; the port gate-mode fallback is the one flagged carve-out.
+- no-rule · L392-395 — why no clock cuts the sweep
+- R125 · §3.2 · L396-396 — Bound by file count: the sweep is mandatory at D0 and D1, port fallback excepted.
+- R126 · §3.2 · L396-398 — Above 2 changed production files (the count, not the depth) iterate 8 files and report what was covered with the per-file flag.
+- R127 · §3.2 · L399-401 — Select the 8 by inverse test proximity, never diff size: files with no sibling __tests__ entry and no same-name test file first, remaining slots by delta.
+- no-rule · L402-404 — why proximity and not size
+- R128 · §3.2 · L405-407 — The covered/total ratio goes in the PR body's evidence block, never terminal-only.
+- R129 · §3.2 · L408-411 — Narrow the e2e spec selection to the touched surfaces rather than dropping the gate, and carry the e2e-narrowed flag.
+- R130 · §3.2 · L411-415 — An e2e red that reproduces at <BASE> skips the e2e gate for this unit, carries both flags, and never terminates a unit.
+- R131 · §3.2 · L416-417 — Gate commands with cd run as subshells against the worktree path, never a bare persistent cd.
+- R132 · §3.2 · L418-419 — Each red gate goes to the 3.3 classifier first; a genuine one is fed to the implementer.
+- R133 · §3.2 · L419-421 — Each fix is its own commit fix-attempt-N: <what>, re-run from the failed gate; the third cycle exhausted is failed.
+
+## §3.2a — Visual verify
+
+- no-rule · L423-423 — heading
+- R134 · §3.2a · L425-426 — Where §23 exists and a unit's spec has a Visual scope table with at least one row, §3.2a runs between the gates and verify.
+- R135 · §3.2a · L426-428 — Read adw-build-visual.md in full before writing the implementer brief, which carries the loop, unless read and not compacted since.
+- R136 · §3.2a · L428-429 — With no §23 or no table, skip §3.2a and read nothing.
+
+## §3.3 — Environment faults
+
+- no-rule · L431-431 — heading
+- R137 · §3.3 · L433-435 — Classify every red before feeding it back; an environment fault is failed, the PR body names it, and no fix cycle is spent.
+- R138 · §3.3 · L437-438 — Environment faults: anything in repo-profile §10 (dependency or link failures, a database or service down, a missing env file, a build or port unavailable).
+- R139 · §3.3 · L439-440 — A port gate-mode build outlasting §20's minutes is an environment fault.
+- R140 · §3.3 · L442-445 — A baseline red is neither a fault nor a fix cycle: red at <BASE> too and the unit added nothing (every failing test id, or normalised error line, also fails there).
+- R141 · §3.3 · L445-448 — A model: sonnet relay runs that one gate once against a base checkout and returns failing ids, whether or not it is [slow]; the orchestrator runs no gate.
+- R142 · §3.3 · L449-451 — If every id fails at <BASE>, skip the gate for the unit, flag it on the run-report line and body; never failed, blocked or a fix cycle.
+- R143 · §3.3 · L452-452 — An id that does not fail at <BASE> is the unit's own genuine red.
+- R144 · §3.3 · L454-456 — Run the relay once per gate per <BASE> and paste the known-baseline-red line into every later brief that runs gates.
+- R145 · §3.3 · L456-458 — A verifier's baseline red row is the same proof; paste its line so the gate is not run at <BASE> again.
+- R146 · §3.3 · L458-459 — After a sub-PR merges <BASE> is the new tip: re-run the relay for listed gates before pasting and drop a gate that is green there.
+- no-rule · L459-461 — history of one baseline red
+- R147 · §3.3 · L463-464 — Faults can look like test failures (connection refused); classifying is the orchestrator's job, not the implementer's.
+
+## §3.4 — Verify
+
+- no-rule · L466-466 — heading
+- R148 · §3.4 · L468-468 — 3.4 runs /adw:pr-ready §4, the independence pass, which owns the mechanism.
+- R149 · §3.4 · L469-471 — $VSHA is resolved by fetch then rev-parse of origin/<unit-branch> (the local branch never advances) and is what 3.6 and 3.7 key on.
+- R150 · §3.4 · L471-475 — pr-ready owns the gate-file tripwire with its A/B clean-checkout evidence, the fresh checkout, the sonnet relay verifier, the evidence table, and a missing obligated row being red.
+- R151 · §3.4 · L475-476 — Do not restate that mechanism here.
+- R152 · §3.4 · L478-480 — Every 3.4 pass is run by one verify driver, never in this session: model sonnet, subagent_type general-purpose.
+- R153 · §3.4 · L480-482 — That covers v1 and every later pass with no review cycle; the pass after a review is run by §3.6's driver.
+- R154 · §3.4 · L482-484 — This session reads neither pr-ready.md nor review-core.md for it.
+- R155 · §3.4 · L486-487 — The brief carries the absolute paths of pr-ready.md, review-core.md and every profile file.
+- R156 · §3.4 · L488-490 — The brief carries the quoted order to read §1, §4 and §8 and run nothing else.
+- R157 · §3.4 · L491-492 — After 3.5 the brief gives <N>, adds §5 with its quoted words and drops the missing-<N> sentence.
+- R158 · §3.4 · L493-495 — The brief carries BASE, PASS, REF and the head branch (final PR: adw/<slug>) written out, and no PRIOR: a 3.4 pass runs in full.
+- R159 · §3.4 · L496-498 — The brief carries the unit's verify and the three extra report items for the driver to paste to its verifier.
+- R160 · §3.4 · L499-499 — The brief carries every known baseline red line.
+- R161 · §3.4 · L500-502 — The brief carries the quoted wait, brief-floor, no-Layer-1 and return lines.
+- R162 · §3.4 · L503-503 — The brief carries the return block and review-core §11's brief floor, pasted.
+- R163 · §3.4 · L505-515 — The return is the fenced block, in that order.
+- R164 · §3.4 · L517-518 — Or one line VERIFY NOT COMPLETE when the verifier did not report.
+- R165 · §3.4 · L520-522 — Check the return: pass, verify and cleanup lines present and its sha equal to the pushed head, by one Bash call with values written out.
+- R166 · §3.4 · L522-524 — A failed check or VERIFY NOT COMPLETE is a pass that did not run: dispatch once more with the next PASS id; a second one is blocked with default re-run /adw:build <slug>.
+- R167 · §3.4 · L525-526 — The return's sha is $VSHA from then on; a CLEANUP INCOMPLETE line goes on a run-report note line.
+- R168 · §3.4 · L526-526 — Each red row goes to §3.3's classifier; this session never re-runs a gate.
+- R169 · §3.4 · L528-530 — A tripwire hit routes to blocked whichever way A and B land, and the PR body says which run disagreed or that both were green and it needs a signature.
+- R170 · §3.4 · L532-535 — The verifier runs every obligated gate including [slow] ones; a missing obligated row is its red; skipped: slow is not one.
+- R171 · §3.4 · L537-539 — The driver's brief supplies pr-ready §1's parameters and the pipeline additions; from the evidence landing item on, the list is what this session does with the return.
+- R172 · §3.4 · L541-546 — BASE is per PR type: independent and final from origin/<INTENT_BASE> (final: full-branch diff), sub-PR the merge-base with adw/<slug>; it is not INTENT_BASE.
+- R173 · §3.4 · L547-547 — PASS is v1, v2 post-review, v3+ for a void re-pass.
+- R174 · §3.4 · L548-549 — REF is <slug>-uNN (grouped <slug>-uNN+uMM), or <slug>-close for a chain's final PR.
+- R175 · §3.4 · L549-552 — The first pass runs before the PR exists so REF names the worktree and sweep; same value on every PASS of a unit; Phase 5 cleanup finds them only by these shapes.
+- R176 · §3.4 · L553-558 — The verifier's report also carries the mutation red-and-restored pair, the per-file sweep where mandatory and a port unit's mode (fast or gate, gate meaning sweep skipped); missing is a red.
+- R177 · §3.4 · L559-562 — A port unit's report also carries verify run once in gate mode at $VSHA with exit code, waited with §3.1's block and §20's row pasted in its brief; missing is a red except the exceeded line, an environment fault.
+- R178 · §3.4 · L563-565 — A visual unit's report also carries §3.2a's result table at $VSHA, one row per Visual scope row; its brief carries §23 and the table (final PR: V rows only, or every row with Sign-off end of run).
+- R179 · §3.4 · L566-569 — Right after the gates at $VSHA, render with §23 Renders, copy each image outside $VWT at once, and compare the V rows.
+- R180 · §3.4 · L569-574 — G rows last, after the mutation check and everything needing $VWT at $VSHA: checkout the fork point (not the base tip), render, copy outside under another name (absent state: no image), compare head crop with base crop.
+- R181 · §3.4 · L575-575 — Then check out $VSHA again; the verifier opens no image.
+- R182 · §3.4 · L575-580 — A fail row is a red like a gate, except one §3.2a landed visual not converged, or under Sign-off end of run (or before verify) one already fail in the last result table; the brief carries that table and the exception in these words.
+- R183 · §3.4 · L580-581 — unscored or no image is reported, not a red; a missing table is a red.
+- R184 · §3.4 · L583-586 — Pack images (Sign-off end of run, independent or final PR only): also render at the fork point every row not yet rendered there (final PR: units' G rows too, images only) and copy every image into the pack.
+- R185 · §3.4 · L587-592 — Make the pack's head and base directories in one Bash call before the first render, with the fenced command and its .gitignore.
+- R186 · §3.4 · L594-597 — After its table the verifier returns one image line per row with absolute paths, before none for a state absent at the fork point; a final PR's ids carry the unit.
+- R187 · §3.4 · L598-599 — The evidence lands in the PR body, not only a comment: copy the per-gate table and mutation row at 3.5 and edit the body on a re-pass.
+- no-rule · L600-605 — history of rows lost in comments
+- R188 · §3.4 · L606-608 — The body also carries one fenced evidence block, the whole durable record of the build, updated by one gh pr edit per pass.
+- no-rule · L608-610 — why the block exists
+- R189 · §3.4 · L612-624 — The evidence block's rows are the fenced block.
+- R190 · §3.4 · L626-628 — A port unit's block reads depth D1 shape port, adds rounds N to cycles, fast or gate to mutation and render gate-mode to gates.
+- R191 · §3.4 · L630-633 — A visual unit gets a visual row from the last pass's table and the implementer's rounds (kept from the body after compaction), replaced by each later pass.
+- R192 · §3.4 · L633-636 — Its sign-off state is none when §23 Sign-off is none; with end of run pending on a covered PR until the owner's ok then the docs(spec): visual limits sha7, and final on a sub-PR.
+- R193 · §3.4 · L636-638 — §3.7's merge gate holds a sign-off pending row (condition 10); a final PR's row sums the units' rounds and their rows stay in their own bodies.
+- R194 · §3.4 · L640-641 — A reused pass writes reverify reused <PASS id> and keeps that pass's gates and mutation rows.
+- R195 · §3.4 · L643-646 — A PR §3.8 applies to gets one smoke row after each walk, replaced by the next, in one of the three forms.
+- R196 · §3.4 · L646-649 — Counts are the last walk's except fixed (all fixed rows, u still unconfirmed) and m (minutes of every walk); no other PR carries the row.
+- R197 · §3.4 · L651-653 — The pass row is in the body from the start: the last pass that ran gates and its $VSHA, written at 3.5 from the driver's pass line.
+- R198 · §3.4 · L653-655 — Each later pass that runs replaces it (a 3.6 re-pass from the head §3.6's assertion matched); a reused pass leaves it.
+- R199 · §3.4 · L655-656 — Never write it from a rev-parse taken at another time; §3.6 reads PRIOR from it.
+- R200 · §3.4 · L658-661 — The verified row is written at §3.7 at ready or blocked with a driver-returned sha, from $VSHA, never freshly derived; the merge gate and sub-PR procedure compare the head against it.
+- R201 · §3.4 · L662-667 — The merge row has the merged, hold and owner-merged forms; n is the gate condition 1-10 or call.
+- R202 · §3.4 · L668-670 — An owner-merged row is not an auto-merge: metrics.py must not count it (merged match anchored at row start), and it stays in the auto_merged_share denominator.
+- R203 · §3.4 · L672-678 — owner-wait is measured, not defaulted to 0m: every halt waiting on the owner while the PR is in flight stamps its own T1/T2 pair charged to the unit; sum them and subtract from the per-PR minutes.
+- no-rule · L679-679 — why a measured field matters
+- R204 · §3.4 · L680-680 — resumed-from is the recovered cycle count, not 0 by default.
+- R205 · §3.4 · L681-682 — asks is the init handoff's asks line verbatim, the same in every PR of the intent, or one of the two n/a forms; never rebuild it.
+- R206 · §3.4 · L683-684 — open-findings is pr-ready §5's result: none with count, or one closed line per graded finding, copied verbatim from the driver.
+- R207 · §3.4 · L685-688 — tier records ORCH_TIER and the tiers §8's depth gate selected; level the sibling units built alongside, level none alone.
+- R208 · §3.4 · L689-691 — The run report's note tier and note level lines mirror them; the body is the copy that survives.
+- R209 · §3.4 · L692-693 — The block is not a run database: no file and no directory.
+- R210 · §3.4 · L694-695 — On a blocked or failed PR the block goes inside the details fold, never above the decision line.
+- R211 · §3.4 · L696-697 — pr-ready blocked maps to adw blocked; a red gate goes to the 3.3 classifier first and only a genuine red is a fix cycle.
+- R212 · §3.4 · L699-700 — An independent or final PR is verified against its fork point and never re-synced to a moved base.
+- R213 · §3.4 · L701-703 — With merge: hold the human merge gate owns the residual semantic-conflict risk; with merge: auto the run does, through §3.7's trial (steps 2 and 3).
+
+## §3.5 — Open the PR
+
+- no-rule · L705-705 — heading
+- R214 · §3.5 · L707-711 — Bases and titles for sub, independent (grouped) and final PRs; the PR is always non-draft.
+- R215 · §3.5 · L711-712 — Every adw PR carries the bracket prefix; resume and extend-mode parse it.
+- R216 · §3.5 · L713-718 — Assert the base asked for is the base got, with the fenced commands, since gh pr create can default it.
+- no-rule · L719-721 — history of a wrong base
+- R217 · §3.5 · L722-725 — If INTENT_BASE merged into the default base mid-run, retargeting is right but is a decision: name it on the run report note row.
+- R218 · §3.5 · L726-730 — Recheck the base at open: a moved INTENT_BASE is expected, proceed; blocked only when the target is no longer an ancestor of HEAD.
+- R219 · §3.5 · L731-736 — Measure the artifact ratio at open: code lines from diff --shortstat <PR-BASE>...HEAD with the §2 exclusion (PR-BASE is the base just opened against, not 3.4's BASE), artifact lines from wc -l of spec plus D3 plan.
+- R220 · §3.5 · L736-737 — More artifact than code lines: carry the artifact-heavy flag on the run-report line.
+- R221 · §3.5 · L738-743 — Re-count the guard rail here on the committed artifacts: over it flag over-guard-rail; over the 2x hard stop add a needs-you note that the unit was mis-cut.
+- R222 · §3.5 · L743-746 — Measure, never block.
+- R223 · §3.5 · L747-748 — blocked and failed PRs open too, labelled, with a PR body; nothing dies silently in a worktree.
+- R224 · §3.5 · L749-752 — Every adw PR body carries the per-gate table and evidence block; on blocked or failed both go inside the details fold.
+- R225 · §3.5 · L753-757 — Check it right after gh pr create and again after the 3.6 driver's edits, with the fenced grep that must print 1.
+- R226 · §3.5 · L758-762 — Every later row edit (also each named gh pr edit: smoke, visual, verified, merge) is one adw-state.py evidence call that must print evidence <name> written.
+- R227 · §3.5 · L763-765 — On evidence error write the body by hand once and check; on 0 write the block before any other step.
+- no-rule · L765-766 — history of missing blocks
+- R228 · §3.5 · L767-769 — A body whose change a user can see or trigger carries a Smoke section: at least one case from the acceptance criteria, more than five only where Screens needs it.
+- R229 · §3.5 · L769-770 — Each case has the fenced shape, and Screens and For your check follow the closing marker.
+- R230 · §3.5 · L771-791 — The Smoke, Screens and For your check template.
+- R231 · §3.5 · L792-795 — In the body the headings and closing marker start at column 0, because §3.8 finds the cases by them and stops at the marker.
+- R232 · §3.5 · L795-796 — The marker closes the section once after the last case; final PR: after the last renumbered case, unit markers dropped.
+- R233 · §3.5 · L796-798 — Every criterion only a look at the running app can check has a case or a CHECK; a case when no §21 device runs its change.
+- R234 · §3.5 · L798-800 — A case whose rule holds on several screens ends with a step repeating the check on each by name.
+- R235 · §3.5 · L800-802 — Name there only screens that should match; a screen whose change differs gets its own step and Expected.
+- R236 · §3.5 · L802-803 — Preconditions name data, never any record; §3.8's runner makes what its fixture lacks.
+- R237 · §3.5 · L803-808 — The final PR's cases, Screens list and For your check join its units', renumbered, with every unit's device tokens and screens still named by title.
+- R238 · §3.5 · L808-809 — A unit with nothing to see says Smoke: none; a PR with cases that changes no screen writes Screens: none.
+- no-rule · L809-811 — history of unwalked screens
+- R239 · §3.5 · L812-814 — Screens lists every screen the change alters, one line each: id, title as the app shows it, device tokens (no §21: the device a person would use).
+- R240 · §3.5 · L814-817 — A token is §21 Devices' runner device name, never a case's Device word; the walk, Audit and §3.7's gate read it as a token.
+- R241 · §3.5 · L817-818 — List only tokens some case's Device line walks.
+- R242 · §3.5 · L818-820 — §3.8 checks the list before each walk and keeps and posts an image of each listed screen on each listed device, passed or failed.
+- R243 · §3.5 · L820-822 — Each listed screen a case can reach appears in a case's steps; an unreachable changed screen is still listed, gets no image and the PR waits for the owner.
+- R244 · §3.5 · L822-824 — With a §3 UI paths row every changed file under it renders on a listed screen; add the missing line before the PR opens.
+- R245 · §3.5 · L825-827 — For your check holds what a walk cannot do, each a CHECK with Checks line and steps; a CHECK is not a case and §3.8 never reads it.
+- R246 · §3.5 · L828-828 — A CHECK does not excuse a changed screen; a PR with nothing for the owner has no such section.
+- R247 · §3.5 · L829-830 — With §23, For your check also holds what its Blind spots row says a render cannot show.
+- R248 · §3.5 · L831-834 — A visual unit's body has a Visual result section after For your check: the last result table with graded on PR and pass.
+- R249 · §3.5 · L834-837 — With Sign-off none the side-by-side path of each non-pass row follows; with end of run on a covered PR the image lines verbatim and the pack path once built.
+- R250 · §3.5 · L837-838 — A final PR joins its units' tables with prefixed ids: V rows from its own verify, G rows from the sub-PRs.
+- R251 · §3.5 · L839-841 — Before cases are final read the code at the PR head for every field, control and screen a step names, and rewrite a case naming what is not there.
+- R252 · §3.5 · L841-842 — Code lacking what its criterion asks is a defect fixed before the walk, back through §3.1.
+- R253 · §3.5 · L843-846 — A case checks code its devices run; a change only in an implementation no walked device runs proves nothing.
+- R254 · §3.5 · L846-849 — With a §21 Renders row run its command on the diff before cases are final, in the not-open-PR form; non-zero exit clears no file: run again or treat every file as printed.
+- R255 · §3.5 · L849-853 — A criterion only in printed files still gets its case with a device showing the screen, screen stays listed; the walk marks it blocked with a gap row and no image, so the PR waits (conditions 7 and 8).
+- R256 · §3.5 · L853-855 — Never only a CHECK or Smoke: none for it; add a CHECK for the device that runs the change; with no Renders row judge from the diff.
+- R257 · §3.5 · L856-865 — Every body carries the depth-conditional line: the D3, D2, or D0 and D1 form.
+- R258 · §3.5 · L865-867 — A port unit's line replaces the mutation gate with the render score and mutation mode.
+- R259 · §3.5 · L867-868 — Never claim a critical pass a depth did not run.
+- no-rule · L868-869 — why the line exists
+
+## §3.6 — Review loop
+
+- no-rule · L871-871 — heading
+- R260 · §3.6 · L873-875 — In a §25 repo, for every PR including the final one, this session runs <own> <N> post apply at top level before the driver.
+- R261 · §3.6 · L876-878 — Then dispatch the driver with one added line REVIEW: <report first line> or REVIEW: incomplete; its pr-ready runs no review.
+- R262 · §3.6 · L878-882 — Before and after the own call: fetch, stamp date, run the boundary call with phase review, branch origin/<unit-branch>, last gate vector, this call's review cycle, and --repeat on the second run only when the review pushed.
+- R263 · §3.6 · L882-883 — A fire 1 stop on the first run means no review call.
+- R264 · §3.6 · L883-884 — One call is one review cycle, the two stamps give the review duration and the tier is own.
+- R265 · §3.6 · L884-885 — Wherever /adw:build names /adw:code-review <N> <tier> apply it names <own> <N> post apply there.
+- R266 · §3.6 · L887-889 — Dispatch one model: sonnet review driver per PR with the quoted wait and brief-floor line.
+- R267 · §3.6 · L889-894 — Its brief also carries the port wait block and §20 row, and the visual §23, table, last result table, fail-row exception and pack image step, for the driver to paste to its verifier.
+- R268 · §3.6 · L895-897 — Its brief says run /adw:pr-ready <N> apply with BASE, PASS=v2 or next, REF, the unit's verify, the mutation obligation and PRIOR set to the last pass.
+- R269 · §3.6 · L897-903 — PRIOR's PASS id and sha come from the evidence block's pass row by the fenced command, never from the branch or memory.
+- R270 · §3.6 · L904-904 — With no pass row the driver gets no PRIOR and its re-pass runs in full.
+- R271 · §3.6 · L904-907 — PRIOR's rows are copied from the PR body: per-gate table (both A/B on a tripwire), mutation, render grade, visual table.
+- R272 · §3.6 · L907-909 — The brief asks for Layer 2 only plus open-findings, Layer 1 suppressed.
+- R273 · §3.6 · L909-914 — The return carries the ready or blocked line with verified sha7, review cycle count and tier, gate table, mutation and visual rows or reused line, §5 count and open-findings, §8 cleanup line and on blocked the question with default.
+- R274 · §3.6 · L914-916 — Before pr-ready the brief asks the driver the bold Screens question.
+- R275 · §3.6 · L916-919 — A missed screen is a finding: the driver adds its line with tokens and a reaching step when possible, and returns one of the three screens lines.
+- R276 · §3.6 · L919-921 — A ready return without open-findings lines has not returned: blocked with default run /adw:pr-ready <N>, not /adw:build.
+- R277 · §3.6 · L921-922 — A blocked decided before pr-ready §5 carries no lines and needs none.
+- R278 · §3.6 · L922-924 — ready needs open-findings: none or closed: lines only; any open, fetch failed or NOT RUN is blocked.
+- R279 · §3.6 · L924-925 — The orchestrator copies the closed lines into the evidence block's open-findings field.
+- R280 · §3.6 · L925-928 — The return also carries a boundary log, one row per boundary crossed: date, head, gate vector, PR state.
+- R281 · §3.6 · L928-930 — The orchestrator evaluates conditions 5 and 6 over the rows on return and fills the review and reverify durations.
+- R282 · §3.6 · L930-933 — Inside the driver the bounds are the 2-cycle cap and review-core §7's stops; a return without the log is blocked, default re-run /adw:build.
+- R283 · §3.6 · L933-936 — The driver runs pr-ready §2 to §8 in the main checkout and everything it dispatches nests under it.
+- R284 · §3.6 · L936-937 — A subagent can invoke skills and dispatch agents, each pinned by §8.
+- R285 · §3.6 · L938-942 — A driver that cannot invoke a skill says so first: dispatch once more with the quoted line and put the note on the run report; a second is blocked with default run /adw:pr-ready <N> apply.
+- R286 · §3.6 · L942-942 — This session never runs §3.6 inline.
+- no-rule · L942-943 — status of the nesting proof
+- R287 · §3.6 · L945-950 — pr-ready owns the mechanism: tier scoring from code-only diff, 2-cycle cap, since delta scope, unconverged not ready, review-evidence gate, open-findings grade, $VSHA void rule, re-pass.
+- R288 · §3.6 · L951-951 — Do not restate or run any of it here.
+- no-rule · L953-961 — why a driver
+- R289 · §3.6 · L961-963 — What only this session knows (BASE, PASS, REF, verify, cycle counters, evidence block, chain) goes in the brief and comes back in the return.
+- R290 · §3.6 · L965-966 — /adw:code-review is the review (<own> in a §25 repo); own review subagents are no substitute or supplement.
+- no-rule · L967-972 — what code-review carries and the history of skipping it
+- R291 · §3.6 · L972-973 — A PR whose review did not run /adw:code-review is said so on the report.
+- R292 · §3.6 · L973-976 — Prefer fixing tier or scope to hand-rolling; a lens code-review lacks belongs in code-review.md.
+- R293 · §3.6 · L978-979 — adw-build always passes apply: push consent, never merge consent.
+- R294 · §3.6 · L981-983 — Review cycle 2 is bounded by pr-ready §3's cap and §3's progress conditions, never elapsed time.
+- R295 · §3.6 · L983-983 — The single first review always runs.
+- no-rule · L983-985 — why code-only tier scoring
+- R296 · §3.6 · L986-988 — Every review-driven fix is its own commit prefixed fix(review):, with no exception for copy, docs or plan-card edits; Phase 0 step 7 reads the prefix.
+- no-rule · L988-991 — history of unprefixed commits
+- R297 · §3.6 · L991-993 — Several fix(review): commits in one cycle are fine; the cycle count comes from the evidence block, not from counting commits.
+- R298 · §3.6 · L994-996 — Escalation is blocked with label and PR body carrying question and default; a blocked sub-PR is carried, not asked about.
+- R299 · §3.6 · L997-999 — After the review loop 3.4 runs against the pushed head, inside the driver, as pr-ready §4 and §5 with PASS=v2, which is why the brief carries verify and mutation.
+- no-rule · L999-1001 — why the re-pass is needed
+- R300 · §3.6 · L1001-1003 — A head equal to PRIOR's $VSHA reuses that pass and §5 still runs; any moved commit gets a full pass.
+- R301 · §3.6 · L1003-1006 — The orchestrator asserts the returned verified sha7 against origin/<unit-branch> before printing anything, and $VSHA is the returned value.
+- R302 · §3.6 · L1007-1011 — A void the session cannot re-earn (review cap spent, boundary cap fired, run ending) is blocked, never failed, for gate-green but unconverged shapes only.
+- R303 · §3.6 · L1011-1013 — Its line is the quoted blocked line; blocked is terminal so the not-terminal abort no longer applies.
+- no-rule · L1014-1015 — history of an unreviewed amendment
+- R304 · §3.6 · L1015-1016 — Commits landing after the session ends move the head off its verified row, so no run merges that PR.
+- R305 · §3.6 · L1017-1018 — The blocked default names adw: run code-review then re-run /adw:build.
+- R306 · §3.6 · L1018-1022 — Exception: for a §5 open-findings reason keep pr-ready's own default.
+
+## §3.7 — Terminal states
+
+- no-rule · L1024-1024 — heading
+- R307 · §3.7 · L1026-1028 — ready: write the verified row from $VSHA; independent or final PR goes to the merge gate after §3.8 and the relay, merges on pass, else stays open for the human or an orchestrator release on 7, 8 or 9.
+- R308 · §3.7 · L1028-1028 — A PR waiting for §3.2a's sign-off holds 10 until the owner's ok; a ready sub-PR merges now without asking.
+- R309 · §3.7 · L1029-1029 — blocked: label, body and verified row when a sha was returned; independent or final left open; sub-PR carried and the next unit built on the default, or the chain halts listing unbuilt units.
+- R310 · §3.7 · L1030-1030 — failed: label, body with the last red output, non-draft; a sub-PR halts the chain the same way.
+- R311 · §3.7 · L1032-1035 — A blocked or failed PR's label is added and read back by one adw-state.py label call; on label error retry once, then report it.
+- no-rule · L1035-1037 — history of missing labels
+- R312 · §3.7 · L1039-1039 — The sub-PR merge procedure is step 0 then one Bash call.
+- R313 · §3.7 · L1041-1045 — Step 0, with §24: run the overlap test; only registry lines means sync then restart at step 0; no line, a code line or test failed goes to step 1.
+- R314 · §3.7 · L1046-1048 — Step 1: merge by the gate script, alone in its own Bash call, with the verified row's sha as a literal.
+- R315 · §3.7 · L1049-1052 — The sub-PR merge command is the fenced block.
+- R316 · §3.7 · L1053-1055 — The script re-asserts base and head equal the verified sha, squash-merges with --match-head-commit and reads the PR back.
+- R317 · §3.7 · L1055-1058 — It prints merged, hold <n> (provenance, nothing merged) or hold call; on hold call the body names the line and nobody merges again before reading the PR.
+- R318 · §3.7 · L1058-1060 — The row survives compaction and sessions, so a resumed run merges a ready sub-PR or carries a blocked one the same way.
+- R319 · §3.7 · L1060-1064 — A carried blocked sub-PR needs a driver-returned verified sha (port not converged returns one); with none it is not carried and the chain halts, never merge.
+- R320 · §3.7 · L1064-1064 — Any hold line halts the chain blocked, never merge, and the body names the line.
+- R321 · §3.7 · L1064-1067 — The call's description is the stated squash-merge text and its shape matches the gate's check call with values written out.
+- no-rule · L1067-1069 — history of denied typed merges
+- R322 · §3.7 · L1069-1069 — A denial of this call is handled below.
+- R323 · §3.7 · L1071-1074 — A typed gh pr merge is never the merge: every merge goes through the script; a guard denial of a typed one is not a merge failure, run the script.
+- R324 · §3.7 · L1074-1076 — A denied script call halts the chain blocked with the ! gh pr merge default; never re-shape the command.
+- R325 · §3.7 · L1077-1079 — After the merge fetch origin and continue from origin/adw/<slug>; the local ref is never truth.
+- R326 · §3.7 · L1079-1081 — Squash or the §3 convention keeps the integration branch linear; feat and fix-attempt commits stay reviewable in the sub-PR.
+- R327 · §3.7 · L1083-1084 — A blocked sub-PR is merged without asking unless one of the listed exceptions, which halt the chain.
+- R328 · §3.7 · L1086-1087 — Exception: depth escalation or shape escalation.
+- R329 · §3.7 · L1088-1090 — Exception: a gate red on its pushed head, except port not converged for that parity result only.
+- R330 · §3.7 · L1091-1091 — Exception: no verified sha returned.
+- R331 · §3.7 · L1093-1095 — After a carried merge edit Next: to the carried form and keep the adw:blocked label, which Phase 4 reads; the label alone suffices if the edit fails.
+- R332 · §3.7 · L1095-1096 — The run neither prints the block as a question nor ends its turn on it.
+- R333 · §3.7 · L1096-1099 — Review cap Warnings, escalated finding, gate-file diff and unclosed findings are all carried; the gate-file tripwire fires again on the final PR where the owner signs.
+- R334 · §3.7 · L1101-1105 — The registry sync needs §24, else nothing in it runs; B, head sha, globs, x-globs and Regenerate are as defined.
+- R335 · §3.7 · L1107-1111 — The overlap test is one Bash call from the main checkout, the fenced command.
+- R336 · §3.7 · L1113-1115 — No line: no shared path; only registry lines: registry overlap; any code line or test failed: not one.
+- R337 · §3.7 · L1117-1120 — The registry resolution runs in a tree stopped in a no-commit merge; Regenerate settles, the block proves nothing else moved, and prints resolved or stop.
+- R338 · §3.7 · L1122-1137 — The resolution block.
+- R339 · §3.7 · L1139-1141 — The sub-PR registry sync is three Bash calls with the head branch and number defined.
+- R340 · §3.7 · L1142-1150 — Call 1 makes the tree and starts the merge, printing tree or stop.
+- R341 · §3.7 · L1151-1151 — Call 2 is the registry resolution in the printed tree.
+- R342 · §3.7 · L1152-1157 — Call 3, on resolved, pushes and removes the tree, printing synced.
+- R343 · §3.7 · L1158-1161 — Any stop removes a printed tree and halts the chain blocked with the registry sync default; a kept line goes on a note line.
+- R344 · §3.7 · L1163-1165 — After synced the PR runs §3.4 and §3.6 again at the pushed head with the next PASS id and fresh counters.
+- R345 · §3.7 · L1165-1166 — Every gate run on that head includes §24's Check gate.
+- R346 · §3.7 · L1166-1170 — A fix cycle there first fast-forwards the unit worktree and checks it; non-zero starts no cycle and halts blocked.
+- R347 · §3.7 · L1170-1171 — A blocked sub-PR stays blocked with its earlier reason and is carried or halts as above.
+- R348 · §3.7 · L1171-1173 — At most two syncs per PR, counted before each; at 2 the chain halts.
+- R349 · §3.7 · L1175-1177 — An independent PR and an open final PR are never synced by the run; the close sync runs before the final PR exists.
+- R350 · §3.7 · L1177-1179 — The merge gate takes a registry overlap that merges cleanly; a conflicting one waits for the owner.
+- R351 · §3.7 · L1181-1184 — The gate runs on a ready independent or final PR after §3.8 and the relay, on every PR of the intent whatever its flag, never on a sub-PR, blocked or failed PR.
+- R352 · §3.7 · L1184-1188 — Every step writes the merge row by one gh pr edit; a hold ends the gate, the PR stays open, the report line says held, no label, and the run goes on.
+- R353 · §3.7 · L1189-1192 — Step 1 check: one Bash call with timeout 600000, naming every carried unit's spec path (final PR: every unit of the chain).
+- R354 · §3.7 · L1192-1193 — Every later call of the gate starts with the block's first line again.
+- R355 · §3.7 · L1194-1197 — The check command is the fenced block.
+- R356 · §3.7 · L1198-1200 — pass goes to step 2; hold writes the row and stops; a gate error or no line at all is a hold 0.
+- R357 · §3.7 · L1201-1203 — Step 2 trial: one Bash call with the trial command; base unmoved goes to step 4 with that row ending.
+- R358 · §3.7 · L1203-1207 — hold 6 overlap with §24 and only registry lines: make the merge tree with (c)'s block and run step 3 there, row ending registry overlap ok.
+- R359 · §3.7 · L1208-1209 — Its conflict writes hold 6 registry conflict and stops; its no tree goes to (f).
+- R360 · §3.7 · L1209-1210 — Any other hold 6 writes the row and stops; tree goes to step 3 there.
+- R361 · §3.7 · L1211-1214 — Step 3: with a §21 Lock row take the lock first and release after; a held lock is waited on as §3.8 queues, then hold 6 lock held.
+- R362 · §3.7 · L1214-1217 — Provision per §4 and dispatch one sonnet agent with tree, base and obligated gates including [slow] ones.
+- R363 · §3.7 · L1217-1218 — On a registry overlap add §24's Check gate.
+- R364 · §3.7 · L1218-1221 — It runs each gate in the tree (through the gate script when named, its rule pasted), writes outside the tree, edits nothing, returns one line per gate.
+- R365 · §3.7 · L1221-1222 — A non-zero exit or a missing line is hold 6 gate red.
+- R366 · §3.7 · L1222-1225 — Green or red, then discard in one Bash call; exit 1 leaves the tree for cleanup with a note line and changes nothing.
+- R367 · §3.7 · L1225-1226 — A later trial removes a clean leftover and holds 0 on a dirty one; red writes the row and stops; green goes to step 4 with the row ending.
+- R368 · §3.7 · L1227-1228 — Step 4: one Bash call, the script's merge alone with the verified sha literal.
+- R369 · §3.7 · L1229-1231 — The gate merge command is the fenced block.
+- R370 · §3.7 · L1232-1232 — With timeout 600000 and the same spec-path list as step 1.
+- R371 · §3.7 · L1232-1235 — The script runs step 1's check again, since the owner may have switched off, added adw:hold or changed the profile.
+- R372 · §3.7 · L1235-1238 — It re-reads the PR: base equals INTENT_BASE and is not production, head equals the sha, no adw:hold label.
+- R373 · §3.7 · L1238-1240 — Only then gh pr merge with §3's convention flag and --match-head-commit, no --auto and no --delete-branch.
+- R374 · §3.7 · L1240-1242 — It reads back MERGED (exit code unreliable) and retries a failed call once.
+- R375 · §3.7 · L1242-1243 — The call's description is the stated merge text.
+- R376 · §3.7 · L1243-1245 — merged goes to step 5; hold writes the row and stops; hold call writes its row and stops.
+- R377 · §3.7 · L1245-1246 — A hold call with failed read-back may have merged: never call merge again before the PR reads open.
+- R378 · §3.7 · L1247-1249 — Step 5: add adw:auto-merged by the label call and write the merge row as step 2 or 3 said; report line merged.
+- R379 · §3.7 · L1251-1253 — A denied merge call on an independent or final PR is a hold: write the denied row, add no blocked label, report the held call command for the owner.
+- R380 · §3.7 · L1253-1255 — Never re-shape a denied merge call or type gh pr merge in its place; sub-PR denial text is unchanged.
+- R381 · §3.7 · L1257-1259 — When the owner says merge for an independent or final PR with a verified row, the head stays the verified head.
+- R382 · §3.7 · L1259-1261 — Never merge or rebase the base into the head branch to update it.
+- R383 · §3.7 · L1261-1262 — Test the merge result without moving the head; "the gate" is the merge gate and every call starts with its first line.
+- R384 · §3.7 · L1264-1264 — (a) Run step 2's trial with the verified sha; base unmoved goes to (e).
+- R385 · §3.7 · L1265-1266 — (b) A tree: step 3's gates there then discard; green goes to (e), red to (f).
+- R386 · §3.7 · L1267-1272 — (c) hold 6 overlap: only those files need new review; make the merge result at the trial path with the block, discarding a clean leftover first.
+- R387 · §3.7 · L1273-1276 — A dirty leftover or failed fetch prints no tree: go to (f) with that reason; never run gates or review in a tree not printed as tree.
+- R388 · §3.7 · L1276-1277 — conflict goes to (d); tree runs step 3's gates there.
+- R389 · §3.7 · L1277-1280 — Then re-review only the listed files with one adw-reader agent at §15's lane tier or sonnet, given tree, fork point, base sha, files, brief floor and the question.
+- R390 · §3.7 · L1280-1283 — The reviewer's question is the quoted text.
+- R391 · §3.7 · L1283-1287 — All Blocking lines go to one opus refuter with review-core §9's prompt block naming the tree and the claim format; then discard.
+- R392 · §3.7 · L1287-1288 — All green and no Blocking left goes to (e), otherwise (f).
+- R393 · §3.7 · L1288-1291 — With §24 run the overlap test first: registry files leave the review list (the Check gate proves them) and with none left no review agent runs.
+- R394 · §3.7 · L1292-1295 — (c2) Any other trial line means no merge: print the not merged line; the same holds at later gate calls in (b) and (e).
+- R395 · §3.7 · L1296-1298 — (d) A conflict means no merge, since a resolution commit voids ready: print the conflict line.
+- R396 · §3.7 · L1298-1301 — When every conflicted file is a registry path the default names the mechanical fix.
+- R397 · §3.7 · L1302-1304 — (e) The merge is step 4's call with --owner in place of the check's inputs and the verified sha, alone.
+- R398 · §3.7 · L1305-1306 — Into the production branch add --flag with the word code-review 7a's convention check reads.
+- R399 · §3.7 · L1307-1308 — It runs no check or label test, merges into any base, still refuses a moved base or head.
+- R400 · §3.7 · L1308-1311 — merged writes the merge row as step 5 without its label, with owner-merged and the matching ending.
+- R401 · §3.7 · L1311-1312 — Any other line prints not merged with the say-merge-again default.
+- R402 · §3.7 · L1313-1314 — (f) No merge: print the line with the red gate or Blocking and its default.
+- R403 · §3.7 · L1316-1317 — No overlap means no new review.
+- R404 · §3.7 · L1317-1318 — A discard that exits 1 leaves the tree for cleanup.
+
+## §3.8 — App smoke
+
+- no-rule · L1320-1320 — heading
+- R405 · §3.8 · L1322-1323 — Where §21 exists an independent or final PR runs §3.8 after its §3.7 state is decided and before the merge gate.
+- R406 · §3.8 · L1323-1325 — Read adw-build-smoke.md in full before §3.8 starts unless read and not compacted since; with no §21 skip and read nothing.
+- R407 · §3.8 · L1327-1328 — A chain with all units at a §3.7 state goes to Phase 4, a run with no chain left to close goes to Phase 5; read adw-build-close.md in full then.
