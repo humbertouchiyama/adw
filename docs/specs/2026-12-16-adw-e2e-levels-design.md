@@ -120,12 +120,11 @@ lanes run and skipped, one line per finding, the evidence path. The run report l
 the diff; never the body), and holds a `merge: auto` PR that owed one when any of these is true:
 
 - there is no `## Bug hunt` result, or the hunt did not run or failed its audit;
-- a confirmed row caused by the PR is not fixed and re-proven;
-- code landed after the hunt that is not one of the hunt's own fix commits.
+- a confirmed row caused by the PR is not fixed and re-proven.
 
-A hunt runs once per head that owes it: its own fixes are re-proven as in §7.3 and do not start another.
-Other code that lands later (an owner reply on a final PR) owes a new hunt, which §3.8 runs before it
-reaches the merge gate again. A PR that was `blocked` when its hunt was due and is unblocked outside
+A PR is hunted once. Code that lands after the hunt (its own fixes, an owner reply on a final PR) gets
+cases for what it changed and a walk of them, which is the re-walk §3.8 already does. It never starts a
+second hunt. Condition 7 already requires the last walk to be at the merge head. A PR that was `blocked` when its hunt was due and is unblocked outside
 `/adw:build` waits for the owner.
 
 A hunt that cannot run is a reported gap, never a pass.
@@ -137,6 +136,21 @@ A hunt that cannot run is a reported gap, never a pass.
 - **Plantoes-app:** the same rows. The web full sweep does not take the walk lock today and both reset
   the same staging accounts, so it must take it. It must finish unattended with no Chrome profile open
   (its existing DEGRADED path, Playwright only) and pass `e2e-sweep-verify.sh --final`.
+
+### 7.6 Sweep panes: named and closed
+
+Today both runners name the herdr agent `e2e-<slug>` and never name the pane, and neither closes the
+pane when a sweep finishes. Only §21's Abandon, the failure path, closes one.
+
+- Every sweep pane is renamed at dispatch with `herdr pane rename`: `e2e walk #<PR>` or
+  `e2e hunt #<PR>` (no PR: the slug in place of the number).
+- A walk or hunt that ADW launched: §3.8 closes its pane after the result is read and recorded, on
+  every outcome. The evidence is on disk, so nothing is lost. This is in the contract, so a new app
+  gets it without writing it.
+- A sweep the owner typed by hand: the runner closes its own pane as the last step of its Phase 7,
+  after `SUMMARY.md` is written and the caller is notified. A sweep that stopped without a summary
+  keeps its pane, so the owner can read why.
+- A runner closes only the pane it opened.
 
 ## 8. Constraints
 
