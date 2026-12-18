@@ -5,14 +5,20 @@
 
 It closes the pane of the one agent whose name is exactly --agent, and prints `closed <pane_id>`, `no pane`
 or `not closed: <why>`. Exit 0 in all three: a pane left open never changes a walk's or a hunt's result.
-A name that does not start with `e2e-` exits 2 and calls nothing.
+A name that does not start with `e2e-` exits 2 and calls nothing. A name herdr cannot give an agent (more
+than 32 characters, or a character it refuses) prints `not closed:`, so a runner that had to shorten or
+change its name shows up, and no other name is guessed.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
+
+
+AGENT_NAME = re.compile(r"[a-z][a-z0-9_-]{0,31}\Z")  # herdr's own rule (0.9.5)
 
 
 def herdr(*args: str) -> str:
@@ -29,6 +35,8 @@ def herdr(*args: str) -> str:
 
 
 def close(name: str) -> str:
+    if not AGENT_NAME.match(name):
+        return "not closed: %s is not a herdr agent name (32 characters max; a-z, 0-9, - and _)" % name
     try:
         out = herdr("agent", "list")
         try:

@@ -86,6 +86,18 @@ class Close(unittest.TestCase):
     def test_no_herdr(self):
         self.assertEqual(self.run_close("e2e-x", path_without_herdr=True), (0, "not closed: herdr not found"))
 
+    def test_a_name_herdr_cannot_hold_says_so_and_calls_nothing(self):
+        for name in ("e2e-" + "a" * 29, "e2e-Fix.Login"):
+            with self.subTest(name=name):
+                rc, out = self.run_close(name)
+                self.assertEqual(rc, 0)
+                self.assertTrue(out.startswith("not closed: %s is not a herdr agent name" % name), out)
+                self.assertFalse(os.path.exists(self.log), "herdr was called")
+
+    def test_a_32_character_name_is_looked_up(self):
+        name = "e2e-" + "a" * 28
+        self.assertEqual(self.run_close(name, agents=[(name, "w1:p2")]), (0, "closed w1:p2"))
+
     def test_a_failed_list_is_reported_and_is_not_an_error(self):
         out = self.run_close("e2e-x", list_fail=True)
         self.assertEqual(out, (0, "not closed: cannot reach the herdr server"))
