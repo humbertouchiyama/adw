@@ -307,7 +307,7 @@ Precondition: #70 merged or closed; branch rebased on `origin/main`.
 | Place | Decision |
 |---|---|
 | core §2 header block | `e2e: walk \| hunt                 # OPTIONAL — omitted = walk, raised per PR by repo-profile §21 Hunt paths` |
-| core §2 rules | One bullet with the three states from design §7.1. Intent-wide. Not one of the six required fields |
+| core §2 rules | One bullet with the three states from section 7.1 of the spec. Intent-wide. Not one of the six required fields |
 | core §7 approval template | After the `merge` line: `e2e     walk — <why>   ← or: e2e     hunt — <why>   (adds about <n>m); only where §21 has a Hunt row, or with --e2e`. Verb menu gains `e2e hunt` / `e2e walk` under the same condition |
 | init Input | `--e2e` → `e2e: hunt`, applied to triage's proposal before the first render, like `--hold`. With no `Hunt` row the line reads `e2e     hunt — this repo cannot hunt yet; the PR will wait for you` |
 | init triage item 9 | Propose `e2e: hunt` only when §21 has a `Hunt` row and the intent touches login or permissions, money, how data is written or deleted, or is a chain that changes several screens. Otherwise propose nothing. **A proposed walk writes no header** |
@@ -344,7 +344,7 @@ Expected: no `NEW` unresolved anchor; OK
 2. **No `Hunt` row:** write `hunt not run — this repo cannot hunt yet` and launch nothing.
 3. **Launch:** §3.8's relay steps 1, 3, 4, 5 with three substitutions: the `Hunt` row for Launch, `Hunt max minutes` for Max minutes, no cases file and no `--screens`. Driver probe, Wait test, Audit, Abandon, Build floor, Lock and the scratch-database rule are §21's as they are.
 4. **Not a pass:** any non-zero audit, or a `Lanes:` line with a failed-lane count other than 0, is `hunt not run — <reason>`.
-5. **Check:** `review-core.md` §9 refuter as in §3.8, with the bar of design §7.3 in place of the `Checks` link, plus a fourth link: does `git diff <BASE>...<VSHA>` cause it? Output per row: `valid`, `old`, `refuted` or `polish`.
+5. **Check:** `review-core.md` §9 refuter as in §3.8, with the bar of section 7.3 of the spec in place of the `Checks` link, plus a fourth link: does `git diff <BASE>...<VSHA>` cause it? Output per row: `valid`, `old`, `refuted` or `polish`.
 6. **Fix:** a `valid` row reachable from a screen is appended to `## Smoke` as the next `AC-<n>` (replacing a `Smoke: none` line, with `## Screens` per §3.5), then §3.8's fix cycle and re-walk; the re-walk that passes drops `, unconfirmed`. A `valid` row not reachable from a screen goes to the same fix agent with the obligation of a regression test that fails before and passes after; its line is `fixed: D<n> by <test path> in <sha7>` once §3.4's re-pass is green. No such test possible → the row stays `valid` and the PR is `blocked`. Same bound: two fix cycles.
 7. **Record:** the `## Bug hunt` section in Task 2's format, checked with `grep -c '^## Bug hunt'` printing `1`.
 8. **Run-report flag:** `· hunt clean`, `· hunt fixed <n>`, or `· ⚠ hunt not run — <why>`, after the smoke flag. `old:` rows print as `note` lines.
