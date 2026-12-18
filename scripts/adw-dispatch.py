@@ -309,7 +309,8 @@ SURFACE_ANSWER = re.compile(
     r"|^merge(?:\s+(?:pr\s*)?#?\d+)?\W*$"
     r"|^regroup\s+u\d|^depth\s+u\d|^shape\s+[\"'“]?u\d|^reopen\s+q?\d"
     r"|^q?\d{1,2}\s*(?:$|[-:=,]|\)\s)"
-    r"|^q\d+\b",
+    r"|^q\d+\b"
+    r"|^/(?:adw:)?orchestrate\b",  # a typed /adw:orchestrate turns the mode on (hooks/adw-orchestrate-mode.py)
     re.I)
 
 

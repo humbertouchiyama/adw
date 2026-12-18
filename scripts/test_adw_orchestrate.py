@@ -1,11 +1,14 @@
 """Tests for adw-orchestrate.py. Run: cd scripts && python3 -m unittest -v test_adw_orchestrate"""
+import datetime
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -78,7 +81,41 @@ class Base(unittest.TestCase):
         self.me = self.socket(os.getpid())
         self.env = dict(os.environ, ADW_DISPATCH_HOME=self.home, ADW_SOCKS_DIR=self.socks,
                         PATH=bin_dir + os.pathsep + os.environ["PATH"],
-                        FAKE_LOG=os.path.join(self.tmp, "herdr.log"))
+                        FAKE_LOG=os.path.join(self.tmp, "herdr.log"), CLAUDE_CODE_SESSION_ID="sess-1")
+
+    def grant(self, sid="sess-1"):
+        """What hooks/adw-orchestrate-mode.py writes when the owner types /adw:orchestrate."""
+        folder = os.path.join(self.home, "orchestrate-grants")
+        os.makedirs(folder, exist_ok=True)
+        open(os.path.join(folder, sid), "w").close()
+
+    def turn_on(self):
+        self.grant()
+        return self.ok("on")
+
+    def signal(self, *keys, name="kid", epoch=None, session="sess-1"):
+        """What `signal` records when it shows the owner an escalation (one row per key)."""
+        with open(os.path.join(self.home, "signals.jsonl"), "a") as f:
+            for key in keys:
+                f.write(json.dumps({"ts": "x", "epoch": time.time() if epoch is None else epoch,
+                                    "orchestrator": self.me, "session": session, "name": name,
+                                    "key": key}) + "\n")
+
+    @staticmethod
+    def now():
+        return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+
+    def write(self, name, text, bind=True):
+        """With bind, the older tests' answers pass the quote binding: every owner quote that names no time
+        gets this minute, and everything it could answer was just shown to the owner."""
+        if bind and name.endswith(".md"):
+            text = re.sub(r'(owner\s+(?:"[^"]+"|“[^”]+”))(?=\s*$)', r"\1 @" + self.now(), text, flags=re.M)
+            self.signal(*["Q%d" % n for n in range(1, 40)], "approve", "signoff",
+                        *["merge %d" % n for n in range(1, 40)])
+        path = os.path.join(self.tmp, name)
+        with open(path, "w") as f:
+            f.write(text)
+        return path
 
     def socket(self, pid):
         path = os.path.join(self.socks, "%d.sock" % pid)
@@ -131,13 +168,13 @@ class TestMode(Base):
         self.refused(1, "orchestrator mode is off", "adopt", "kid")
 
     def test_off_turns_it_off(self):
-        self.ok("on")
+        self.turn_on()
         self.ok("off")
         self.refused(1, "orchestrator mode is off", "status")
 
     def test_adopt_records_and_prints_the_line_for_the_child(self):
         self.row("kid")
-        self.ok("on")
+        self.turn_on()
         out = self.ok("adopt", "kid")
         self.assertIn("adw orchestrator: " + self.me, out)
         self.assertIn(os.path.join(self.home, "surfaces", "kid"), out)  # the child learns where to write
@@ -147,29 +184,92 @@ class TestMode(Base):
 
     def test_the_adopt_line_carries_the_whole_merge_word_rule(self):
         self.row("kid")
-        self.ok("on")
+        self.turn_on()
         out = self.ok("adopt", "kid")
         for part in ("read fresh from GitHub", "the head is the one you checked", "run the owner merge",
                      "typed in your pane"):
             self.assertIn(part, out)
 
+    def mode_row(self, address, state="on", session="sess-other"):
+        with open(os.path.join(self.home, "orchestrators.jsonl"), "a") as f:
+            f.write(json.dumps({"ts": "t", "address": address, "session": session, "state": state}) + "\n")
+
+    def test_on_without_the_owners_typed_line_is_refused(self):
+        """A model that calls the skill itself submits no prompt, so the hook wrote no grant (B5)."""
+        self.refused(4, "only a line the owner types", "on")
+        self.refused(1, "orchestrator mode is off", "status")
+
+    def test_a_grant_is_spent_once(self):
+        self.turn_on()
+        self.ok("off")
+        self.refused(4, "only a line the owner types", "on")
+
+    def test_on_while_on_needs_no_new_grant(self):
+        self.turn_on()
+        self.assertIn("orchestrator on", self.ok("on"))
+
+    def test_a_stale_grant_is_refused(self):
+        self.grant()
+        path = os.path.join(self.home, "orchestrate-grants", "sess-1")
+        old = time.time() - 31 * 60
+        os.utime(path, (old, old))
+        self.refused(4, "only a line the owner types", "on")
+        self.assertFalse(os.path.exists(path))  # spent, also when refused
+
+    def test_another_sessions_grant_does_not_turn_this_one_on(self):
+        self.grant("sess-other")
+        self.refused(4, "only a line the owner types", "on")
+
+    def test_no_session_id_is_an_error(self):
+        self.env.pop("CLAUDE_CODE_SESSION_ID")
+        self.grant()
+        self.refused(1, "no session id", "on")
+
+    def test_a_reused_pid_does_not_inherit_the_mode(self):
+        self.mode_row(self.me, session="sess-old")  # an earlier session with this pid never turned off
+        self.refused(1, "orchestrator mode is off", "status")
+
+    def test_a_row_from_before_session_ids_counts_as_off(self):
+        self.mode_row(self.me, session=None)
+        self.refused(1, "orchestrator mode is off", "status")
+
+    def test_ended_turns_off_the_mode_of_that_session_only(self):
+        other = self.socket(os.getppid())
+        self.mode_row(other, session="sess-other")
+        self.turn_on()
+        self.assertIn(self.me, self.ok("ended", "--session", "sess-1"))
+        self.refused(1, "orchestrator mode is off", "status")
+        with open(os.path.join(self.home, "orchestrators.jsonl")) as f:
+            rows = [json.loads(l) for l in f]
+        self.assertEqual([r["state"] for r in rows if r["address"] == other], ["on"])
+
+    def test_adopt_takes_a_child_of_an_orchestrator_whose_session_ended(self):
+        other = self.socket(os.getppid())  # the pid lives (reused), but its session ended
+        self.mode_row(other, session="sess-other")
+        self.mode_row(other, state="off", session="sess-other")
+        self.row("kid", orchestrator=other)
+        self.turn_on()
+        self.ok("adopt", "kid")
+        self.assertEqual(self.last("kid")["orchestrator"], self.me)
+
     def test_adopt_refuses_a_child_of_a_live_orchestrator(self):
         other = self.socket(os.getppid())
+        self.mode_row(other)
         self.row("kid", orchestrator=other)
         self.row("free")
-        self.ok("on")
+        self.turn_on()
         self.refused(4, "kid", "adopt", "free", "kid")
         self.assertNotIn("orchestrator", self.last("free"))
 
     def test_adopt_takes_a_child_of_a_dead_orchestrator(self):
         self.row("kid", orchestrator="uds:%s/999999999.sock" % self.socks)
-        self.ok("on")
+        self.turn_on()
         self.ok("adopt", "kid")
         self.assertEqual(self.last("kid")["orchestrator"], self.me)
 
     def test_seen_records_the_childs_address(self):
         self.row("kid", orchestrator=self.me)
-        self.ok("on")
+        self.turn_on()
         self.ok("seen", "kid", "uds:/tmp/cc-socks/5.sock")
         self.assertEqual(self.last("kid")["child_address"], "uds:/tmp/cc-socks/5.sock")
         self.refused(1, "address", "seen", "kid", "some-name")
@@ -178,7 +278,7 @@ class TestMode(Base):
         self.row("kid", orchestrator=self.me)
         self.row("stranger")
         self.row("broke", orchestrator=self.me, status="failed", ref="pane is blocked\nLast lines:\n  more")
-        self.ok("on")
+        self.turn_on()
         out = self.ok("status")
         self.assertEqual(len(out.splitlines()), 2, out)  # one line per child
         self.assertIn("kid", out)
@@ -189,13 +289,8 @@ class TestAnswer(Base):
     def setUp(self):
         super().setUp()
         self.row("kid", orchestrator=self.me, child_address="uds:/tmp/cc-socks/5.sock")
-        self.ok("on")
+        self.turn_on()
 
-    def write(self, name, text):
-        path = os.path.join(self.tmp, name)
-        with open(path, "w") as f:
-            f.write(text)
-        return path
 
     def answer(self, answers=ANSWERS, surface=SURFACE, decide=DECIDE, round_="1", name="kid"):
         return ("answer", name, "--round", round_, "--surface", self.write("surface.txt", surface),
@@ -300,6 +395,102 @@ else:
 '''
 
 
+class TestQuoteBinding(Base):
+    """An owner quote answers only an escalation the owner was shown (B3); a delegation never answers an
+    `ask owner` question, an owner risk or an owner verb (B4)."""
+
+    def setUp(self):
+        super().setUp()
+        self.row("kid", orchestrator=self.me, child_address="uds:/tmp/cc-socks/5.sock")
+        self.turn_on()
+
+    def answer(self, answers, decide=DECIDE, surface=SURFACE, round_="1"):
+        return ("answer", "kid", "--round", round_, "--surface", self.write("surface.txt", surface, bind=False),
+                "--decide", self.write("decide.txt", decide, bind=False),
+                "--answers", self.write("answers.md", answers, bind=False))
+
+    def lines(self, q1, q2="Q2: yes | repo docs/testing.md", verb="verb: approve | default"):
+        return "\n".join([q1, q2, verb]) + "\n"
+
+    def test_a_shown_question_with_a_later_quote_passes(self):
+        self.signal("Q1")
+        self.ok(*self.answer(self.lines('Q1: no | owner "no, hide it" @' + self.now())))
+
+    def test_an_owner_quote_needs_a_time(self):
+        self.signal("Q1")
+        self.refused(4, "@YYYY-MM-DDTHH:MMZ", *self.answer(self.lines('Q1: no | owner "no, hide it"')))
+
+    def test_a_question_never_shown_refuses_the_quote(self):
+        self.signal("Q2")  # the owner saw Q2, and the quote is used for Q1
+        self.refused(4, "Q1 quotes the owner, but it was never escalated",
+                     *self.answer(self.lines('Q1: no | owner "approve" @' + self.now())))
+
+    def test_a_quote_older_than_the_escalation_refuses(self):
+        self.signal("Q1")
+        self.refused(4, "older than the escalation",
+                     *self.answer(self.lines('Q1: no | owner "no" @2020-01-01T00:00Z')))
+
+    def test_a_quote_in_the_future_refuses(self):
+        self.signal("Q1")
+        self.refused(4, "in the future", *self.answer(self.lines('Q1: no | owner "no" @2999-01-01T00:00Z')))
+
+    def test_an_escalation_from_an_earlier_round_does_not_count(self):
+        self.signal("Q1")
+        self.ok(*self.answer(self.lines('Q1: no | owner "no" @' + self.now())))
+        time.sleep(0.05)  # the audit file of round 1 is newer than the Q1 signal
+        self.refused(4, "never escalated", *self.answer(self.lines('Q1: no | owner "no" @' + self.now()), round_="2"))
+
+    def test_another_sessions_escalation_does_not_count(self):
+        self.signal("Q1", session="sess-other")
+        self.refused(4, "never escalated", *self.answer(self.lines('Q1: no | owner "no" @' + self.now())))
+
+    def test_a_delegation_does_not_answer_an_ask_owner_question(self):
+        self.refused(4, "a delegation does not answer it",
+                     *self.answer(self.lines('Q1: no | delegated "critically decide"')))
+
+    def test_a_delegation_answers_an_unclassed_question(self):
+        self.signal("Q1")
+        q1 = 'Q1: no | owner "no" @' + self.now()
+        decide = "Q1 | ask owner\n"  # Q2 is not listed: the owner's, or the owner's delegation
+        self.ok(*self.answer(self.lines(q1, q2='Q2: no | delegated "decide what you can"'), decide=decide))
+
+    def test_an_unclassed_question_still_needs_a_source_from_the_owner(self):
+        self.signal("Q1")
+        q1 = 'Q1: no | owner "no" @' + self.now()
+        self.refused(4, "Q2 is the owner's", *self.answer(self.lines(q1, q2="Q2: default | default"), decide="Q1 | ask owner\n"))
+
+    def test_a_delegation_does_not_approve_past_an_owner_risk(self):
+        self.signal("Q1")
+        q1 = 'Q1: no | owner "no" @' + self.now()
+        surface = SURFACE + "⚠ owner: rows already saved wrong stay wrong\n"
+        self.refused(4, "approve needs the owner's words",
+                     *self.answer(self.lines(q1, verb='verb: approve | delegated "decide for me"'), surface=surface))
+
+    def test_an_owner_approve_past_a_risk_needs_the_approve_escalation(self):
+        self.signal("Q1")
+        q1 = 'Q1: no | owner "no" @' + self.now()
+        surface = SURFACE + "⚠ owner: rows already saved wrong stay wrong\n"
+        verb = 'verb: approve | owner "approve" @' + self.now()
+        self.refused(4, "approve quotes the owner, but it was never escalated",
+                     *self.answer(self.lines(q1, verb=verb), surface=surface))
+        self.signal("approve")
+        self.ok(*self.answer(self.lines(q1, verb=verb), surface=surface))
+
+    def test_a_delegation_is_no_owner_verb(self):
+        self.refused(4, "needs the owner's words",
+                     "answer", "kid", "--round", "1", "--answers",
+                     self.write("answers.md", 'verb: ok | delegated "decide for me"\n', bind=False))
+
+    def test_signal_records_what_the_owner_was_shown(self):
+        self.ok("signal", "kid", "--text", "kid Q1")
+        self.ok("signal", "kid", "--text", "kid merge 12")
+        self.ok("signal", "kid", "--text", "kid free text")  # shown, but it names no key
+        with open(os.path.join(self.home, "signals.jsonl")) as f:
+            rows = [json.loads(l) for l in f]
+        self.assertEqual([r["key"] for r in rows], ["Q1", "merge 12"])
+        self.assertEqual({r["session"] for r in rows}, {"sess-1"})
+
+
 class TestMergeWord(Base):
     """The owner's `merge` for a PR into the default base or a feature branch travels through the
     orchestrator; never the production branch, nor a base that reads like a release or deploy branch."""
@@ -313,7 +504,7 @@ class TestMergeWord(Base):
         subprocess.run(["git", "init", "-q", self.repo], check=True)
         subprocess.run(["git", "-C", self.repo, "remote", "add", "origin", "git@github.com:Org/App.git"], check=True)
         self.row("kid", orchestrator=self.me, child_address="uds:/tmp/cc-socks/5.sock", repo_path=self.repo)
-        self.ok("on")
+        self.turn_on()
         fake = os.path.join(self.tmp, "bin", "gh")
         with open(fake, "w") as f:
             f.write(FAKE_GH)
@@ -323,11 +514,6 @@ class TestMergeWord(Base):
         self.profile = os.path.join(self.repo, "profile.md")
         self.set_profile("| **production branch** | `main` |\n| **default base** | `develop` |\n")
 
-    def write(self, name, text):
-        path = os.path.join(self.tmp, name)
-        with open(path, "w") as f:
-            f.write(text)
-        return path
 
     def audit(self, n=1):
         return os.path.join(self.home, "answers", "kid-%d.md" % n)
@@ -446,7 +632,7 @@ class TestMergeWord(Base):
 class TestPanes(Base):
     def setUp(self):
         super().setUp()
-        self.ok("on")
+        self.turn_on()
 
     def closes(self):
         return [c for c in self.herdr_calls() if c[:2] == ["pane", "close"]]

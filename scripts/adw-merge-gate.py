@@ -39,7 +39,9 @@ needs the base `adw/<slug>` and the evidence block's `verified` row to equal the
 squashes. `--owner` (the owner said "merge") needs the head to equal --head, and --base when it is given;
 it runs no `check`, because the owner's word overrides the flag. It is the one mode that merges into the
 production branch; the gate and `--sub` modes refuse it (the gate mode: a base that either copy of the profile
-names). With --delete-branch it never deletes a long-lived head branch (the default base, the production
+names). An orchestrator session (commands/adw-orchestrate.md) never runs `--owner`: when the session has
+turned orchestrator mode on at any time, also after `off`, it prints `hold 2 …` and merges nothing. The
+owner's word reaches a PR through the child's pane, or the owner runs `! gh pr merge …`. With --delete-branch it never deletes a long-lived head branch (the default base, the production
 branch, `main`, `master`, `develop`, and
 the profile's `long-lived integration branches` globs). The merge is `gh pr merge --match-head-commit <head>`, then a
 `gh pr view` that must read MERGED (its exit code is not reliable when a worktree holds the branch); a
@@ -614,8 +616,26 @@ def record_release(a) -> None:
               % (p.stderr.strip().splitlines() or ["exit %d" % p.returncode])[-1], file=sys.stderr)
 
 
+def orchestrator_session() -> bool:
+    """Whether the calling Claude session is, or was, an ADW orchestrator. Read lazily: adw-orchestrate.py
+    loads this file too. A session with no address and no session id is not one."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "adw_orchestrate_for_gate", os.path.join(os.path.dirname(os.path.abspath(__file__)), "adw-orchestrate.py"))
+    orch = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(orch)
+        return orch.ever_orchestrator(orch.own_address())
+    except (Exception, SystemExit) as e:  # fail closed: an unknown session is not cleared for --owner
+        raise GateError("cannot tell whether this session is an orchestrator: %s" % e)
+
+
 def merge(a) -> int:
     release_request(a)
+    if a.owner and orchestrator_session():
+        raise Hold(2, "this session is an ADW orchestrator, and an orchestrator never runs --owner "
+                      "(commands/adw-orchestrate.md §8): the owner types merge in the child's pane, or runs "
+                      "`! gh pr merge …`")
     if not re.fullmatch(r"[0-9a-f]{40}", a.head or ""):
         raise GateError("--head must be a full 40-character sha")
     if a.sub:

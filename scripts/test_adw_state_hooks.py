@@ -123,19 +123,23 @@ class CompactOrchestrator(unittest.TestCase):
             f.write(json.dumps(row) + "\n")
 
     def context(self):
-        out = run(COMPACT, {"source": "compact", "cwd": self.tmp}, self.env)
+        out = run(COMPACT, {"source": "compact", "cwd": self.tmp, "session_id": "sess-1"}, self.env)
         return out and out["hookSpecificOutput"]["additionalContext"]
 
     def test_silent_for_an_ordinary_session(self):
         self.assertIsNone(self.context())
 
     def test_an_orchestrator_is_told_its_role_and_children(self):
-        self.append("orchestrators.jsonl", {"address": self.me, "state": "on"})
+        self.append("orchestrators.jsonl", {"address": self.me, "session": "sess-1", "state": "on"})
         self.append("ledger.jsonl", {"ts": "t", "name": "kid", "orchestrator": self.me, "status": "dispatched"})
         text = self.context()
         self.assertIn("adw-orchestrate.md", text)
         self.assertIn(self.me, text)
         self.assertIn("kid", text)
+
+    def test_a_session_that_reuses_the_pid_is_not_told_it_orchestrates(self):
+        self.append("orchestrators.jsonl", {"address": self.me, "session": "sess-old", "state": "on"})
+        self.assertIsNone(self.context())
 
     def test_a_child_is_told_the_one_sender_it_trusts(self):
         self.append("ledger.jsonl", {"ts": "t", "name": "kid", "orchestrator": "uds:/tmp/cc-socks/1.sock",

@@ -189,7 +189,9 @@ class Gate(unittest.TestCase):
             f.write(FAKE_GH)
         os.chmod(gh, os.stat(gh).st_mode | stat.S_IEXEC)
         self.env = dict(os.environ, PATH=bin_dir + os.pathsep + os.environ["PATH"], ADW_GATE_POLL_SECONDS="0",
-                        FAKE_GH_FIXTURE=os.path.join(self.tmp, "fx.json"), FAKE_GH_LOG=os.path.join(self.tmp, "gh.log"))
+                        FAKE_GH_FIXTURE=os.path.join(self.tmp, "fx.json"), FAKE_GH_LOG=os.path.join(self.tmp, "gh.log"),
+                        ADW_DISPATCH_HOME=os.path.join(self.tmp, "dispatch"), ADW_SOCKS_DIR=os.path.join(self.tmp, "socks"),
+                        CLAUDE_CODE_SESSION_ID="sess-gate")
         self.local_profile = os.path.join(self.tmp, "repo-profile.md")
         self.fx = clean()
         self.local = profile()
@@ -1036,6 +1038,49 @@ class TestMergeSubMode(Merge):
     def test_missing_slug_is_a_gate_error(self):
         rc, out, _ = self.merge("--sub")
         self.assertEqual((rc, out), (2, "hold 0 gate error: merge --sub needs --slug"))
+
+
+class TestMergeOwnerModeFromAnOrchestrator(Merge):
+    """An orchestrator session never runs --owner, into any base: the owner's word goes through the child's
+    pane (commands/adw-orchestrate.md §8). The analysis of 2026-12-18 found 37 production merges this way."""
+
+    def mode(self, state, session="sess-gate", address="uds:/nowhere/1.sock"):
+        os.makedirs(self.env["ADW_DISPATCH_HOME"], exist_ok=True)
+        with open(os.path.join(self.env["ADW_DISPATCH_HOME"], "orchestrators.jsonl"), "a") as f:
+            f.write(json.dumps({"ts": "t", "address": address, "session": session, "state": state}) + "\n")
+
+    def refused(self, *extra):
+        rc, out, err = self.owner(*extra)
+        self.assertEqual(rc, 1, out + err)
+        self.assertTrue(out.startswith("hold 2 this session is an ADW orchestrator"), out + err)
+        self.assertEqual(self.merges(), [])
+
+    def test_an_orchestrator_is_refused_into_the_production_branch(self):
+        self.mode("on")
+        self.fx["view"]["baseRefName"] = "main"
+        self.refused("--base", "main")
+
+    def test_an_orchestrator_is_refused_into_the_default_base_too(self):
+        self.mode("on")
+        self.refused("--base", "develop")
+
+    def test_turning_the_mode_off_does_not_clear_the_session(self):
+        self.mode("on")
+        self.mode("off")
+        self.refused()
+
+    def test_a_row_from_before_session_ids_holds_its_address(self):
+        socks = self.env["ADW_SOCKS_DIR"]
+        os.makedirs(socks, exist_ok=True)
+        path = os.path.join(socks, "%d.sock" % os.getpid())  # the gate walks up to this test process
+        open(path, "w").close()
+        self.mode("on", session=None, address="uds:" + path)
+        self.refused()
+
+    def test_another_sessions_mode_does_not_refuse_the_owner(self):
+        self.mode("on", session="sess-other")
+        rc, out, err = self.owner()
+        self.assertEqual((rc, out), (0, "merged abcdef0"), err)
 
 
 class TestMergeOwnerMode(Merge):

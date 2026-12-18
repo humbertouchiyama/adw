@@ -2435,3 +2435,38 @@ only. The owner asked why the orchestrator did not do it.
 - **No cap on the `runs` tab.** Four children filled it on 2026-12-18 (two of them panes a child opened, not the
   orchestrator's to close) and two dispatches waited. A full tab now opens `runs 2`, `runs 3`, …; exit 6 is gone.
   Panes are found by agent name, so `close` and `watch` work across tabs.
+
+### 2026-12-18 — orchestrator safety: no production merge, quotes bound to what the owner saw, owner-only `on` (plugin version 2.9.0)
+
+A new entry; nothing above is rewritten. An analysis of five orchestrator sessions found that the guards did not
+hold: 37 PRs merged into production branches with `adw-merge-gate.py merge --owner` on a blanket owner line,
+owner quotes answered questions the owner was never shown, a delegation ("decide for me") was used as the owner's
+answer for always-owner items, and one session turned the mode on with no owner line. No harm came of it; the
+safety came from the model's judgment, not from the guards.
+
+- **An orchestrator never runs `--owner`.** `adw-merge-gate.py merge --owner` reads the mode file and refuses
+  (`hold 2`) a session that turned orchestrator mode on at any time, also after `off`, and an address whose mode
+  row predates session ids. The gate mode, `--sub` and `--orchestrator` already refused the production branch, and
+  `adw-guard.py` already denies a typed `gh pr merge` and a `gh api` merge in an ADW repo. So no merge into the
+  production branch is left to an orchestrator's model through ADW's tools. Still open: a plain `git push` to the
+  production branch, the GitHub web page, a repo with no ADW profile (where the guard is a no-op), and a process
+  that edits the mode file. A standing grant ("merge all PRs" with a scope and an end time) was considered and left
+  out: the owner did not ask for it.
+- **An owner quote is bound to an escalation.** `signal` now records what it showed the owner (`Q<n>`, `approve`,
+  `merge <PR>`, `signoff`) with the session id. An answer line's source is `owner "<quote>" @<UTC minute>`, and
+  `answer` accepts it only for an item that this session escalated since its last answer to that child, at or
+  before that minute. This is the report's proposal, with one change: the script checks the `signal` record, not a
+  printed `needs you:` line, because the script cannot read the chat but runs every `signal` itself. Words the owner
+  wrote before the escalation, including a brief's "Decided by the owner", are context, not the answer.
+- **A delegation has its own source.** `delegated "<quote>"` answers a question that the decide reply marks `ask`
+  with no kind or does not list. The script refuses it for an `ask owner` question, for `approve` over an owner
+  risk, and for an owner verb (`merge <PR>`, `merge auto`, `ok`, `note`). The §4 always-owner list stays a rule for
+  the model: the script cannot read a question's subject.
+- **Only the owner's typed line turns the mode on.** A UserPromptSubmit hook (`hooks/adw-orchestrate-mode.py`)
+  writes a grant when the submitted prompt is `/adw:orchestrate` or `/adw:orchestrate adopt …`; `on` spends it once,
+  within 30 minutes. A model that calls the skill itself submits no prompt, so `on` refuses. The mode row stores
+  the session id (`CLAUDE_CODE_SESSION_ID`), the mode is on only for that session, and a SessionEnd hook writes
+  `off`, so a later session that reuses the pid does not inherit it. `adw-dispatch.py prompt` and `check` refuse
+  a line that starts with `/adw:orchestrate`, so a dispatcher cannot type it into a child. Rows written before this
+  version count as off.
+
