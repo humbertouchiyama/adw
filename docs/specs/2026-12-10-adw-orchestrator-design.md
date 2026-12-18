@@ -92,12 +92,12 @@ Every answer cites one source: `owner: "<quote>"`, `repo: <path>`, or `default`.
 - an answer with no source;
 - a round that is not above the last one answered;
 - a line it does not understand;
-- a merge word with no quote of the owner's `merge`, with a base that is not the profile's default base, with a profile that names no production branch, or with any other line but a `note`;
+- a merge word with no quote of the owner's `merge`, with a base that is the production branch or reads like a release or deploy branch, with a base GitHub does not confirm, with a profile outside the child's repo or that names no production branch, or with any other line but a `note`;
 - a caller that is not the child's orchestrator in the ledger (a check against slips, not security).
 
 The owner's answers to owner-only questions are typed in the orchestrator pane, which forwards them quoted.
-The owner's `merge` for a pull request into the default base is forwarded the same way, as
-`verb: merge <PR>` with the owner's quote, and `answer` refuses any other base. A merge into the production
+The owner's `merge` for a pull request into the default base or a feature branch is forwarded the same way,
+as `verb: merge <PR>` with the owner's quote (since 2.8.0; before, the default base only). A merge into the production
 branch is the exception: the owner types it in the child's pane.
 
 **Merge.** The auto-merge gate still runs on the real diff. For "database change waits", each repo lists its

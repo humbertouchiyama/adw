@@ -2418,3 +2418,19 @@ Sonnet 5.5.
 - **The commit trailer** comes from the session. The contract named a model that no longer writes the commits.
 - **Models stay pinned in `adw-core §8`.** A per-repo model table was considered and left out: no repo needs a
   different tier, and Claude Code does not support non-Claude models.
+
+### 2026-12-18 — the merge word reaches feature branches; no cap on children (plugin version 2.8.0)
+
+A new entry; nothing above is rewritten. On 2026-12-17 and 2026-12-18 two PRs into `feat/onboarding-repasse`
+waited for the owner to type `merge` in each child's pane, because `answer` sent the word for the default base
+only. The owner asked why the orchestrator did not do it.
+
+- **The merge word reaches a feature branch.** `adw-orchestrate.py answer` now takes `--repo` and reads the PR's
+  base from GitHub itself. It sends the owner's word for the default base or a feature branch. It refuses the
+  production branch, a base that reads like a release or deploy branch, a base that is GitHub's default branch but
+  not the profile's default base (the profile may be wrong), a profile outside the child's repo, a profile with no
+  production branch or no default base, and a `--repo` that is not the child's origin. The child still reads the
+  base fresh and refuses the production branch, as before.
+- **No cap on the `runs` tab.** Four children filled it on 2026-12-18 (two of them panes a child opened, not the
+  orchestrator's to close) and two dispatches waited. A full tab now opens `runs 2`, `runs 3`, …; exit 6 is gone.
+  Panes are found by agent name, so `close` and `watch` work across tabs.

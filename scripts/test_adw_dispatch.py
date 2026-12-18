@@ -40,13 +40,16 @@ elif two in ("agent rename", "pane run", "pane rename") and os.environ.get("FAKE
 elif two == "pane get":
     out({"result": {"pane": {"pane_id": a[2], "workspace_id": "w8", "tab_id": "w8:t1"}}})
 elif two == "tab list":
+    # FAKE_RUNS=4,2: a `runs` tab with 4 panes and a `runs 2` tab with 2.
     tabs = [{"tab_id": "w8:t1", "label": "1"}]
-    if os.environ.get("FAKE_RUNS"):
-        tabs.append({"tab_id": "w8:t2", "label": "runs"})
+    for i, _ in enumerate(filter(None, os.environ.get("FAKE_RUNS", "").split(","))):
+        tabs.append({"tab_id": "w8:t%d" % (i + 2), "label": "runs" if i == 0 else "runs %d" % (i + 1)})
     out({"result": {"tabs": tabs}})
 elif two == "pane list":
     panes = [{"pane_id": "w8:p7", "tab_id": "w8:t1"}]
-    panes += [{"pane_id": "w8:r%d" % i, "tab_id": "w8:t2"} for i in range(1, int(os.environ.get("FAKE_RUNS") or 0) + 1)]
+    for i, count in enumerate(filter(None, os.environ.get("FAKE_RUNS", "").split(","))):
+        panes += [{"pane_id": "w8:r%d%s" % (n, "" if i == 0 else chr(97 + i)), "tab_id": "w8:t%d" % (i + 2)}
+                  for n in range(1, int(count) + 1)]
     out({"result": {"panes": panes}})
 elif two == "tab create":
     out({"result": {"tab": {"tab_id": "w8:t2"}, "root_pane": {"pane_id": "w1:pNEW"}}})
@@ -125,7 +128,7 @@ class Base(unittest.TestCase):
 
 
 class OrchestratedLaunch(Base):
-    """A child of an orchestrator opens in the workspace's `runs` tab, at most 2x2."""
+    """A child of an orchestrator opens in a `runs` tab, 2x2 each; a full tab opens the next one."""
 
     ME = "uds:/tmp/cc-socks/42.sock"
 
@@ -156,12 +159,28 @@ class OrchestratedLaunch(Base):
                 self.assertEqual(split[split.index("--pane") + 1], target)
                 self.assertEqual(split[split.index("--direction") + 1], direction)
 
-    def test_a_full_runs_tab_exits_6_and_writes_no_row(self):
+    def test_a_full_runs_tab_opens_the_next_runs_tab_and_never_refuses(self):
         r = self.orchestrated(FAKE_RUNS="4")
-        self.assertEqual(r.returncode, 6, r.stderr)
-        self.assertIn("full", r.stderr)
-        self.assertEqual(self.rows(), [])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        create = self.of(["tab", "create"])[0]
+        self.assertEqual(create[create.index("--label") + 1], "runs 2")
+        self.assertIn("--no-focus", create)
         self.assertEqual(self.of(["pane", "split"]), [])
+        self.assertEqual(self.rows()[0]["status"], "dispatched")
+
+    def test_the_first_tab_with_a_free_place_takes_the_child(self):
+        r = self.orchestrated(FAKE_RUNS="4,1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.of(["tab", "create"]), [])
+        split = self.of(["pane", "split"])[0]
+        self.assertEqual(split[split.index("--pane") + 1], "w8:r1b")
+        self.assertEqual(split[split.index("--direction") + 1], "right")
+
+    def test_every_tab_full_opens_one_more(self):
+        r = self.orchestrated(FAKE_RUNS="4,4")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        create = self.of(["tab", "create"])[0]
+        self.assertEqual(create[create.index("--label") + 1], "runs 3")
 
     def test_a_bad_orchestrator_address_is_refused(self):
         r = self.launch("--orchestrator", "some-name")

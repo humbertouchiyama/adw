@@ -9,7 +9,7 @@ allow, writes the audit file, and does the pane duties.
   on | off | status                          the mode, and this orchestrator's children
   adopt <name…>                              take over children already dispatched
   seen <name> <address>                      record a child's address (the `from` of its report)
-  answer <name> --round N --answers F [--surface F --decide F]   (a merge word also: --base B --profile P)
+  answer <name> --round N --answers F [--surface F --decide F]   (a merge word also: --base B --profile P --repo O/R)
   signal <name> (--text T | --clear)         mark the child's pane and notify the owner
   close <name> [--wait S]                    close a finished child's pane, once it has gone idle
   watch [--timeout S] [--ignore NAME]        wait for a child that sits at a dialog, with no model
@@ -257,23 +257,66 @@ def parse_answers(text):
     return answers, verbs
 
 
-def clear_merge_base(base, profile):
-    """The owner's merge word may travel through an orchestrator only for the profile's default base.
-    The production branch is typed by the owner in the child's pane."""
+# A base whose first segment reads like a release, deploy or production branch. Such a base is the
+# owner's to type in the child's pane, whatever the profile says: a wrong or old profile must not open it.
+RELEASE_LIKE = re.compile(r"^(main|master|trunk|live|stable|hotfix(es)?|(prod|production|release|releases|deploy|"
+                          r"deployment|staging|stage)([-_.].*)?)$", re.I)
+
+
+def gh_json(*args):
+    try:
+        p = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        die(f"refused: gh {' '.join(args[:2])} did not run: {e}", 4)
+    if p.returncode != 0:
+        die(f"refused: gh {' '.join(args[:2])}: {(p.stderr.strip().splitlines() or ['exit %d' % p.returncode])[-1]}", 4)
+    try:
+        return json.loads(p.stdout)
+    except ValueError:
+        die(f"refused: gh {' '.join(args[:2])} gave no JSON", 4)
+
+
+def clear_merge_base(pr, base, profile, repo, row):
+    """The owner's merge word may travel through an orchestrator for a PR into the default base or into a
+    feature branch. The production branch, and any base that reads like a release or deploy branch, is
+    typed by the owner in the child's pane. Every check fails closed."""
     if not base:
         die("--base is needed with a merge word", 2)
     if not profile:
         die("--profile is needed with a merge word", 2)
+    if not repo or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
+        die("--repo OWNER/REPO is needed with a merge word", 2)
+    home = row.get("repo_path") or ""
+    real = os.path.realpath(profile)
+    if not home or not (real + os.sep).startswith(os.path.realpath(home) + os.sep):
+        die(f"refused: the profile {profile} is not in the child's repo ({home or 'none recorded'})", 4)
     try:
         prof = mergegate.Profile(mergegate.read_local_profile(profile))
     except mergegate.GateError as e:
         die(f"refused: {e}", 4)
     if not prof.production:
         die("refused: the profile names no production branch, so the base cannot be cleared", 4)
+    remote = subprocess.run(["git", "-C", home, "remote", "get-url", "origin"], capture_output=True, text=True)
+    url = remote.stdout.strip().lower()
+    if remote.returncode != 0 or not re.search(r"[:/]" + re.escape(repo.lower()) + r"(\.git)?/?$", url):
+        die(f"refused: {repo} is not the child's repo ({url or 'no origin'})", 4)
+    fresh = gh_json("pr", "view", pr, "-R", repo, "--json", "baseRefName").get("baseRefName")
+    if fresh != base:
+        die(f"refused: the PR's base on GitHub is {fresh}, not {base}", 4)
     if base == prof.production:
         die(f"refused: {base} is the production branch: the owner types merge in the child's pane", 4)
-    if base != prof.default_base:
-        die(f"refused: {base} is not the default base ({prof.default_base or 'none named'})", 4)
+    if base == prof.default_base:
+        return
+    if not prof.default_base:
+        die("refused: the profile names no default base, so it cannot tell a feature branch from it", 4)
+    if RELEASE_LIKE.match(base.split("/")[0]):
+        die(f"refused: {base} reads like a release or deploy branch: the owner types merge in the child's pane", 4)
+    default = (gh_json("repo", "view", repo, "--json", "defaultBranchRef").get("defaultBranchRef") or {}).get("name")
+    if not default:
+        die(f"refused: GitHub names no default branch for {repo}", 4)
+    if base == default:
+        die(f"refused: {base} is GitHub's default branch, but the profile's default base is {prof.default_base}: "
+            f"the profile may be wrong", 4)
 
 
 def open_questions(lines, reply):
@@ -314,9 +357,10 @@ def cmd_answer(a):
         die(f"no address for {a.name} yet: run `seen` with the `from` of its report")
     text = read(a.answers)
     answers, verbs = parse_answers(text)
-    merging = any(MERGE_WORD.match(v) for v in verbs)
+    words = [m.group(1) for v in verbs for m in [MERGE_WORD.match(v)] if m]
+    merging = bool(words)
     if merging:
-        clear_merge_base(a.base, a.profile)
+        clear_merge_base(words[0], a.base, a.profile, a.repo, row)
     if not all(SIGNOFF_VERBS.match(v) for v in verbs):  # a sign-off page has no questions
         if not a.surface or not a.decide:
             die("--surface and --decide are needed to answer an approval surface")
@@ -456,6 +500,7 @@ def main(argv=None):
     s.add_argument("--decide")
     s.add_argument("--base")  # with a merge word: the PR's base branch
     s.add_argument("--profile")  # with a merge word: the target repo's profile folder
+    s.add_argument("--repo")  # with a merge word: OWNER/REPO, where the script reads the PR's base fresh
     s.set_defaults(fn=cmd_answer)
     s = sub.add_parser("signal")
     s.add_argument("name")

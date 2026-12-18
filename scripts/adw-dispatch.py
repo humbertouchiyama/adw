@@ -7,8 +7,8 @@ keep the ledger.
 
 Exit codes: 0 ok · 1 not inside herdr, or a bad path or name · 2 bad flag or value (argparse) ·
 3 the launch failed (the `failed` ledger row and the message say why) · 4 `prompt` refused a line that
-could answer the child's approval surface, or `check` found a line that could · 5 `prompt` was not delivered (herdr's message says why) ·
-6 `launch --orchestrator` found the `runs` tab full: nothing was launched.
+could answer the child's approval surface, or `check` found a line that could · 5 `prompt` was not delivered (herdr's message says why).
+An orchestrator's child opens in a `runs` tab; a full tab opens the next one (`runs 2`, …), never a refusal.
 """
 import argparse
 import datetime
@@ -130,9 +130,14 @@ def cmd_name(a):
     print(name)
 
 
+RUNS_LABEL = re.compile(r"^runs(?: (\d+))?$")
+RUNS_PER_TAB = 4  # a 2x2 grid keeps each pane readable; a full tab opens the next `runs N` tab
+
+
 def runs_slot(caller, repo_path):
-    """Where an orchestrator's next child goes, in the `runs` tab of the caller's workspace.
-    (pane to split, direction), or (None, new pane id) when the tab had to be created."""
+    """Where an orchestrator's next child goes, in the first `runs` tab of the caller's workspace with a
+    free place (`runs`, `runs 2`, `runs 3`, …). A full tab never stops a launch: it opens the next tab.
+    (pane to split, direction), or (None, new pane id) when a tab had to be created."""
     ok, data, raw = herdr("pane", "get", caller)
     space = dig(data, "result", "pane", "workspace_id")
     if not ok or not isinstance(space, str):
@@ -141,24 +146,27 @@ def runs_slot(caller, repo_path):
     tabs = dig(data, "result", "tabs")
     if not ok or not isinstance(tabs, list):
         die(f"cannot list the tabs of {space}: {raw[:200]}")
-    runs = next((t.get("tab_id") for t in tabs if isinstance(t, dict) and t.get("label") == "runs"), None)
-    if runs is None:
-        ok, data, raw = herdr("tab", "create", "--workspace", space, "--label", "runs", "--no-focus",
-                              "--cwd", repo_path, "--env", "PATH=" + os.environ.get("PATH", ""))
-        pane = dig(data, "result", "root_pane", "pane_id")
-        if not ok or not isinstance(pane, str):
-            die(f"cannot create the runs tab: {raw[:200]}")
-        return None, pane
-    ok, data, raw = herdr("pane", "list", "--workspace", space)
-    listed = dig(data, "result", "panes")
-    if not ok or not isinstance(listed, list):
-        die(f"cannot list the panes of {space}: {raw[:200]}")
-    panes = [p["pane_id"] for p in listed if isinstance(p, dict) and p.get("tab_id") == runs]
-    if len(panes) >= 4:
-        die("the runs tab is full (4 children): close a finished one, or wait", code=6)
-    if not panes:
-        die(f"the runs tab {runs} has no pane")
-    return panes[0 if len(panes) < 3 else 1], "right" if len(panes) == 1 else "down"
+    runs = sorted((int(m.group(1) or 1), t.get("tab_id")) for t in tabs if isinstance(t, dict)
+                  for m in [RUNS_LABEL.match(str(t.get("label") or ""))] if m)
+    if runs:
+        ok, data, raw = herdr("pane", "list", "--workspace", space)
+        listed = dig(data, "result", "panes")
+        if not ok or not isinstance(listed, list):
+            die(f"cannot list the panes of {space}: {raw[:200]}")
+        for _, tab in runs:
+            panes = [p["pane_id"] for p in listed if isinstance(p, dict) and p.get("tab_id") == tab]
+            if not panes or len(panes) >= RUNS_PER_TAB:
+                continue  # a tab with no pane, or a full one: the next tab takes the child
+            return panes[0 if len(panes) < 3 else 1], "right" if len(panes) == 1 else "down"
+    used = {n for n, _ in runs}
+    n = next(i for i in range(1, len(used) + 2) if i not in used)
+    label = "runs" if n == 1 else f"runs {n}"
+    ok, data, raw = herdr("tab", "create", "--workspace", space, "--label", label, "--no-focus",
+                          "--cwd", repo_path, "--env", "PATH=" + os.environ.get("PATH", ""))
+    pane = dig(data, "result", "root_pane", "pane_id")
+    if not ok or not isinstance(pane, str):
+        die(f"cannot create the {label} tab: {raw[:200]}")
+    return None, pane
 
 
 def cmd_launch(a):

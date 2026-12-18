@@ -284,16 +284,43 @@ class TestAnswer(Base):
         self.refused(1, "seen", *self.answer(name="new"))
 
 
+FAKE_GH = r'''#!/usr/bin/env python3
+import json, os, sys
+a = sys.argv[1:]
+with open(os.environ["FAKE_GH_LOG"], "a") as f:
+    f.write(json.dumps(a) + "\n")
+if os.environ.get("FAKE_GH_FAIL"):
+    print("HTTP 502", file=sys.stderr); sys.exit(1)
+if a[:2] == ["pr", "view"]:
+    print(json.dumps({"baseRefName": os.environ["FAKE_GH_BASE"]}))
+elif a[:2] == ["repo", "view"]:
+    print(json.dumps({"defaultBranchRef": {"name": os.environ.get("FAKE_GH_DEFAULT", "")}}))
+else:
+    sys.exit(1)
+'''
+
+
 class TestMergeWord(Base):
-    """The owner's `merge` for a PR into the default base travels through the orchestrator; never the production branch."""
+    """The owner's `merge` for a PR into the default base or a feature branch travels through the
+    orchestrator; never the production branch, nor a base that reads like a release or deploy branch."""
 
     WORD = 'verb: merge 12 | owner "merge"\n'
 
     def setUp(self):
         super().setUp()
-        self.row("kid", orchestrator=self.me, child_address="uds:/tmp/cc-socks/5.sock")
+        self.repo = os.path.join(self.tmp, "repo")
+        os.mkdir(self.repo)
+        subprocess.run(["git", "init", "-q", self.repo], check=True)
+        subprocess.run(["git", "-C", self.repo, "remote", "add", "origin", "git@github.com:Org/App.git"], check=True)
+        self.row("kid", orchestrator=self.me, child_address="uds:/tmp/cc-socks/5.sock", repo_path=self.repo)
         self.ok("on")
-        self.profile = os.path.join(self.tmp, "profile.md")
+        fake = os.path.join(self.tmp, "bin", "gh")
+        with open(fake, "w") as f:
+            f.write(FAKE_GH)
+        os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
+        self.env.update(FAKE_GH_LOG=os.path.join(self.tmp, "gh.log"), FAKE_GH_DEFAULT="main")
+        self.env.pop("FAKE_GH_FAIL", None)
+        self.profile = os.path.join(self.repo, "profile.md")
         self.set_profile("| **production branch** | `main` |\n| **default base** | `develop` |\n")
 
     def write(self, name, text):
@@ -309,13 +336,23 @@ class TestMergeWord(Base):
         with open(self.profile, "w") as f:
             f.write("## §3 Merge\n\n| Role | Value |\n|---|---|\n" + rows)
 
-    def word(self, text=WORD, base="develop", profile=True, round_="1"):
+    def word(self, text=WORD, base="develop", profile=True, round_="1", repo="Org/App", github=None):
+        self.env["FAKE_GH_BASE"] = github or base or ""
         args = ["answer", "kid", "--round", round_, "--answers", self.write("word.md", text)]
         if base:
             args += ["--base", base]
         if profile:
             args += ["--profile", self.profile]
+        if repo:
+            args += ["--repo", repo]
         return args
+
+    def gh_calls(self):
+        path = self.env["FAKE_GH_LOG"]
+        if not os.path.exists(path):
+            return []
+        with open(path) as f:
+            return [json.loads(l) for l in f]
 
     def test_the_owners_merge_word_needs_no_surface_and_is_audited_with_its_base(self):
         out = self.ok(*self.word())
@@ -324,6 +361,14 @@ class TestMergeWord(Base):
             text = f.read()
         self.assertIn(self.WORD.strip(), text)
         self.assertIn("base develop", text)
+        self.assertIn(["pr", "view", "12", "-R", "Org/App", "--json", "baseRefName"], self.gh_calls())
+
+    def test_a_feature_branch_base_is_forwarded(self):
+        out = self.ok(*self.word(base="feat/onboarding-repasse"))
+        self.assertIn("send to: uds:/tmp/cc-socks/5.sock", out)
+        with open(self.audit()) as f:
+            self.assertIn("base feat/onboarding-repasse", f.read())
+        self.assertIn(["repo", "view", "Org/App", "--json", "defaultBranchRef"], self.gh_calls())
 
     def test_it_is_refused_without_the_owners_words(self):
         self.refused(4, "owner's words", *self.word('verb: merge 12 | default\n'))
@@ -332,21 +377,48 @@ class TestMergeWord(Base):
 
     def test_the_production_branch_is_never_forwarded(self):
         self.refused(4, "production branch", *self.word(base="main"))
+        self.set_profile("| **production branch** | `prod` |\n| **default base** | `develop` |\n")
+        self.refused(4, "production branch", *self.word(base="prod"))
         self.assertFalse(os.path.exists(self.audit()))
 
-    def test_a_base_that_is_not_the_default_base_is_refused(self):
-        self.refused(4, "default base", *self.word(base="feat/x"))
+    def test_a_release_or_deploy_branch_is_never_forwarded(self):
+        for base in ("release/2.1", "release-2.1", "releases/x", "deploy/eu", "staging", "hotfix/x", "master",
+                     "production-eu", "Stable"):
+            self.refused(4, "release or deploy", *self.word(base=base))
+        self.assertFalse(os.path.exists(self.audit()))
+
+    def test_githubs_default_branch_that_is_not_the_default_base_is_refused(self):
+        self.env["FAKE_GH_DEFAULT"] = "feat/x"
+        self.refused(4, "profile may be wrong", *self.word(base="feat/x"))
+        self.env["FAKE_GH_DEFAULT"] = ""
+        self.refused(4, "no default branch", *self.word(base="feat/x"))
+
+    def test_the_base_is_read_fresh_from_github(self):
+        self.refused(4, "on GitHub is main, not develop", *self.word(base="develop", github="main"))
+        self.refused(4, "on GitHub is main", *self.word(base="feat/x", github="main"))
+        self.env["FAKE_GH_FAIL"] = "1"
+        self.refused(4, "HTTP 502", *self.word(base="feat/x"))
+        self.assertFalse(os.path.exists(self.audit()))
+
+    def test_the_repo_must_be_the_childs(self):
+        self.refused(4, "not the child's repo", *self.word(repo="Org/Other"))
+        self.refused(4, "not the child's repo", *self.word(repo="Org/Ap"))
+        outside = self.write("profile.md", "## §3 Merge\n\n| Role | Value |\n|---|---|\n| **production branch** | `main` |\n"
+                             "| **default base** | `develop` |\n")
+        self.refused(4, "not in the child's repo", *self.word(), "--profile", outside)
 
     def test_a_profile_that_cannot_clear_the_base_refuses(self):
         self.set_profile("| **default base** | `develop` |\n")
         self.refused(4, "production branch", *self.word())
         self.set_profile("| **production branch** | `main` |\n")
-        self.refused(4, "default base", *self.word())
-        self.refused(4, "cannot read", *self.word(), "--profile", os.path.join(self.tmp, "nothing-here"))
+        self.refused(4, "no default base", *self.word(base="feat/x"))
+        self.refused(4, "cannot read", *self.word(), "--profile", os.path.join(self.repo, "nothing-here"))
 
-    def test_the_base_and_the_profile_are_needed(self):
+    def test_the_base_the_profile_and_the_repo_are_needed(self):
         self.refused(2, "--base", *self.word(base=None))
         self.refused(2, "--profile", *self.word(profile=False))
+        self.refused(2, "--repo", *self.word(repo=None))
+        self.refused(2, "--repo", *self.word(repo="App"))
 
     def test_a_merge_word_stands_alone(self):
         for bad in (self.WORD + 'verb: approve | default\n', self.WORD + 'verb: merge 13 | owner "merge"\n',
