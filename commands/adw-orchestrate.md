@@ -36,8 +36,8 @@ Follow `adw-dispatch.md`, with these changes:
 
 - `ADDRESS="$(python3 "$ORCH" address)"`.
 - `launch` takes `--orchestrator "$ADDRESS" --reply notify`. It opens the child in this workspace's
-  `runs` tab: pass no `--direction` and no `--beside`. **Exit 6**: the tab holds four children. Keep the
-  brief, say `queued: <name>`, and launch it after §7 closes a pane.
+  `runs` tab: pass no `--direction` and no `--beside`. A full tab never stops a launch: the script opens
+  the next one (`runs 2`, `runs 3`, …).
 - The brief's header says `Reply: notify` and `Reply-to: <ADDRESS>`.
 - The child writes its surface files under `$HOME_DIR`, outside its repo. In a permission mode that asks
   for such a write, the owner allows it once per child; until then §6's `watch` reports it `blocked`.
@@ -103,7 +103,7 @@ verb: approve | default
 exactly. Never write one from memory of the gist, from a child's report, or to get past a refusal.
 Verbs: `approve`, `specs only`, `re-cut "…"`, `merge hold`; and only with the owner's words: `merge auto`,
 `ok` and `note "…"` (the design sign-off), and `merge <PR>` (the owner's merge word, sent only as §5 says:
-it needs `--base` and `--profile`).
+it needs `--base`, `--profile` and `--repo`).
 
 **Check and send:**
 
@@ -146,17 +146,23 @@ the owner's words as they typed them, and send it:
 
 ```
 verb: merge <PR> | owner "<the owner's words>"
-python3 "$ORCH" answer <name> --round <N> --base <the PR's base> --profile <target repo>/.claude/adw/profile --answers <file>
+python3 "$ORCH" answer <name> --round <N> --base <the PR's base> --profile <target repo>/.claude/adw/profile \
+  --repo <OWNER/REPO of the child's repo> --answers <file>
 ```
 
 `<PR>` is the number alone (`merge 12`, never `merge #12`). Read `<the PR's base>` fresh from GitHub
 (`gh pr view <PR> -R <OWNER/REPO of the child's repo> --json baseRefName`), never from the child's `surface.txt`. After the send, run
 `python3 "$ORCH" signal <name> --clear`, as above.
 
-`answer` refuses a base that is not the profile's default base, and the production branch always, and a
-merge word with any other line but a `note`. When exit 4 names the base (the production branch, a base that is not the default base, or a profile
-that names no production branch), do not escalate again: tell the owner to type `merge` in the child's
-pane. If the message says there is no profile file at the path you gave, check the path once and send it
+`answer` reads the base again from GitHub and sends the word for the default base or a feature branch. It
+refuses the production branch always; a base that is not the default base and reads like a release or
+deploy branch (`main`, `master`, `trunk`, `live`, `stable`, `uat`, `qa`, `prd`, `rc`, and any name that starts
+with `release`, `deploy`, `staging`, `stage`, `prod` or `hotfix`); a base that is GitHub's default branch but not the
+profile's default base; a profile outside the child's repo, or one that names no production branch or no
+default base; a `--repo` that is not the child's origin; and a merge word with any other line but a `note`.
+When exit 4 names the base, the profile or the repo, do not escalate again: tell the owner to type `merge`
+in the child's pane. When it names `gh` (GitHub did not answer), send it once more; if it fails again, tell
+the owner to type `merge` in the child's pane. If the message says the profile cannot be read at the path you gave, check the path once and send it
 again; a repo that truly has no profile is the owner's route too. For any other exit 4, fix what the
 message names (the answers file or the `--round`) and send it again.
 
@@ -179,8 +185,7 @@ python3 "$ORCH" watch --timeout 86400
 
 On its `done` report: `python3 "$ORCH" close <name>`. The child reports `done` before its turn ends, so
 `close` waits up to 100 seconds for the pane to go idle. A refusal (exit 4) keeps the pane: print why and
-tell the owner; a queued child then waits for the owner to close a pane. Never close a pane another way.
-After a close, launch a queued child, if any.
+tell the owner. Never close a pane another way.
 
 ## 8. Merges into the default base
 
