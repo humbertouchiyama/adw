@@ -17,7 +17,8 @@ Every condition is read fresh from GitHub or the profile, never from the run's m
 1 flag (the specs' `merge: auto`, both profiles' `auto-merge default`, no `adw:hold`), 2 base, 3 verified head,
 10 the design sign-off (the evidence block's `visual` row still reads `sign-off pending`, adw-build §3.2a),
 4 paths (merge-protected, money lines outside the test sources), 5 GitHub (mergeable, checks), 7 the walk, 8 the screenshots,
-9 `Smoke: none` / `Screens: none` against the UI paths. Every input fails closed: the merge-protected,
+9 `Smoke: none` / `Screens: none` against the UI paths,
+11 the bug hunt (a PR that owes one, see `owes`, or carries a `## Bug hunt`; adw-build §3.9). Every input fails closed: the merge-protected,
 UI and money rows are read from both the local profile and the base's copy, the stricter wins, and a
 missing merge-protected row holds; paths come from the full diff (both sides of a rename); `merge:` and
 `base:` are read from the spec header only; a walk `D` row that is not `polish` holds unless a `refuted:`
@@ -581,6 +582,42 @@ def owes(a) -> int:
     return 0
 
 
+def hunt(pr, owed: str | None, local: Profile) -> None:
+    """11: a PR that owes a hunt has one that ran and left nothing of its own open (adw-build §3.9).
+    A PR is hunted once, so the hunt's sha is never compared with the head."""
+    result = section(pr["body"], "Bug hunt")
+    if result is None and not owed:
+        return
+    if owed and not local.hunt:
+        raise Hold(11, "the PR owes a bug hunt (%s) and this repo cannot hunt yet" % owed)
+    if result is None:
+        raise Hold(11, "the PR owes a bug hunt (%s) and has no ## Bug hunt" % owed)
+    not_run = re.search(r"^\W*hunt not run\b.*$", result, re.M)
+    if not_run:
+        raise Hold(11, "the hunt did not run: %s" % not_run.group(0).strip()[:100])
+    first = next((l for l in result.splitlines() if l.strip()), "")
+    if not re.search(r"\bhunt at [0-9a-f]{7}\b", first):
+        raise Hold(11, "## Bug hunt has no hunt line")
+    audit = re.search(r"\baudit (\S+)", first)
+    if not audit or audit.group(1) != "0":
+        raise Hold(11, "the hunt's audit is %s" % (audit.group(1) if audit else "missing"))
+    cleared = set()
+    for line in result.splitlines():
+        m = re.match(r"^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(valid|unchecked|refuted|polish|fixed|old):[ \t]*(\S*)", line)
+        if not m:
+            continue
+        if m.group(1) in ("valid", "unchecked"):
+            raise Hold(11, "a hunt defect is not cleared: %s" % line.strip()[:80])
+        if m.group(1) == "fixed" and "unconfirmed" in line:
+            raise Hold(11, "a hunt fix is not confirmed: %s" % line.strip()[:80])
+        cleared.add(m.group(2).rstrip(",:"))
+    # Severity never matters here, unlike condition 7: an `old` blocking row passes.
+    for line in result.splitlines():
+        r = re.match(r"^\s*(?:[-*+]\s+)?\|?\s*(D\d+)\s*\|", line)
+        if r and r.group(1) not in cleared:
+            raise Hold(11, "hunt row %s has no check line that clears it" % r.group(1))
+
+
 RELEASABLE = (7, 8, 9)  # the walk, the screenshots, and `none` lines against the UI paths
 
 
@@ -618,6 +655,7 @@ def check(a) -> None:
         releasable(released, ui_test, profiles, names, "Smoke: none")
     else:
         no_cases()  # a body with no Smoke section at all is never released: there is nothing to judge
+    hunt(pr, hunt_owed(specs, profiles, names), local)  # never released
 
 
 FLAGS = {"squash": "--squash", "merge": "--merge", "rebase": "--rebase"}
