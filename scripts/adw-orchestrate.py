@@ -209,9 +209,10 @@ def cmd_on(a):
     sid = session()
     if not sid:
         die("no session id (CLAUDE_CODE_SESSION_ID): the mode is tied to the session that turned it on")
+    granted = take_grant(sid)  # spent also when the mode is on already, so no grant lies unused
     if mode_on(address, sid):
         return print(f"orchestrator on {address}")
-    if not take_grant(sid):
+    if not granted:
         die("refused: only a line the owner types turns the mode on. Ask the owner to type /adw:orchestrate "
             "in this session; a skill call, a brief or a message never does", 4)
     set_mode(address, "on", sid)
@@ -401,8 +402,8 @@ def clear_merge_base(pr, base, profile, repo, row):
 
 
 def open_questions(lines, reply):
-    """{id: 'owner' | 'ask' | 'knowledge'}. `owner`: the decide reply says `ask owner`, so only the owner's own
-    words answer it. `ask`: it says `ask` with no kind, or does not list it: the owner's words, or the owner's
+    """{id: 'owner' | 'ask' | 'knowledge'}. `owner`: the decide reply says `ask` or `ask owner`, so only the
+    owner's own words answer it. `ask`: the decide reply does not list it: the owner's words, or the owner's
     delegation. Only a line that says `knowledge` leaves the owner out."""
     head = [l for l in lines if l.startswith("needs you")]
     if not head:
@@ -573,18 +574,21 @@ def record_signal(name, text, address):
     """What the owner was shown, so an answer can quote the owner only for it (check_bound)."""
     m = re.fullmatch(re.escape(name) + r" (Q\d+|approve|merge \d+|signoff)\b.*", text.strip())
     if not m:
-        return
+        return False
     os.makedirs(dispatch.HOME, exist_ok=True)
     with open(SIGNALS, "a", encoding="utf-8") as f:
         f.write(json.dumps({"ts": stamp(), "epoch": time.time(), "orchestrator": address, "session": session(),
                             "name": name, "key": m.group(1)}) + "\n")
+    return True
 
 
 def cmd_signal(a):
     address = need_mode()
     mine(a.name, address)
-    if not a.clear:
-        record_signal(a.name, a.text, address)
+    recorded = a.clear or record_signal(a.name, a.text, address)
+    if not recorded:
+        print(f"recorded no key: the text is not `{a.name} Q<n>`, `{a.name} approve`, `{a.name} merge <PR>` or "
+              f"`{a.name} signoff`, so no owner quote can answer it", file=sys.stderr)
     _, pane = agent(a.name)
     if pane:
         label = ["--clear-title"] if a.clear else ["--title", pane_title(a.name, a.text)]

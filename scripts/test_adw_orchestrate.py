@@ -208,6 +208,13 @@ class TestMode(Base):
         self.turn_on()
         self.assertIn("orchestrator on", self.ok("on"))
 
+    def test_a_grant_typed_while_on_is_spent_and_cannot_turn_it_on_later(self):
+        self.turn_on()
+        self.grant()  # the owner typed /adw:orchestrate adopt … while the mode was on
+        self.ok("on")
+        self.ok("off")
+        self.refused(4, "only a line the owner types", "on")
+
     def test_a_stale_grant_is_refused(self):
         self.grant()
         path = os.path.join(self.home, "orchestrate-grants", "sess-1")
@@ -448,6 +455,12 @@ class TestQuoteBinding(Base):
         self.refused(4, "a delegation does not answer it",
                      *self.answer(self.lines('Q1: no | delegated "critically decide"')))
 
+    def test_a_delegation_does_not_answer_a_bare_ask(self):
+        self.signal("Q1")
+        q1 = 'Q1: no | owner "no" @' + self.now()
+        self.refused(4, "a delegation does not answer it",
+                     *self.answer(self.lines(q1, q2='Q2: no | delegated "decide for me"'), decide="Q1 | ask owner\nQ2 | ask\n"))
+
     def test_a_delegation_answers_an_unclassed_question(self):
         self.signal("Q1")
         q1 = 'Q1: no | owner "no" @' + self.now()
@@ -484,7 +497,9 @@ class TestQuoteBinding(Base):
     def test_signal_records_what_the_owner_was_shown(self):
         self.ok("signal", "kid", "--text", "kid Q1")
         self.ok("signal", "kid", "--text", "kid merge 12")
-        self.ok("signal", "kid", "--text", "kid free text")  # shown, but it names no key
+        rc, _, err = self.run_cli("signal", "kid", "--text", "kid free text")  # shown, but it names no key
+        self.assertEqual(rc, 0, err)
+        self.assertIn("recorded no key", err)
         with open(os.path.join(self.home, "signals.jsonl")) as f:
             rows = [json.loads(l) for l in f]
         self.assertEqual([r["key"] for r in rows], ["Q1", "merge 12"])

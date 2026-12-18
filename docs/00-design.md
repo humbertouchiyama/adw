@@ -2450,16 +2450,17 @@ safety came from the model's judgment, not from the guards.
   `adw-guard.py` already denies a typed `gh pr merge` and a `gh api` merge in an ADW repo. So no merge into the
   production branch is left to an orchestrator's model through ADW's tools. Still open: a plain `git push` to the
   production branch, the GitHub web page, a repo with no ADW profile (where the guard is a no-op), and a process
-  that edits the mode file. A standing grant ("merge all PRs" with a scope and an end time) was considered and left
+  that edits the mode file or writes a grant file. A standing grant ("merge all PRs" with a scope and an end time) was considered and left
   out: the owner did not ask for it.
 - **An owner quote is bound to an escalation.** `signal` now records what it showed the owner (`Q<n>`, `approve`,
   `merge <PR>`, `signoff`) with the session id. An answer line's source is `owner "<quote>" @<UTC minute>`, and
   `answer` accepts it only for an item that this session escalated since its last answer to that child, at or
-  before that minute. This is the report's proposal, with one change: the script checks the `signal` record, not a
+  before that minute. The model writes that minute (`date -u` when it reads the reply), so the check binds the
+  quote to an escalation, not to a verified typing time. This is the report's proposal, with one change: the script checks the `signal` record, not a
   printed `needs you:` line, because the script cannot read the chat but runs every `signal` itself. Words the owner
   wrote before the escalation, including a brief's "Decided by the owner", are context, not the answer.
-- **A delegation has its own source.** `delegated "<quote>"` answers a question that the decide reply marks `ask`
-  with no kind or does not list. The script refuses it for an `ask owner` question, for `approve` over an owner
+- **A delegation has its own source.** `delegated "<quote>"` answers only a question that the decide reply does
+  not list. The script refuses it for a question marked `ask` or `ask owner`, for `approve` over an owner
   risk, and for an owner verb (`merge <PR>`, `merge auto`, `ok`, `note`). The §4 always-owner list stays a rule for
   the model: the script cannot read a question's subject.
 - **Only the owner's typed line turns the mode on.** A UserPromptSubmit hook (`hooks/adw-orchestrate-mode.py`)

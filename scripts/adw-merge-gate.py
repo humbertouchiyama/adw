@@ -635,7 +635,8 @@ def merge(a) -> int:
     if a.owner and orchestrator_session():
         raise Hold(2, "this session is an ADW orchestrator, and an orchestrator never runs --owner "
                       "(commands/adw-orchestrate.md §8): the owner types merge in the child's pane, or runs "
-                      "`! gh pr merge …`")
+                      "`! gh pr merge …`. A session that never was one is held by an old mode row of a "
+                      "reused pid: `adw-orchestrate.py off` here clears it")
     if not re.fullmatch(r"[0-9a-f]{40}", a.head or ""):
         raise GateError("--head must be a full 40-character sha")
     if a.sub:

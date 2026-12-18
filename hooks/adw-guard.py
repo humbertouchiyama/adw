@@ -46,7 +46,9 @@ MERGE = ("adw-guard: a typed `gh pr merge` is denied. A subagent never runs it o
          "history (`git log --format=%%P origin/<base> | head -5`: two shas on a line means merge), not only the "
          "profile. Never ask the owner to type the script's name. If the script call is denied, print "
          "`! gh pr merge …` for the owner to run. A run's own merge, with no owner word, uses the same script's "
-         "gate or `--sub` mode (adw-build §3.7)." % GATE)
+         "gate or `--sub` mode (adw-build §3.7). In an orchestrator session the script refuses `--owner` "
+         "(hold 2): print `! gh pr merge …` for the owner, or ask the owner to type merge in the child's pane, "
+         "and never offer \"say merge again\"." % GATE)
 HERDR = ("adw-guard: typing into a pane with herdr is denied. Send the owner's line with the "
          "SendMessage tool, after `python3 \"$DISPATCH\" check \"<line>\"`; only when SendMessage is not available use "
          "`python3 \"$DISPATCH\" prompt <pane> \"<line>\"` (adw-dispatch §7). `check` and `prompt` refuse a line "
