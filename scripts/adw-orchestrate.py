@@ -257,10 +257,10 @@ def parse_answers(text):
     return answers, verbs
 
 
-# A base whose first segment reads like a release, deploy or production branch. Such a base is the
-# owner's to type in the child's pane, whatever the profile says: a wrong or old profile must not open it.
-RELEASE_LIKE = re.compile(r"^(main|master|trunk|live|stable|hotfix(es)?|(prod|production|release|releases|deploy|"
-                          r"deployment|staging|stage)([-_.].*)?)$", re.I)
+# A base whose first segment reads like a release, deploy or production branch. Unless the profile names it
+# as the default base, it is the owner's to type in the child's pane: a profile that forgot it must not open it.
+RELEASE_LIKE = re.compile(r"^(main|master|trunk|live|stable|uat|qa|prd|rc|(hotfix|prod|release|deploy|staging|stage).*)$",
+                          re.I)
 
 
 def gh_json(*args):

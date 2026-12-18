@@ -2427,7 +2427,8 @@ only. The owner asked why the orchestrator did not do it.
 
 - **The merge word reaches a feature branch.** `adw-orchestrate.py answer` now takes `--repo` and reads the PR's
   base from GitHub itself. It sends the owner's word for the default base or a feature branch. It refuses the
-  production branch, a base that reads like a release or deploy branch, a base that is GitHub's default branch but
+  production branch, a base other than the default base that reads like a release or deploy branch, a base that
+  is GitHub's default branch but
   not the profile's default base (the profile may be wrong), a profile outside the child's repo, a profile with no
   production branch or no default base, and a `--repo` that is not the child's origin. The child still reads the
   base fresh and refuses the production branch, as before.

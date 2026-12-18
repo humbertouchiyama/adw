@@ -382,10 +382,15 @@ class TestMergeWord(Base):
         self.assertFalse(os.path.exists(self.audit()))
 
     def test_a_release_or_deploy_branch_is_never_forwarded(self):
-        for base in ("release/2.1", "release-2.1", "releases/x", "deploy/eu", "staging", "hotfix/x", "master",
-                     "production-eu", "Stable"):
+        for base in ("release/2.1", "release-2.1", "release2", "releases/x", "deploy/eu", "staging", "staging2",
+                     "hotfix/x", "hotfix-123", "hotfix_1", "master", "production-eu", "prod1", "Stable", "uat", "qa",
+                     "prd", "rc/1.0"):
             self.refused(4, "release or deploy", *self.word(base=base))
         self.assertFalse(os.path.exists(self.audit()))
+
+    def test_a_release_like_default_base_is_the_profiles_call(self):
+        self.set_profile("| **production branch** | `main` |\n| **default base** | `staging` |\n")
+        self.ok(*self.word(base="staging"))
 
     def test_githubs_default_branch_that_is_not_the_default_base_is_refused(self):
         self.env["FAKE_GH_DEFAULT"] = "feat/x"

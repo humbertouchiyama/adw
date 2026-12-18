@@ -155,12 +155,14 @@ python3 "$ORCH" answer <name> --round <N> --base <the PR's base> --profile <targ
 `python3 "$ORCH" signal <name> --clear`, as above.
 
 `answer` reads the base again from GitHub and sends the word for the default base or a feature branch. It
-refuses the production branch always; a base that reads like a release or deploy branch (`main`, `master`,
-`release…`, `deploy…`, `staging…`, `hotfix…` and the like); a base that is GitHub's default branch but not the
+refuses the production branch always; a base that is not the default base and reads like a release or
+deploy branch (`main`, `master`, `trunk`, `live`, `stable`, `uat`, `qa`, `prd`, `rc`, and any name that starts
+with `release`, `deploy`, `staging`, `stage`, `prod` or `hotfix`); a base that is GitHub's default branch but not the
 profile's default base; a profile outside the child's repo, or one that names no production branch or no
 default base; a `--repo` that is not the child's origin; and a merge word with any other line but a `note`.
 When exit 4 names the base, the profile or the repo, do not escalate again: tell the owner to type `merge`
-in the child's pane. If the message says the profile cannot be read at the path you gave, check the path once and send it
+in the child's pane. When it names `gh` (GitHub did not answer), send it once more; if it fails again, tell
+the owner to type `merge` in the child's pane. If the message says the profile cannot be read at the path you gave, check the path once and send it
 again; a repo that truly has no profile is the owner's route too. For any other exit 4, fix what the
 message names (the answers file or the `--round`) and send it again.
 

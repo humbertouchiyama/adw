@@ -92,7 +92,7 @@ Every answer cites one source: `owner: "<quote>"`, `repo: <path>`, or `default`.
 - an answer with no source;
 - a round that is not above the last one answered;
 - a line it does not understand;
-- a merge word with no quote of the owner's `merge`, with a base that is the production branch or reads like a release or deploy branch, with a base GitHub does not confirm, with a profile outside the child's repo or that names no production branch, or with any other line but a `note`;
+- a merge word with no quote of the owner's `merge`, with a base that is the production branch, or that is not the default base and reads like a release or deploy branch, or that is GitHub's default branch but not the profile's default base, with a base GitHub does not confirm or a `gh` that fails, with a `--repo` that is not the child's origin, with a profile that cannot be read, lies outside the child's repo, or names no production branch or (for a feature branch) no default base, or with any other line but a `note`;
 - a caller that is not the child's orchestrator in the ledger (a check against slips, not security).
 
 The owner's answers to owner-only questions are typed in the orchestrator pane, which forwards them quoted.
