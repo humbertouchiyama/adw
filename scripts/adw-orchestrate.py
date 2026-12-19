@@ -205,7 +205,9 @@ def mine(name, address):
 
 def record(name, address, **changes):
     """Append the child's last row with `changes`, under the ledger lock, while it is still this
-    orchestrator's: a `finish` the child writes at the same moment is never dropped."""
+    orchestrator's: a `finish` the child writes at the same moment is never dropped. Every row written here
+    drops the child's `finished` mark: it stands only while the child's own `finish` is the last row, and
+    only then may `watch` close the pane."""
     def change(last):
         row = last.get(name)
         if row is None:
@@ -213,6 +215,7 @@ def record(name, address, **changes):
         if row.get("orchestrator") != address:
             die(f"{name} is not your child (adopt it first)", 4)
         new = dict(row, ts=stamp(), **changes)
+        new.pop("finished", None)
         if row.get("status") in ("done", "failed") and changes.get("status") == "answered":
             new["status"] = row["status"]  # the child's own end wins over an answer sent beside it
         return [new]
@@ -275,7 +278,8 @@ def cmd_adopt(a):
             holder = rows[name].get("orchestrator")
             if holder and holder != address and holder_on(holder):
                 die(f"{name} already has a live orchestrator ({holder})", 4)
-        return [dict(rows[name], ts=stamp(), orchestrator=address, child_address="") for name in a.names]
+        return [{**{k: v for k, v in rows[name].items() if k != "finished"}, "ts": stamp(), "orchestrator": address,
+                 "child_address": ""} for name in a.names]  # an adopted child is told to report: never closed by watch
     rows = {r["name"]: r for r in dispatch.update_rows(change)}
     for name in a.names:
         folder = os.path.join(dispatch.HOME, "surfaces", name)
@@ -651,24 +655,66 @@ def cmd_signal(a):
     print("" if ok else f"; the notification failed: {raw[:120]}")
 
 
-def cmd_close(a):
-    row = mine(a.name, need_mode())
+def close_child(name, row, wait, interval):
+    """(0, "closed <name> (<pane>)") once the pane is closed and `closed` is written; (4, "kept: …") when the
+    child has not finished or its pane is not idle; (1, "pane close …") when herdr refuses. Never exits."""
     if row.get("status") != "done" or not row.get("ref"):
-        die(f"kept: {a.name} has not finished with a result (status {row.get('status')})", 4)
+        return 4, f"kept: {name} has not finished with a result (status {row.get('status')})"
     if row.get("until"):
-        die(f"kept: {a.name} waits until {row['until']} merges (`wait {a.name} --done` ends the wait)", 4)
-    end = time.time() + a.wait
-    status, pane = agent(a.name)
+        return 4, f"kept: {name} waits until {row['until']} merges (`wait {name} --done` ends the wait)"
+    end = time.time() + wait
+    status, pane = agent(name)
     while status == "working" and time.time() < end:  # its `done` report is sent before its turn ends
-        time.sleep(a.interval)
-        status, pane = agent(a.name)
+        time.sleep(interval)
+        status, pane = agent(name)
     if status not in ("idle", "done") or not pane:
-        die(f"kept: {a.name}'s pane is {status or 'not found'}", 4)
+        return 4, f"kept: {name}'s pane is {status or 'not found'}"
     ok, _, raw = dispatch.herdr("pane", "close", pane)
     if not ok:
-        die(f"pane close {pane}: {raw[:200]}")
-    record(a.name, row["orchestrator"], status="closed")
-    print(f"closed {a.name} ({pane})")
+        return 1, f"pane close {pane}: {raw[:200]}"
+    record(name, row["orchestrator"], status="closed")
+    return 0, f"closed {name} ({pane})"
+
+
+def cmd_close(a):
+    row = mine(a.name, need_mode())
+    code, msg = close_child(a.name, row, a.wait, a.interval)
+    if code:
+        die(msg, code)
+    print(msg)
+
+
+def escalated_since_answer(name):
+    """Any escalation `signal` recorded for this child since the last answer sent to it, by any session:
+    the owner may still be about to answer it (a merge word, a question)."""
+    since = last_answer_time(name)
+    if os.path.exists(SIGNALS):
+        with open(SIGNALS, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(r, dict) and r.get("name") == name and isinstance(r.get("epoch"), (int, float)) \
+                        and r["epoch"] > since:
+                    return True
+    return False
+
+
+def closable(name, row):
+    """`watch` closes only a child whose last ledger row is its own `finish` (the `finished` mark, which every
+    orchestrator write drops) with status `done`, a result and no PR to wait for; no escalation since its
+    last answer; no answer written and no surface written after that `finish`."""
+    fin = row.get("finished")
+    if row.get("status") != "done" or not row.get("ref") or row.get("until") \
+            or isinstance(fin, bool) or not isinstance(fin, (int, float)):
+        return False
+    if escalated_since_answer(name) or last_answer_time(name) > fin:
+        return False
+    try:
+        return os.stat(os.path.join(SURFACES, name, "surface.txt")).st_mtime <= fin
+    except OSError:
+        return True
 
 
 def pr_state(until):
@@ -698,19 +744,29 @@ def cmd_wait(a):
 
 def cmd_watch(a):
     """A child is `blocked` only when two samples at least --confirm seconds apart both find it at a dialog:
-    a prompt that clears by itself is no owner item."""
+    a prompt that clears by itself is no owner item. A finished child (`closable`) whose pane two samples in
+    a row find idle is closed here, and the watch goes on: `closed <name>`, or `kept <name>: <why>` once."""
     address = need_mode()
     end = time.time() + a.timeout
     ignore = set(a.ignore)  # a name stays ignored only until its child leaves the dialog it was ignored at
-    since, polled = {}, {}  # name: [first blocked sample, samples] · name: when GitHub was last asked
+    since, polled, idle = {}, {}, {}  # name: [first blocked sample, samples] · name: when GitHub was last asked · name: idle samples in a row
+
+    def keep(name, why):
+        print(f"kept {name}: {why}", flush=True)
+        record(name, address, kept=why)  # drops `finished`: no later watch tries this child again
+
     while True:
         rows = {n: r for n, r in children().items() if r.get("orchestrator") == address}
         running = {n: r for n, r in rows.items() if r.get("status") in ("dispatched", "blocked", "answered")}
         waiting = {n: r for n, r in rows.items() if UNTIL.match(r.get("until") or "")
                    and r.get("status") not in ("failed", "closed")}
-        if not running and not waiting:
+        closing = {n: r for n, r in rows.items() if closable(n, r)}
+        for name in list(idle):
+            if name not in closing:
+                del idle[name]
+        if not running and not waiting and not closing:
             return print("quiet")
-        now = time.time()
+        now, changed = time.time(), False  # a child closed or kept: read the ledger again at once
         for name in sorted(waiting):
             if now - polled.get(name, -a.pr_interval) >= a.pr_interval:
                 polled[name] = now
@@ -725,6 +781,26 @@ def cmd_watch(a):
                     record(name, address, unseen=fails)
                 if fails == UNSEEN_AFTER:  # said once per outage; a good answer from GitHub resets it
                     return print(f"unseen {name} {until}")
+        for name in sorted(closing):
+            status, _ = agent(name)
+            if status in (None, "unknown"):
+                keep(name, "its pane is gone")
+                idle.pop(name, None)
+                changed = True
+                continue
+            idle[name] = idle.get(name, 0) + 1 if status in ("idle", "done") else 0
+            if idle[name] < 2:
+                continue
+            idle.pop(name, None)
+            fresh = children().get(name) or {}  # an answer or a wait written since this sample keeps it
+            if fresh.get("orchestrator") != address or not closable(name, fresh):
+                continue
+            code, msg = close_child(name, fresh, 0, 0)
+            changed = True
+            if code == 0:
+                print(f"closed {name}", flush=True)
+            else:
+                keep(name, msg[len("kept: "):] if msg.startswith("kept: ") else msg)
         for name in sorted(running):
             status, _ = agent(name)
             if name in ignore:
@@ -742,7 +818,8 @@ def cmd_watch(a):
                 return print(f"blocked {name}")
         if time.time() >= end:
             return print("quiet")
-        time.sleep(a.interval)
+        if not changed:
+            time.sleep(a.interval)
 
 
 def main(argv=None):

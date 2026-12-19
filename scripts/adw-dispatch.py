@@ -379,7 +379,10 @@ def cmd_finish(a):
     def change(last):
         if a.name not in last:
             die(f"no ledger row for {a.name}")
-        return [dict(last[a.name], ts=now().strftime("%Y-%m-%dT%H:%MZ"), status=a.status, ref=a.ref)]
+        # `finished` marks the row as the child's own end: an orchestrator's later row drops it, and only
+        # while it stands may `adw-orchestrate.py watch` close the pane.
+        return [dict(last[a.name], ts=now().strftime("%Y-%m-%dT%H:%MZ"), status=a.status, ref=a.ref,
+                     finished=time.time())]
     update_rows(change)
     print(f"{a.name} {a.status}")
 

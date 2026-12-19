@@ -35,6 +35,8 @@ if a[:2] == ["agent", "get"]:
         open(path, "w").write(str(n + 1))
         state = state[min(n, len(state) - 1)]
     print(json.dumps({"result": {"agent": {"agent_status": state, "pane_id": "w1:" + a[2]}}}))
+elif a[:2] == ["pane", "close"] and os.environ.get("FAKE_CLOSE_FAIL"):
+    print(json.dumps({"error": {"message": "pane busy"}})); sys.exit(1)
 elif a[:2] == ["notification", "show"] and os.environ.get("FAKE_NOTIFY_FAIL"):
     print(json.dumps({"error": {"message": "no notifier"}})); sys.exit(1)
 else:
@@ -773,8 +775,74 @@ class TestPanes(Base):
         self.assertEqual(out, "blocked kid")
 
     def test_watch_ends_at_once_when_no_child_is_left(self):
-        self.row("kid", orchestrator=self.me, status="done", ref="r")
-        self.assertEqual(self.ok("watch", "--timeout", "600", states={}), "quiet")
+        self.row("kid", orchestrator=self.me, status="done", ref="r", finished=1.0)
+        start = time.monotonic()
+        out = self.ok("watch", "--timeout", "600", states={})
+        self.assertLess(time.monotonic() - start, 5)
+        self.assertEqual(out.splitlines(), ["kept kid: its pane is gone", "quiet"])
+        self.assertNotIn("finished", self.last("kid"))
+        self.assertEqual(self.ok("watch", "--timeout", "600", states={}), "quiet")  # said once
+
+    def watch(self, timeout="5", states=None):
+        return self.ok("watch", "--timeout", timeout, "--interval", "0", "--confirm", "0", states=states).splitlines()
+
+    def test_watch_closes_a_done_child_and_goes_on(self):
+        self.row("kid", orchestrator=self.me, status="done", ref="r", finished=1.0)
+        self.row("other", orchestrator=self.me)
+        out = self.watch(states={"kid": ["idle", "idle"], "other": ["working", "blocked", "blocked"]})
+        self.assertEqual(out, ["closed kid", "blocked other"])
+        self.assertEqual(self.closes(), [["pane", "close", "w1:kid"]])
+        self.assertEqual(self.last("kid")["status"], "closed")
+
+    def test_watch_waits_for_two_idle_samples(self):
+        self.row("kid", orchestrator=self.me, status="done", ref="r", finished=1.0)
+        self.assertEqual(self.watch(states={"kid": ["idle", "working", "idle", "idle"]}), ["closed kid", "quiet"])
+        calls = self.herdr_calls()
+        before = calls[:calls.index(["pane", "close", "w1:kid"])]
+        # four samples (idle, working, idle, idle), then the check close_child makes just before it closes
+        self.assertEqual(before.count(["agent", "get", "kid"]), 5)
+
+    def assert_kept(self, **row):
+        """No pane is closed: many samples, all idle."""
+        self.row("kid", **{"orchestrator": self.me, "status": "done", "ref": "r", "finished": 1.0, **row})
+        self.assertEqual(self.watch("3", states={"kid": "idle"}), ["quiet"])
+        self.assertEqual(self.closes(), [])
+
+    def test_watch_keeps_a_child_with_no_ref(self):
+        self.assert_kept(ref="")
+
+    def test_watch_keeps_a_child_whose_last_row_is_not_its_finish(self):
+        self.assert_kept(finished=None)
+
+    def test_watch_keeps_a_child_that_waits_for_the_owners_merge_word(self):
+        self.signal("merge 12")
+        self.assert_kept()
+
+    def test_watch_keeps_a_child_escalated_by_an_earlier_session(self):
+        self.signal("Q1", session="sess-0")  # the orchestrator's session before /clear
+        self.assert_kept()
+
+    def test_watch_keeps_a_child_whose_surface_is_newer_than_its_finish(self):
+        folder = os.path.join(self.home, "surfaces", "kid")
+        os.makedirs(folder)
+        open(os.path.join(folder, "surface.txt"), "w").close()  # mtime now, after finished=1.0
+        self.assert_kept()
+
+    def test_watch_keeps_a_child_answered_after_its_finish(self):
+        os.makedirs(os.path.join(self.home, "answers"))
+        open(os.path.join(self.home, "answers", "kid-1.md"), "w").close()
+        self.assert_kept()
+
+    def test_watch_survives_a_failed_close(self):
+        self.env["FAKE_CLOSE_FAIL"] = "1"
+        self.row("kid", orchestrator=self.me, status="done", ref="r", finished=1.0)
+        self.row("other", orchestrator=self.me)
+        out = self.watch(states={"kid": "idle", "other": ["working"] * 4 + ["blocked", "blocked"]})
+        self.assertEqual(len(out), 2, out)
+        self.assertTrue(out[0].startswith("kept kid: pane close"), out)
+        self.assertEqual(out[1], "blocked other")
+        self.assertIn("kept", self.last("kid"))
+        self.assertNotIn("finished", self.last("kid"))
 
     def test_watch_reports_a_lost_child(self):
         self.row("kid", orchestrator=self.me)
@@ -997,6 +1065,23 @@ class TestWaitForPR(Base):
         self.refused(4, "waits until Org/App#12 merges", "close", "kid", "--wait", "0", states={"kid": "idle"})
         self.row("gone", orchestrator=self.me, status="closed", ref="r")
         self.refused(4, "no pane is left", "wait", "gone", "--until-merged", "Org/App#12")
+
+    def test_watch_keeps_a_child_that_waits_for_a_pr(self):
+        self.row("kid", orchestrator=self.me, status="done", ref="r", finished=1.0, until="Org/App#3")
+        self.env["FAKE_GH_STATE"] = "OPEN"
+        self.assertEqual(self.ok("watch", "--timeout", "3", "--interval", "0", states={"kid": "idle"}), "quiet")
+        self.assertEqual([c for c in self.herdr_calls() if c[:2] == ["pane", "close"]], [])
+
+    def test_an_answer_or_a_released_wait_unmarks_the_finish(self):
+        self.row("kid", orchestrator=self.me, status="done", ref="r", finished=1.0,
+                 child_address="uds:/tmp/cc-socks/5.sock")
+        self.ok("answer", "kid", "--round", "1", "--answers", self.write("a.md", 'verb: ok | owner "ok"\n'))
+        self.assertNotIn("finished", self.last("kid"))
+        self.row("kid", orchestrator=self.me, status="done", ref="r", finished=time.time() + 5, until="Org/App#12")
+        self.assertEqual(self.watch("MERGED"), "ready kid Org/App#12")
+        self.assertNotIn("finished", self.last("kid"))
+        self.assertEqual(self.ok("watch", "--timeout", "3", "--interval", "0", states={"kid": "idle"}), "quiet")
+        self.assertEqual([c for c in self.herdr_calls() if c[:2] == ["pane", "close"]], [])
 
     def test_done_ends_the_wait(self):
         self.ok("wait", "kid", "--until-merged", "Org/App#12")

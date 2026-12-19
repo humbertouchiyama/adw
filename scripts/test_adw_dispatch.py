@@ -488,6 +488,13 @@ class FinishAndStatus(Base):
         self.assertEqual(rows[1]["ref"], "https://github.com/o/r/pull/9")
         self.assertEqual(rows[1]["brief"], self.brief)
 
+    def test_finish_marks_the_row(self):
+        self.launch()
+        self.assertEqual(self.run_cli("finish", "fix-sse", "done", "r").returncode, 0)
+        rows = self.rows()
+        self.assertNotIn("finished", rows[0])
+        self.assertIsInstance(rows[1]["finished"], float)
+
     def test_finish_works_outside_herdr(self):
         self.launch()
         self.assertEqual(self.run_cli("finish", "fix-sse", "blocked", HERDR_ENV="").returncode, 0)
