@@ -186,7 +186,7 @@ Use `--interval 0 --confirm 0 --timeout 5` so tests do not sleep.
   - §4: delete the **Draft** paragraph (F9). Answers file example gains `Q3: <answer> | decided`. Rule 8 reads: "A question the decide reply marks `ask`, `ask owner` or `ask knowledge` is the owner's. One it marks `decided` is yours: source `decided`. One it does not list is the owner's unless delegated." Add F4: "Never tell a child to leave decide.txt empty or to skip the decide pass; the only message about it is `adw orchestrator: run the decide pass, round <N>`."
   - §5: `signal` no longer titles the pane; remove the sentence "titles the pane with it (`Q2 Delete the log table?`), so the owner can pick the pane out of a list" and "the pane title keeps it in view".
   - §6: `watch` also closes finished children and prints `closed <name>`; it refuses a second watch and stops an older one.
-  - §7: "`watch` closes a `done` child. Run `close` yourself only when no watch runs."
+  - §7: "`watch` closes a `done` child whose last row is its own `finish`. Run `close` only when the owner tells you to close that child."
   - adw-dispatch.md §6: an orchestrator (a launch with `--orchestrator`) skips the ListAgents check; the child's `ready` report proves the route.
 - [ ] **Step 2: Bump the version; add `docs/00-design.md` entries; edit the design doc's Review changes and table row F8 ("dropped: the second row is `seen`'s; F6 removes the turn").**
 - [ ] **Step 3: Run all checks**

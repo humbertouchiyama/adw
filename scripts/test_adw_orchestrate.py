@@ -24,6 +24,8 @@ import json, os, sys
 a = sys.argv[1:]
 with open(os.environ["FAKE_LOG"], "a") as f:
     f.write(json.dumps(a) + "\n")
+with open(os.environ["FAKE_LOG"] + ".times", "a") as f:
+    f.write(json.dumps([__import__("time").time(), a]) + "\n")
 if a[:2] == ["agent", "get"]:
     states = json.loads(os.environ.get("FAKE_STATES", "{}"))
     if a[2] not in states:
@@ -809,6 +811,16 @@ class TestPanes(Base):
         self.row("kid", orchestrator=self.me, status="done", ref="r", finished=1.0)
         self.assertEqual(self.watch(states={"kid": [None, "idle", "idle"]}), ["closed kid", "quiet"])
         self.assertNotIn("kept", self.last("kid"))
+
+    def test_a_second_agent_get_waits_also_when_another_child_closed(self):
+        self.row("a", orchestrator=self.me, status="done", ref="r", finished=1.0)
+        self.row("b", orchestrator=self.me, status="done", ref="r", finished=1.0)
+        out = self.ok("watch", "--timeout", "10", "--interval", "1", "--confirm", "0",
+                      states={"a": "idle", "b": ["idle", None, None]}).splitlines()
+        self.assertEqual(out, ["closed a", "kept b: its pane is gone", "quiet"])
+        with open(self.env["FAKE_LOG"] + ".times") as f:
+            gets = [t for t, c in map(json.loads, f) if c == ["agent", "get", "b"]]
+        self.assertGreaterEqual(gets[2] - gets[1], 0.9, gets)  # the miss in a's close pass is asked again later
 
     def watch(self, timeout="5", states=None):
         return self.ok("watch", "--timeout", timeout, "--interval", "0", "--confirm", "0", states=states).splitlines()

@@ -930,8 +930,10 @@ def watch(a, address):
                 return print(f"blocked {name}")
         if time.time() >= end:
             return print("quiet")
-        if not changed:
-            time.sleep(min(a.interval, 1) if recheck else a.interval)
+        if recheck:  # a missed child is asked again after a short wait, also when another was closed
+            time.sleep(min(a.interval, 1))
+        elif not changed:
+            time.sleep(a.interval)
 
 
 def main(argv=None):

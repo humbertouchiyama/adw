@@ -261,9 +261,12 @@ wait the owner called off.
 
 ## 7. A child finishes
 
-On a child's `done` report, make sure a watch runs (§6): `watch` closes a `done` child whose last ledger row
-is its own `finish`, and no other. After the watch ends `quiet`, run `status`; for each child still `done`
-(not `closed`), tell the owner once: `<name> is done; its pane stays open`. Its pane may wait for an answer or
+On a child's `done` report, make sure a watch runs (§6), and tell the owner at once, in one line:
+`<name> is done; watch closes its pane unless it still waits for something`. `watch` closes a `done` child
+whose last ledger row is its own `finish`, and no other. When you answer, escalate or `wait` a child after its
+`done` report, or it reports a surface after it, `watch` will not close it: tell the owner then, once:
+`<name> is done; its pane stays open`. After a watch ends `quiet`, run `status`; for each child still `done`
+(not `closed`) you have not said that of, tell the owner once: `<name> is done; its pane stays open`. Its pane may wait for an answer or
 the owner's merge word: never close it on your own. Run `python3 "$ORCH" close <name>` only when the owner
 tells you to close that child; when it waits at a surface or a merge word, say so and close it only when the
 owner says to again. The child reports `done` before its turn ends, so
