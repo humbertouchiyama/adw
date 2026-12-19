@@ -2485,3 +2485,41 @@ safety came from the model's judgment, not from the guards.
   (`hold 2`); a grant the hook could not fill (no repo, `gh` failed) holds it too. Not stopped: a process of
   this user that writes a grant file itself, as for the `on` grant, and a scheduled prompt whose whole text is
   `merge <PR>`, which the hook cannot tell from a typed one.
+
+### 2026-12-19 — orchestrator speed: surface shapes, an empty decide reply, quiet idle notices, status rows, wait for a PR, a ledger lock (plugin version 2.10.0)
+
+A new entry; nothing above is rewritten. Fixes 5 to 8 of the 2026-12-18 orchestrator analysis, and its unranked
+gap "`adopt` and `answer` write the ledger with no lock". No guard is weaker: what is the owner's stays the
+owner's.
+
+- **Surface shapes.** A question id may carry any tag in round brackets (`Q12 (procedures) —`), not only a unit
+  id. A surface with no `needs you` line counts the `Q<n>` rows it shows; one with neither is still refused. A
+  row shaped like a question that does not parse (`Q4 [u4] —`, `**Q4** —`) refuses the surface (a prose line
+  that starts with an id does not), so no question
+  is dropped where the `needs you` count no longer checks it.
+- **An empty decide reply means the decide pass did not run.** Before, `answer` treated every question that an
+  empty `decide.txt` did not list as the owner's, and the orchestrator sent them to the owner, where technical
+  questions waited 14 h (the analysis's measure). Now `answer` refuses (exit 4) unless every question is answered
+  with the owner's words, and the orchestrator sends the child `adw orchestrator: run the decide pass, round <N>`.
+  When the next round is empty again, every question goes to the owner, as before. The report proposed this;
+  nothing becomes the orchestrator's that the decide pass would mark `ask owner`, and a delegation answers no
+  question of an empty decide reply. The child's brief now says `decide.txt` is never empty while a question shows.
+- **Quiet idle notices.** An idle notice that follows a report, or comes from a finished child, ends the turn with
+  no text; one that comes after the orchestrator sent the child something to act on, with no report since, says once that
+  the child stopped without a report.
+  `signal` runs first and shows an item at most once an hour until the next answer to that child (a changed
+  question row is a new item), and prints `not shown again` instead.
+- **Status rows.** `answer` writes `answered`, round N (a child's own `done` or `failed` written beside it wins);
+  `close` writes `closed`. `watch` reports `blocked` only after two samples at least 3 minutes apart, so a
+  2-minute safety prompt that cleared by itself is no owner item. The report's "print what the dialog is" was left
+  out: herdr's `agent get` does not say. Its "`pgrep` checks match the caller's address" became a prose rule: the
+  script has no `pgrep`; the model used one to find a watch, and now uses its own background task.
+- **Wait for a PR.** `wait <name> --until-merged <OWNER/REPO>#<PR>` stores the wait in the ledger; `watch` asks
+  GitHub every 5 minutes and prints `ready` or `unmerged` once, ending the wait in the ledger, so no later watch
+  says it again or stops sampling the other children for it. A GitHub error is no `ready`; three in a row print
+  `unseen` once. `close` keeps a waiting child's pane. The orchestrator sends the start message itself: the script
+  sends nothing to a child.
+- **A ledger lock.** `adopt`, `seen`, `answer`, `close`, `wait` and the child's `finish` copy a child's last row
+  and append it changed. Two of them at once could drop the other's change (an adopt lost, or a `done` hidden).
+  They now read and append under an exclusive `flock` on the ledger file itself; no new lock file. A child whose
+  `adw-dispatch.py` copy predates this takes no lock until its copy is refreshed.

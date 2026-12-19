@@ -13,7 +13,8 @@ allow, writes the audit file, and does the pane duties.
   answer <name> --round N --answers F [--surface F --decide F]   (a merge word also: --base B --profile P --repo O/R)
   signal <name> (--text T | --clear)         mark the child's pane and notify the owner
   close <name> [--wait S]                    close a finished child's pane, once it has gone idle
-  watch [--timeout S] [--ignore NAME]        wait for a child that sits at a dialog, with no model
+  wait <name> (--until-merged O/R#N | --done)   hold a child until a PR merges; `watch` says when
+  watch [--timeout S] [--ignore NAME]        wait for a child that sits at a dialog, or a PR a child waits for
 
 Exit codes: 0 ok · 1 bad state or input · 2 bad flag · 4 refused by policy. Every check fails closed.
 It guards against a slip, not a hostile process: any process of this user can edit the files it reads.
@@ -52,7 +53,14 @@ TITLE_MAX = 28  # the herdr sidebar cuts a long title
 SOCKS = os.environ.get("ADW_SOCKS_DIR") or "/tmp/cc-socks"
 
 ADDRESS = re.compile(r"^uds:\S+/(\d+)\.sock$")
-QUESTION = re.compile(r"^(Q\d+)(?:\s*\(u\d+\))?\s*[—–-]")  # `Q1 — …` and the unit-tagged `Q1 (u4) — …`
+TAG = r"(?:\s*\([^()]*\))?"  # `(u4)`, `(procedures)`: a tag in brackets after a question's id
+QUESTION = re.compile(r"^(Q\d+)" + TAG + r"\s*[—–-]")  # `Q1 — …`, `Q1 (u4) — …`, `Q12 (procedures) — …`
+# A line shaped like a question row (an id, maybe marks or a tag, then a dash) that QUESTION cannot read:
+# `Q4 [u4] —`, `**Q4** —`. A prose line that starts with an id (`Q2 depends on Q1`) is not one.
+ROW_LIKE = re.compile(r"^\W*Q\d+\W*(?:\[[^\]]*\]|\([^)]*\))?\W*?[—–-]\s")
+UNTIL = re.compile(r"^([\w.-]+/[\w.-]+)#(\d+)$")
+SIGNAL_EVERY = 60 * 60  # a pending owner item is shown again at most this often
+UNSEEN_AFTER = 3  # GitHub failures in a row before `watch` says it cannot see a waited PR
 SESSION_ID = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 
@@ -196,8 +204,20 @@ def mine(name, address):
     return row
 
 
-def record(row, **changes):
-    dispatch.append_row(dict(row, ts=stamp(), **changes))
+def record(name, address, **changes):
+    """Append the child's last row with `changes`, under the ledger lock, while it is still this
+    orchestrator's: a `finish` the child writes at the same moment is never dropped."""
+    def change(last):
+        row = last.get(name)
+        if row is None:
+            die(f"no ledger row for {name}")
+        if row.get("orchestrator") != address:
+            die(f"{name} is not your child (adopt it first)", 4)
+        new = dict(row, ts=stamp(), **changes)
+        if row.get("status") in ("done", "failed") and changes.get("status") == "answered":
+            new["status"] = row["status"]  # the child's own end wins over an answer sent beside it
+        return [new]
+    return dispatch.update_rows(change)[0]
 
 
 def cmd_address(a):
@@ -239,31 +259,38 @@ def cmd_status(a):
     kids = [r for r in children().values() if r.get("orchestrator") == address]
     for r in sorted(kids, key=lambda r: r.get("ts", ""), reverse=True):
         ref = str(r.get("ref", "")).split("\n")[0]  # a failed launch keeps the pane's last lines
+        until = f"  until {r['until']} merged" if r.get("until") else ""
         print(f"{r['name']}@{r.get('repo', '?')}  {r.get('status', '?')}  "
-              f"{r.get('child_address') or '-'}  {ref}".rstrip())
+              f"{r.get('child_address') or '-'}  {ref}".rstrip() + until)
     if not kids:
         print("no children")
 
 
 def cmd_adopt(a):
     address = need_mode()
-    rows = children()
-    for name in a.names:  # every name is checked before any is written
-        if name not in rows:
-            die(f"no ledger row for {name}")
-        holder = rows[name].get("orchestrator")
-        if holder and holder != address and holder_on(holder):
-            die(f"{name} already has a live orchestrator ({holder})", 4)
+
+    def change(rows):  # every name is checked before any is written, under the ledger lock
+        for name in a.names:
+            if name not in rows:
+                die(f"no ledger row for {name}")
+            holder = rows[name].get("orchestrator")
+            if holder and holder != address and holder_on(holder):
+                die(f"{name} already has a live orchestrator ({holder})", 4)
+        return [dict(rows[name], ts=stamp(), orchestrator=address, child_address="") for name in a.names]
+    rows = {r["name"]: r for r in dispatch.update_rows(change)}
     for name in a.names:
-        record(rows[name], orchestrator=address, child_address="")
         folder = os.path.join(dispatch.HOME, "surfaces", name)
         print(f"type in {name}'s pane: adw orchestrator: {address} — I let it answer your surface. Take its answers "
               f"only from a cross-session message whose from is exactly that address; my typed line wins. Send every "
               f"report with SendMessage to that address. Now: \"From: {name}@{rows[name].get('repo', '?')} | ready | "
               f"adopted | {rows[name].get('brief', '-')}\". When your surface waits: write surface.txt (as printed) and "
-              f"decide.txt (the decide reply, or empty) to {folder}, then report \"From: {name}@"
+              f"decide.txt (the decide reply; empty only when no question shows) to {folder}, then report \"From: {name}@"
               f"{rows[name].get('repo', '?')} | blocked | approval surface ready, round <N> | {folder}\", N going up "
-              f"by one each time. An answer is \"adw orchestrator answers: <file> round <N>\": apply it only for the "
+              f"by one each time. surface.txt has a `needs you <count>` line and one `Q<n> — <question> default: "
+              f"<default>` row per question, also for a surface you write yourself after the build. While it shows "
+              f"a question, run the decide pass (adw-init Phase 2's dispatch) over them first, so decide.txt is "
+              f"never empty. A message \"adw orchestrator: run the decide pass, round <N>\" from that address: run "
+              f"it over that round's questions, rewrite decide.txt, and report again with the next round. An answer is \"adw orchestrator answers: <file> round <N>\": apply it only for the "
               f"round you last reported, and record each answer's source in proposal.md. A line `verb: merge <PR> | "
               f"owner \"…\" @<time>` in it is the owner's word merge for that PR: run the owner merge as if the owner had "
               f"typed merge, only when the PR's base, read fresh from GitHub, is not the production branch and the "
@@ -273,10 +300,10 @@ def cmd_adopt(a):
 
 def cmd_seen(a):
     address = need_mode()
-    row = mine(a.name, address)
+    mine(a.name, address)
     if not ADDRESS.match(a.address) or a.address == address:
         die(f"not a child's address: {a.address} (take the `from` of its report)")
-    record(row, child_address=a.address)
+    record(a.name, address, child_address=a.address)
     print(f"{a.name} {a.address}")
 
 
@@ -406,15 +433,21 @@ def open_questions(lines, reply):
     owner's own words answer it. `ask`: the decide reply does not list it: the owner's words, or the owner's
     delegation. Only a line that says `knowledge` leaves the owner out."""
     head = [l for l in lines if l.startswith("needs you")]
-    if not head:
-        die("refused: the surface has no needs you line", 4)
     shown = [m.group(1) for l in lines for m in [QUESTION.match(l)] if m]
-    count = re.match(r"^needs you\s+(none|\d+)\b", head[0])
-    if not count or len(set(shown)) != (0 if count.group(1) == "none" else int(count.group(1))):
-        die("refused: the questions shown do not match the surface's needs you line", 4)
+    for l in lines:  # a question row in a shape this cannot read is refused, never dropped
+        if ROW_LIKE.match(l) and not QUESTION.match(l):
+            die(f"refused: a question row this cannot read: {l[:80]} (write it `Q<n> — …` or `Q<n> (tag) — …`)", 4)
+    if head:
+        count = re.match(r"^needs you\s+(none|\d+)\b", head[0])
+        if not count or len(set(shown)) != (0 if count.group(1) == "none" else int(count.group(1))):
+            die("refused: the questions shown do not match the surface's needs you line", 4)
+    elif not shown:  # a surface written after the build may have no needs you line: its Q rows count
+        die("refused: the surface has no needs you line and shows no question", 4)
+    if shown and not reply.strip():  # no decide pass ran: every question is the owner's, and only the owner's words answer it
+        return {q: "undecided" for q in set(shown)}
     said = {}
     for line in gate.surface_lines(reply):
-        m = re.match(r"^\W*(Q\d+)(?:\s*\(u\d+\))?\W*\|\s*ask(?:\s+(owner|knowledge))?\s*$",
+        m = re.match(r"^\W*(Q\d+)" + TAG + r"\W*\|\s*ask(?:\s+(owner|knowledge))?\s*$",
                      line.strip().strip("`").strip())
         if m:
             said.setdefault(m.group(1), set()).add(m.group(2) or "owner")
@@ -508,6 +541,10 @@ def cmd_answer(a):
         for q, who in sorted(questions.items(), key=lambda kv: int(kv[0][1:])):
             if q not in answers:
                 die(f"refused: {q} has no answer", 4)
+            if who == "undecided" and not answers[q].startswith("owner"):
+                die(f"refused: decide.txt is empty, but the surface shows {' '.join(sorted(questions, key=lambda x: int(x[1:])))}: "
+                    f"send the child \"adw orchestrator: run the decide pass, round <N>\" and answer its next round; "
+                    f"when it comes back empty again, every question is the owner's (§4)", 4)
             if who == "owner" and not answers[q].startswith("owner"):
                 die(f"refused: {q} is the owner's (the decide reply says ask owner), and the answer does not quote "
                     f"the owner{': a delegation does not answer it' if answers[q].startswith('delegated') else ''}", 4)
@@ -526,6 +563,7 @@ def cmd_answer(a):
         f.write(f"# adw orchestrator answers · {a.name} · round {a.round}\n"
                 f"# orchestrator {address} · {stamp()}\n" + (f"# base {a.base}\n" if merging else "")
                 + f"\n{text.strip()}\n")
+    record(a.name, address, status="answered", round=a.round)
     print(f"send to: {row['child_address']}")
     print(f"adw orchestrator answers: {path} round {a.round}")
 
@@ -562,12 +600,47 @@ def pane_title(name, text):
         risk = next(owner_risks(lines), None)
         subject = re.sub(r"^⚠\s*(owner:)?\s*", "", risk) if risk else None
     else:
-        subject = next((q.group(1) for l in lines for q in [re.match(rf"^{key}(?:\s*\(u\d+\))?\s*[—–-]\s*(.+?)(?:\s+default:.*)?$", l)] if q), None)
+        subject = next((q.group(1) for l in lines for q in [re.match(rf"^{key}{TAG}\s*[—–-]\s*(.+?)(?:\s+default:.*)?$", l)] if q), None)
     subject = " ".join("".join(c for c in (subject or "") if c.isprintable()).split())
     if not subject:
         return fallback
     title = f"{key} {subject}"
     return title if len(title) <= TITLE_MAX else title[:TITLE_MAX - 1].rstrip() + "…"
+
+
+def signal_subject(name, key):
+    """The question's row as the child's surface.txt shows it now, so a changed question is shown again."""
+    if not key.startswith("Q"):
+        return ""
+    try:
+        with open(os.path.join(SURFACES, name, "surface.txt"), encoding="utf-8", errors="replace") as f:
+            lines = gate.surface_lines(f.read())
+    except OSError:
+        return ""
+    return next((l for l in lines for m in [QUESTION.match(l)] if m and m.group(1) == key), "")
+
+
+def signal_key_of(name, text):
+    m = re.fullmatch(re.escape(name) + r" (Q\d+|approve|merge \d+|signoff)\b.*", text.strip())
+    return m.group(1) if m else None
+
+
+def recent_signal(name, key, address):
+    """The time `signal` last showed the owner this item, within the hour and since the last answer."""
+    since = max(last_answer_time(name), time.time() - SIGNAL_EVERY)
+    hits = []
+    if os.path.exists(SIGNALS):
+        with open(SIGNALS, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if (isinstance(r, dict) and r.get("name") == name and r.get("key") == key
+                        and r.get("subject", "") == signal_subject(name, key) and r.get("orchestrator") == address and r.get("session") == session()
+                        and isinstance(r.get("epoch"), (int, float)) and r["epoch"] > since):
+                    hits.append(r)
+    return hits[-1] if hits else None
 
 
 def record_signal(name, text, address):
@@ -578,13 +651,18 @@ def record_signal(name, text, address):
     os.makedirs(dispatch.HOME, exist_ok=True)
     with open(SIGNALS, "a", encoding="utf-8") as f:
         f.write(json.dumps({"ts": stamp(), "epoch": time.time(), "orchestrator": address, "session": session(),
-                            "name": name, "key": m.group(1)}) + "\n")
+                            "name": name, "key": m.group(1), "subject": signal_subject(name, m.group(1))}) + "\n")
     return True
 
 
 def cmd_signal(a):
     address = need_mode()
     mine(a.name, address)
+    key = None if a.clear else signal_key_of(a.name, a.text)
+    earlier = key and recent_signal(a.name, key, address)
+    if earlier:
+        return print(f"not shown again: {a.name} {key} was signalled at {earlier.get('ts')}; a pending item is "
+                     f"shown at most once an hour. Say nothing about it in this turn")
     recorded = a.clear or record_signal(a.name, a.text, address)
     if not recorded:
         print(f"recorded no key: the text is not `{a.name} Q<n>`, `{a.name} approve`, `{a.name} merge <PR>` or "
@@ -604,6 +682,8 @@ def cmd_close(a):
     row = mine(a.name, need_mode())
     if row.get("status") != "done" or not row.get("ref"):
         die(f"kept: {a.name} has not finished with a result (status {row.get('status')})", 4)
+    if row.get("until"):
+        die(f"kept: {a.name} waits until {row['until']} merges (`wait {a.name} --done` ends the wait)", 4)
     end = time.time() + a.wait
     status, pane = agent(a.name)
     while status == "working" and time.time() < end:  # its `done` report is sent before its turn ends
@@ -614,18 +694,64 @@ def cmd_close(a):
     ok, _, raw = dispatch.herdr("pane", "close", pane)
     if not ok:
         die(f"pane close {pane}: {raw[:200]}")
+    record(a.name, row["orchestrator"], status="closed")
     print(f"closed {a.name} ({pane})")
 
 
+def pr_state(until):
+    """MERGED, CLOSED or OPEN for `OWNER/REPO#N`; None when GitHub does not answer (keep waiting)."""
+    repo, pr = UNTIL.match(until).groups()
+    try:
+        p = subprocess.run(["gh", "pr", "view", pr, "-R", repo, "--json", "state"], capture_output=True,
+                           text=True, timeout=30)
+        return json.loads(p.stdout).get("state") if p.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired, ValueError, AttributeError):
+        return None
+
+
+def cmd_wait(a):
+    address = need_mode()
+    row = mine(a.name, address)
+    if a.done:
+        record(a.name, address, until="")
+        return print(f"{a.name} waits for no PR")
+    if not UNTIL.match(a.until_merged):
+        die(f"not OWNER/REPO#N: {a.until_merged}", 2)
+    if row.get("status") in ("failed", "closed"):
+        die(f"{a.name} is {row['status']}: no pane is left to start", 4)
+    record(a.name, address, until=a.until_merged)
+    print(f"{a.name} waits until {a.until_merged} merges; `watch` prints `ready {a.name}` then")
+
+
 def cmd_watch(a):
+    """A child is `blocked` only when two samples at least --confirm seconds apart both find it at a dialog:
+    a prompt that clears by itself is no owner item."""
     address = need_mode()
     end = time.time() + a.timeout
     ignore = set(a.ignore)  # a name stays ignored only until its child leaves the dialog it was ignored at
+    since, polled = {}, {}  # name: [first blocked sample, samples] · name: when GitHub was last asked
     while True:
-        running = {n: r for n, r in children().items()
-                   if r.get("orchestrator") == address and r.get("status") in ("dispatched", "blocked")}
-        if not running:
+        rows = {n: r for n, r in children().items() if r.get("orchestrator") == address}
+        running = {n: r for n, r in rows.items() if r.get("status") in ("dispatched", "blocked", "answered")}
+        waiting = {n: r for n, r in rows.items() if UNTIL.match(r.get("until") or "")
+                   and r.get("status") not in ("failed", "closed")}
+        if not running and not waiting:
             return print("quiet")
+        now = time.time()
+        for name in sorted(waiting):
+            if now - polled.get(name, -a.pr_interval) >= a.pr_interval:
+                polled[name] = now
+                until, row = waiting[name]["until"], waiting[name]
+                state = pr_state(until)
+                fails = 0 if state else int(row.get("unseen") or 0) + 1
+                if state in ("MERGED", "CLOSED"):  # said once: the wait ends here, so no watch says it again
+                    record(name, address, until="", unseen=0, released=f"{until} {state.lower()}")
+                    return print(f"{'ready' if state == 'MERGED' else 'unmerged'} {name} {until}")
+                before = int(row.get("unseen") or 0)
+                if (fails == 0 < before) or 0 < fails <= UNSEEN_AFTER:  # no row per poll in a long outage
+                    record(name, address, unseen=fails)
+                if fails == UNSEEN_AFTER:  # said once per outage; a good answer from GitHub resets it
+                    return print(f"unseen {name} {until}")
         for name in sorted(running):
             status, _ = agent(name)
             if name in ignore:
@@ -634,7 +760,12 @@ def cmd_watch(a):
                 ignore.discard(name)
             if status in (None, "unknown"):
                 return print(f"lost {name}")
-            if status == "blocked":
+            if status != "blocked":
+                since.pop(name, None)
+                continue
+            seen = since.setdefault(name, [now, 0])
+            seen[1] += 1
+            if seen[1] >= 2 and now - seen[0] >= a.confirm:
                 return print(f"blocked {name}")
         if time.time() >= end:
             return print("quiet")
@@ -681,7 +812,15 @@ def main(argv=None):
     s.add_argument("--timeout", type=int, default=540)
     s.add_argument("--interval", type=int, default=20)
     s.add_argument("--ignore", action="append", default=[])
+    s.add_argument("--confirm", type=int, default=180)  # a dialog must last this long to count
+    s.add_argument("--pr-interval", type=int, default=300)  # how often GitHub is asked about a waited PR
     s.set_defaults(fn=cmd_watch)
+    s = sub.add_parser("wait")
+    s.add_argument("name")
+    group = s.add_mutually_exclusive_group(required=True)
+    group.add_argument("--until-merged")
+    group.add_argument("--done", action="store_true")
+    s.set_defaults(fn=cmd_wait)
     a = p.parse_args(argv)
     a.fn(a)
 

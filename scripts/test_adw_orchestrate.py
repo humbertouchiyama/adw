@@ -393,7 +393,9 @@ with open(os.environ["FAKE_GH_LOG"], "a") as f:
     f.write(json.dumps(a) + "\n")
 if os.environ.get("FAKE_GH_FAIL"):
     print("HTTP 502", file=sys.stderr); sys.exit(1)
-if a[:2] == ["pr", "view"]:
+if a[:2] == ["pr", "view"] and "state" in a:
+    print(json.dumps({"state": os.environ.get("FAKE_GH_STATE", "OPEN")}))
+elif a[:2] == ["pr", "view"]:
     print(json.dumps({"baseRefName": os.environ["FAKE_GH_BASE"]}))
 elif a[:2] == ["repo", "view"]:
     print(json.dumps({"defaultBranchRef": {"name": os.environ.get("FAKE_GH_DEFAULT", "")}}))
@@ -744,12 +746,13 @@ class TestPanes(Base):
         self.row("kid", orchestrator=self.me)
         self.row("other", orchestrator=self.me)
         states = {"kid": "blocked", "other": "working"}
-        self.assertEqual(self.ok("watch", "--timeout", "0", states=states), "blocked kid")
+        self.assertEqual(self.ok("watch", "--timeout", "30", "--interval", "0", "--confirm", "0", states=states),
+                         "blocked kid")
         self.assertEqual(self.ok("watch", "--timeout", "0", "--ignore", "kid", states=states), "quiet")
 
     def test_an_ignored_child_is_reported_again_after_it_left_the_dialog(self):
         self.row("kid", orchestrator=self.me)
-        out = self.ok("watch", "--timeout", "30", "--interval", "0", "--ignore", "kid",
+        out = self.ok("watch", "--timeout", "30", "--interval", "0", "--confirm", "0", "--ignore", "kid",
                       states={"kid": ["blocked", "working", "blocked"]})
         self.assertEqual(out, "blocked kid")
 
@@ -760,6 +763,235 @@ class TestPanes(Base):
     def test_watch_reports_a_lost_child(self):
         self.row("kid", orchestrator=self.me)
         self.assertEqual(self.ok("watch", "--timeout", "0", states={}), "lost kid")
+
+
+class TestSurfaceShapes(Base):
+    """Fix 5: a free-text tag, a surface written after the build with no needs you line, and an empty
+    decide.txt, which means the decide pass did not run, never that every question is the owner's."""
+
+    def setUp(self):
+        super().setUp()
+        self.row("kid", orchestrator=self.me, child_address="uds:/tmp/cc-socks/5.sock")
+        self.turn_on()
+
+    def answer(self, surface, decide, answers):
+        return ("answer", "kid", "--round", "1", "--surface", self.write("surface.txt", surface),
+                "--decide", self.write("decide.txt", decide), "--answers", self.write("answers.md", answers))
+
+    def audit(self):
+        return os.path.join(self.home, "answers", "kid-1.md")
+
+    def test_a_free_text_tag_is_read(self):
+        surface = SURFACE.replace("Q1 — ", "Q1 (procedures) — ").replace("Q2 — ", "Q2 (cancel by chat) - ")
+        decide = DECIDE.replace("Q1 | ask owner", "Q1 (procedures) | ask owner")
+        self.ok(*self.answer(surface, decide, ANSWERS))
+
+    def test_a_surface_with_no_needs_you_line_counts_its_questions(self):
+        surface = "Build done: PR 1695 waits\n  Q16 — Keep the retry? default: yes\n  Q17 — Log it? default: no\n"
+        decide = "Q16 | ask knowledge\nQ17 | ask knowledge\n"
+        answers = "Q16: yes | repo docs/retry.md\nQ17: default | default\nverb: approve | default\n"
+        self.ok(*self.answer(surface, decide, answers))
+        self.refused(4, "Q17 has no answer", *self.answer(surface, decide, answers.replace("Q17: default | default\n", "")))
+
+    def test_a_surface_with_no_needs_you_line_and_no_question_is_refused(self):
+        self.refused(4, "no needs you line and shows no question",
+                     *self.answer("Build done\n", "", "verb: approve | default\n"))
+
+    def test_an_empty_decide_file_asks_for_the_decide_pass(self):
+        self.refused(4, "decide.txt is empty, but the surface shows Q1 Q2", *self.answer(SURFACE, " \n", ANSWERS))
+        self.assertFalse(os.path.exists(self.audit()))
+
+    def test_with_an_empty_decide_file_only_the_owners_words_answer(self):
+        self.ok(*self.answer(SURFACE, "", 'Q1: no | owner "no"\nQ2: no | owner "no"\nverb: approve | default\n'))
+
+    def test_a_question_row_it_cannot_read_is_refused_not_dropped(self):
+        for row in ("  Q4 [u4] — Keep it? default: yes\n", "  **Q4** — Keep it? default: yes\n"):
+            surface = "Build done\n  Q1 — Log it? default: no\n" + row
+            self.refused(4, "a question row this cannot read",
+                         *self.answer(surface, "Q1 | ask knowledge\n", "Q1: no | repo x\nverb: approve | default\n"))
+
+    def test_a_prose_line_that_starts_with_an_id_is_no_question_row(self):
+        surface = "needs you  1\n  Q1 — Log it? default: no\nQ1 depends on the log table\nQ1: see above\n"
+        self.ok(*self.answer(surface, "Q1 | ask knowledge\n", "Q1: no | repo x\nverb: approve | default\n"))
+
+    def test_an_empty_decide_file_is_fine_when_no_question_is_shown(self):
+        surface = "needs you  none\n\n⚠ spec criteria covered by no unit: none\n"
+        self.ok(*self.answer(surface, "", "verb: approve | default\n"))
+
+
+class TestStatusTruth(Base):
+    """Fix 7 and the ledger lock: `answer` and `close` write a row; `watch` reports a dialog only when it lasts."""
+
+    def setUp(self):
+        super().setUp()
+        self.turn_on()
+
+    def answer(self):
+        return ("answer", "kid", "--round", "1", "--surface", self.write("surface.txt", SURFACE),
+                "--decide", self.write("decide.txt", DECIDE), "--answers", self.write("answers.md", ANSWERS))
+
+    def test_answer_writes_a_ledger_row(self):
+        self.row("kid", orchestrator=self.me, child_address="uds:/tmp/cc-socks/5.sock", status="blocked")
+        self.ok(*self.answer())
+        last = self.last("kid")
+        self.assertEqual((last["status"], last["round"]), ("answered", 1))
+        self.assertEqual(last["child_address"], "uds:/tmp/cc-socks/5.sock")
+
+    def test_an_answer_never_hides_the_childs_own_end(self):
+        self.row("kid", orchestrator=self.me, child_address="uds:/tmp/cc-socks/5.sock", status="done", ref="r")
+        self.ok(*self.answer())
+        self.assertEqual(self.last("kid")["status"], "done")
+
+    def test_close_writes_a_ledger_row(self):
+        self.row("kid", orchestrator=self.me, status="done", ref="https://x/pull/1")
+        self.ok("close", "kid", states={"kid": "idle"})
+        last = self.last("kid")
+        self.assertEqual((last["status"], last["ref"]), ("closed", "https://x/pull/1"))
+
+    def test_a_dialog_that_clears_by_itself_is_not_reported(self):
+        self.row("kid", orchestrator=self.me)
+        out = self.ok("watch", "--timeout", "1", "--interval", "0", "--confirm", "0",
+                      states={"kid": ["blocked", "working"]})
+        self.assertEqual(out, "quiet")
+
+    def test_a_dialog_is_reported_only_after_it_lasted(self):
+        self.row("kid", orchestrator=self.me)
+        start = time.time()
+        out = self.ok("watch", "--timeout", "10", "--interval", "1", "--confirm", "1", states={"kid": "blocked"})
+        self.assertEqual(out, "blocked kid")
+        self.assertGreaterEqual(time.time() - start, 1)
+
+    def test_an_answered_child_is_still_watched(self):
+        self.row("kid", orchestrator=self.me, status="answered")
+        self.assertEqual(self.ok("watch", "--timeout", "30", "--interval", "0", "--confirm", "0",
+                                 states={"kid": "blocked"}), "blocked kid")
+
+    def held(self, *args):
+        """Run the CLI while this test holds the ledger lock: it must wait, then finish once it is released."""
+        import fcntl
+        fd = os.open(os.path.join(self.home, "ledger.jsonl"), os.O_RDWR | os.O_APPEND)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        p = subprocess.Popen([sys.executable, *args], env=dict(self.env, FAKE_STATES="{}"),
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        time.sleep(1)
+        waited = p.poll() is None
+        os.close(fd)
+        out, err = p.communicate(timeout=30)
+        self.assertTrue(waited, "it wrote without the ledger lock")
+        self.assertEqual(p.returncode, 0, out + err)
+
+    def test_adopt_and_finish_take_the_ledger_lock(self):
+        self.row("kid")
+        self.held(SCRIPT, "adopt", "kid")
+        self.assertEqual(self.last("kid")["orchestrator"], self.me)
+        self.held(os.path.join(HERE, "adw-dispatch.py"), "finish", "kid", "done", "https://x/pull/2")
+        last = self.last("kid")
+        self.assertEqual((last["status"], last["orchestrator"]), ("done", self.me))  # finish kept the adopt
+
+
+class TestQuietSignal(Base):
+    """Fix 6: a pending owner item is shown again at most once an hour."""
+
+    def setUp(self):
+        super().setUp()
+        self.turn_on()
+        self.row("kid", orchestrator=self.me)
+
+    def notices(self):
+        return [c for c in self.herdr_calls() if c[:2] == ["notification", "show"]]
+
+    def test_a_second_signal_within_the_hour_shows_nothing(self):
+        self.ok("signal", "kid", "--text", "kid Q1", states={"kid": "idle"})
+        out = self.ok("signal", "kid", "--text", "kid Q1", states={"kid": "idle"})
+        self.assertIn("not shown again", out)
+        self.assertEqual(len(self.notices()), 1)
+        self.ok("signal", "kid", "--text", "kid Q2", states={"kid": "idle"})  # another item is shown
+        self.assertEqual(len(self.notices()), 2)
+
+    def test_a_changed_question_with_the_same_id_is_shown_again(self):
+        folder = os.path.join(self.home, "surfaces", "kid")
+        os.makedirs(folder)
+        path = os.path.join(folder, "surface.txt")
+        with open(path, "w") as f:
+            f.write("needs you  1\n  Q1 — Keep the log? default: yes\n")
+        self.ok("signal", "kid", "--text", "kid Q1", states={"kid": "idle"})
+        with open(path, "w") as f:
+            f.write("needs you  1\n  Q1 — Delete the log? default: no\n")
+        self.assertNotIn("not shown again", self.ok("signal", "kid", "--text", "kid Q1", states={"kid": "idle"}))
+        self.assertEqual(len(self.notices()), 2)
+
+    def test_a_signal_older_than_an_hour_is_shown_again(self):
+        self.signal("Q1", epoch=time.time() - 2 * 3600)
+        self.assertNotIn("not shown again", self.ok("signal", "kid", "--text", "kid Q1", states={"kid": "idle"}))
+        self.assertEqual(len(self.notices()), 1)
+
+    def test_an_answer_since_the_signal_lets_it_be_shown_again(self):
+        self.signal("Q1", epoch=time.time() - 60)
+        os.makedirs(os.path.join(self.home, "answers"))
+        open(os.path.join(self.home, "answers", "kid-1.md"), "w").close()
+        self.assertNotIn("not shown again", self.ok("signal", "kid", "--text", "kid Q1", states={"kid": "idle"}))
+
+
+class TestWaitForPR(Base):
+    """Fix 8: `wait` records the PR a child waits for; `watch` says when it merged."""
+
+    def setUp(self):
+        super().setUp()
+        self.turn_on()
+        self.row("kid", orchestrator=self.me, status="done", ref="r")
+        fake = os.path.join(self.tmp, "bin", "gh")
+        with open(fake, "w") as f:
+            f.write(FAKE_GH)
+        os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
+        self.env.update(FAKE_GH_LOG=os.path.join(self.tmp, "gh.log"))
+
+    def watch(self, state=None, fail=False):
+        self.env["FAKE_GH_STATE"] = state or "OPEN"
+        if fail:
+            self.env["FAKE_GH_FAIL"] = "1"
+        return self.ok("watch", "--timeout", "0", states={})
+
+    def test_wait_is_recorded_and_watch_says_ready_when_the_pr_merged(self):
+        self.ok("wait", "kid", "--until-merged", "Org/App#12")
+        self.assertEqual(self.last("kid")["until"], "Org/App#12")
+        self.assertIn("until Org/App#12 merged", self.ok("status"))
+        self.assertEqual(self.watch("OPEN"), "quiet")
+        self.assertEqual(self.watch("MERGED"), "ready kid Org/App#12")
+
+    def test_ready_and_unmerged_are_said_once_and_end_the_wait(self):
+        self.ok("wait", "kid", "--until-merged", "Org/App#12")
+        self.assertEqual(self.watch("MERGED"), "ready kid Org/App#12")
+        self.assertEqual(self.last("kid")["until"], "")
+        self.assertEqual(self.watch("MERGED"), "quiet")
+        self.ok("wait", "kid", "--until-merged", "Org/App#13")
+        self.assertEqual(self.watch("CLOSED"), "unmerged kid Org/App#13")
+        self.assertEqual(self.watch("CLOSED"), "quiet")
+
+    def test_a_silent_github_is_no_ready_and_is_said_once_after_three_tries(self):
+        self.ok("wait", "kid", "--until-merged", "Org/App#12")
+        self.env["FAKE_GH_FAIL"] = "1"
+        self.assertEqual(self.ok("watch", "--timeout", "0", states={}), "quiet")
+        self.assertEqual(self.ok("watch", "--timeout", "0", states={}), "quiet")
+        self.assertEqual(self.ok("watch", "--timeout", "0", states={}), "unseen kid Org/App#12")
+        self.assertEqual(self.ok("watch", "--timeout", "0", states={}), "quiet")
+        self.assertEqual(self.last("kid")["unseen"], 3)  # no ledger row per poll past the third
+
+    def test_a_waiting_child_is_not_closed_and_a_closed_child_cannot_wait(self):
+        self.ok("wait", "kid", "--until-merged", "Org/App#12")
+        self.refused(4, "waits until Org/App#12 merges", "close", "kid", "--wait", "0", states={"kid": "idle"})
+        self.row("gone", orchestrator=self.me, status="closed", ref="r")
+        self.refused(4, "no pane is left", "wait", "gone", "--until-merged", "Org/App#12")
+
+    def test_done_ends_the_wait(self):
+        self.ok("wait", "kid", "--until-merged", "Org/App#12")
+        self.ok("wait", "kid", "--done")
+        self.assertEqual(self.watch("MERGED"), "quiet")
+        self.assertFalse(os.path.exists(self.env["FAKE_GH_LOG"]))
+
+    def test_wait_needs_a_pr_and_a_child_of_yours(self):
+        self.refused(2, "not OWNER/REPO#N", "wait", "kid", "--until-merged", "12")
+        self.row("theirs", orchestrator="uds:/tmp/cc-socks/1.sock")
+        self.refused(4, "not your child", "wait", "theirs", "--until-merged", "Org/App#12")
 
 
 if __name__ == "__main__":

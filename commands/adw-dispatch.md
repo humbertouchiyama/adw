@@ -52,8 +52,9 @@ Run `python3 "$DISPATCH" status`, print its output verbatim, and stop. One line 
 of the last 7 days: `name@repo  status  age  ref`. `dispatched:<state>` is a pane that is still
 open, with its live state: `blocked`, `idle` or `done` means it waits for someone, and `unknown` means
 the pane is open but no agent runs in it (the child session exited without `finish`). `lost`
-means the row says `dispatched` and no pane has that name any more; the ref is then the brief
-path, so the work can be dispatched again.
+means the row says `dispatched` or `answered` and no pane has that name any more; the ref is then the brief
+path, so the work can be dispatched again. An orchestrator's rows add `answered:<state>` (it answered the
+child's surface, and the pane is open) and `closed` (it closed the finished child's pane).
 
 ## 3. Read the intent
 
