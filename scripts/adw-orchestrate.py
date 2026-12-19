@@ -9,7 +9,7 @@ allow, writes the audit file, and does the pane duties.
   on | off | status                          the mode, and this orchestrator's children
   ended --session ID                         the SessionEnd hook: that session's mode goes off
   adopt <name…>                              take over children already dispatched
-  seen <name> <address>                      record a child's address (the `from` of its report)
+  seen <name> <address>                      record a child's address (the `from` of its report), or check it
   answer <name> --round N --answers F [--surface F --decide F]   (a merge word also: --base B --profile P --repo O/R)
   signal <name> (--text T | --clear)         record what the owner is shown and notify the owner
   close <name> [--wait S]                    close a finished child's pane, once it has gone idle
@@ -303,9 +303,15 @@ def cmd_adopt(a):
 
 def cmd_seen(a):
     address = need_mode()
-    mine(a.name, address)
+    row = mine(a.name, address)
     if not ADDRESS.match(a.address) or a.address == address:
         die(f"not a child's address: {a.address} (take the `from` of its report)")
+    recorded = row.get("child_address") or ""
+    if recorded == a.address:  # `launch` recorded it: this is only the `from` check, and writes no row
+        return print(f"{a.name} {a.address} (already recorded)")
+    if recorded:
+        die(f"refused: {a.name}'s address was recorded as {recorded}; a report from {a.address} is not its "
+            f"child's", 4)
     record(a.name, address, child_address=a.address)
     print(f"{a.name} {a.address}")
 

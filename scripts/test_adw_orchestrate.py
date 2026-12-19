@@ -288,6 +288,21 @@ class TestMode(Base):
         self.assertEqual(self.last("kid")["child_address"], "uds:/tmp/cc-socks/5.sock")
         self.refused(1, "address", "seen", "kid", "some-name")
 
+    def test_seen_twice_writes_one_row(self):
+        self.row("kid", orchestrator=self.me, child_address="uds:/tmp/cc-socks/5.sock")  # `launch` recorded it
+        self.turn_on()
+        count = lambda: sum(1 for l in open(os.path.join(self.home, "ledger.jsonl")) if json.loads(l)["name"] == "kid")
+        before = count()
+        self.assertIn("(already recorded)", self.ok("seen", "kid", "uds:/tmp/cc-socks/5.sock"))
+        self.assertIn("(already recorded)", self.ok("seen", "kid", "uds:/tmp/cc-socks/5.sock"))
+        self.assertEqual(count(), before)
+
+    def test_seen_refuses_another_address(self):
+        self.row("kid", orchestrator=self.me, child_address="uds:/tmp/cc-socks/5.sock")
+        self.turn_on()
+        self.refused(4, "recorded", "seen", "kid", "uds:/tmp/cc-socks/6.sock")
+        self.assertEqual(self.last("kid")["child_address"], "uds:/tmp/cc-socks/5.sock")
+
     def test_status_lists_only_my_children(self):
         self.row("kid", orchestrator=self.me)
         self.row("stranger")
