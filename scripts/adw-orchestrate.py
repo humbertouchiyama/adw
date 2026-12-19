@@ -25,6 +25,7 @@ import importlib.util
 import json
 import os
 import re
+import signal as signals
 import subprocess
 import sys
 import time
@@ -49,6 +50,7 @@ SIGNALS = os.path.join(dispatch.HOME, "signals.jsonl")  # every escalation `sign
 GRANT_MAX_AGE = 30 * 60  # a typed /adw:orchestrate opens `on` for this many seconds, once
 ANSWERS = os.path.join(dispatch.HOME, "answers")
 SURFACES = os.path.join(dispatch.HOME, "surfaces")
+WATCHES = os.path.join(dispatch.HOME, "watch")  # <address pid>.json: the one watch of that session
 SOCKS = os.environ.get("ADW_SOCKS_DIR") or "/tmp/cc-socks"
 
 ADDRESS = re.compile(r"^uds:\S+/(\d+)\.sock$")
@@ -748,11 +750,102 @@ def cmd_wait(a):
     print(f"{a.name} waits until {a.until_merged} merges; `watch` prints `ready {a.name}` then")
 
 
+def pid_command(pid):
+    """The command line of a live process, or "" when there is none."""
+    try:
+        p = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True)
+    except OSError:
+        return ""
+    return p.stdout.strip() if p.returncode == 0 else ""
+
+
+def is_watch_command(cmd):
+    """A python process whose arguments hold `adw-orchestrate.py` then `watch`. A shell that runs one
+    (`zsh -c python3 … watch`) is not: stopping it would leave the watch running."""
+    argv = cmd.split()
+    if not argv or not os.path.basename(argv[0]).lower().startswith("python"):
+        return False
+    return any(argv[i].endswith("adw-orchestrate.py") and argv[i + 1] == "watch" for i in range(1, len(argv) - 1))
+
+
+def stop_watch(pid, why):
+    try:
+        os.kill(pid, signals.SIGTERM)
+    except OSError:
+        return
+    print(f"stopped an older watch (pid {pid}, {why})", flush=True)
+
+
+def claim_watch(address):
+    """One watch per session address. `already <pid>` when a watch of this session and this script runs;
+    a watch left by another plugin path or an earlier session of this address is stopped, and so is any
+    unrecorded watch whose session is this address (2.10.0 recorded none). Then this watch is recorded."""
+    path = os.path.join(WATCHES, ADDRESS.match(address).group(1) + ".json")
+    me_pid, script, sid = os.getpid(), os.path.realpath(__file__), session() or ""
+    fd = dispatch._open_locked()  # the ledger lock: two watches starting at once cannot stop each other
+    try:
+        try:
+            with open(path, encoding="utf-8") as f:
+                rec = json.load(f)
+        except (OSError, ValueError):
+            rec = {}
+        pid = rec.get("pid") if isinstance(rec, dict) else None
+        recorded = None
+        if isinstance(pid, int) and not isinstance(pid, bool) and pid > 1 and pid != me_pid \
+                and is_watch_command(pid_command(pid)):
+            if rec.get("script") == script and rec.get("session") == sid:
+                return f"already {pid}"
+            stop_watch(pid, "another plugin path" if rec.get("script") != script else "another session")
+            recorded = pid
+        try:
+            p = subprocess.run(["ps", "-A", "-o", "pid=,command="], capture_output=True, text=True)
+            listing = p.stdout.splitlines() if p.returncode == 0 else []
+        except OSError:
+            listing = []
+        for line in listing:
+            parts = line.strip().split(None, 1)
+            if len(parts) < 2 or not parts[0].isdigit():
+                continue
+            other = int(parts[0])
+            if other not in (me_pid, recorded) and is_watch_command(parts[1]) and own_address(other) == address:
+                stop_watch(other, "unrecorded")
+        os.makedirs(WATCHES, exist_ok=True)
+        tmp = f"{path}.{me_pid}"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"pid": me_pid, "script": script, "session": sid}, f)
+        os.replace(tmp, path)
+        return None
+    finally:
+        os.close(fd)
+
+
+def release_watch(address):
+    """Remove the watch record only while it still names this process."""
+    path = os.path.join(WATCHES, ADDRESS.match(address).group(1) + ".json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            if json.load(f).get("pid") == os.getpid():
+                os.remove(path)
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
 def cmd_watch(a):
+    address = need_mode()
+    msg = claim_watch(address)
+    if msg:  # exit 0: a second watch is no refusal of the owner's (exit 4 is the owner's)
+        return print(msg)
+    signals.signal(signals.SIGTERM, lambda *_: sys.exit(0))  # a newer watch stops this one: release the record
+    try:
+        watch(a, address)
+    finally:
+        release_watch(address)
+
+
+def watch(a, address):
     """A child is `blocked` only when two samples at least --confirm seconds apart both find it at a dialog:
     a prompt that clears by itself is no owner item. A finished child (`closable`) whose pane two samples in
     a row find idle is closed here, and the watch goes on: `closed <name>`, or `kept <name>: <why>` once."""
-    address = need_mode()
     end = time.time() + a.timeout
     ignore = set(a.ignore)  # a name stays ignored only until its child leaves the dialog it was ignored at
     since, polled, idle = {}, {}, {}  # name: [first blocked sample, samples] · name: when GitHub was last asked · name: idle samples in a row

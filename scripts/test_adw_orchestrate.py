@@ -1110,5 +1110,100 @@ class TestWaitForPR(Base):
         self.refused(4, "not your child", "wait", "theirs", "--until-merged", "Org/App#12")
 
 
+
+class TestOneWatch(Base):
+    """F7: one watch per session. Every process these tests stop is a child of this test process: its
+    session address is this test's, so `claim_watch` never reaches another process of the machine."""
+
+    def setUp(self):
+        super().setUp()
+        self.turn_on()
+
+    def fake_watcher(self):
+        fake = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "adw-orchestrate.py", "watch"])
+        self.addCleanup(lambda: (fake.poll() is None and fake.kill(), fake.wait()))
+        time.sleep(0.2)  # ps shows its arguments once it runs
+        return fake
+
+    def record_path(self):
+        return os.path.join(self.home, "watch", "%d.json" % os.getpid())
+
+    def record_watch(self, pid, script, session):
+        os.makedirs(os.path.join(self.home, "watch"), exist_ok=True)
+        with open(self.record_path(), "w") as f:
+            json.dump({"pid": pid, "script": script, "session": session}, f)
+
+    def watch(self):
+        return self.ok("watch", "--timeout", "0", states={}).splitlines()
+
+    def test_second_watch_is_refused(self):
+        fake = self.fake_watcher()
+        self.record_watch(fake.pid, os.path.realpath(SCRIPT), "sess-1")
+        rc, out, err = self.run_cli("watch", "--timeout", "0")
+        self.assertEqual((rc, out), (0, "already %d" % fake.pid), err)
+        self.assertIsNone(fake.poll())
+
+    def test_older_version_watch_is_stopped(self):
+        fake = self.fake_watcher()
+        self.record_watch(fake.pid, "/old/scripts/adw-orchestrate.py", "sess-1")
+        out = self.watch()
+        self.assertEqual(out[0], "stopped an older watch (pid %d, another plugin path)" % fake.pid)
+        self.assertEqual(out[-1], "quiet")
+        fake.wait(5)
+
+    def test_other_session_watch_is_stopped(self):
+        fake = self.fake_watcher()
+        self.record_watch(fake.pid, os.path.realpath(SCRIPT), "sess-0")
+        out = self.watch()
+        self.assertEqual(out[0], "stopped an older watch (pid %d, another session)" % fake.pid)
+        self.assertEqual(out[-1], "quiet")
+        fake.wait(5)
+
+    def test_an_unrecorded_watch_of_this_session_is_stopped(self):
+        fake = self.fake_watcher()
+        out = self.watch()
+        self.assertEqual(out, ["stopped an older watch (pid %d, unrecorded)" % fake.pid, "quiet"])
+        fake.wait(5)
+
+    def test_a_dead_or_foreign_pid_is_ignored(self):
+        dead = subprocess.Popen([sys.executable, "-c", "pass"])
+        dead.wait()
+        self.record_watch(dead.pid, os.path.realpath(SCRIPT), "sess-1")
+        self.assertEqual(self.watch(), ["quiet"])
+        sleeper = subprocess.Popen(["sleep", "30"])
+        self.addCleanup(lambda: (sleeper.kill(), sleeper.wait()))
+        self.record_watch(sleeper.pid, os.path.realpath(SCRIPT), "sess-1")
+        self.assertEqual(self.watch(), ["quiet"])
+        self.assertIsNone(sleeper.poll())
+
+    def test_python_app_counts_as_python(self):
+        for cmd in ("/Applications/X/Python.app/Contents/MacOS/Python /p/adw-orchestrate.py watch --timeout 5",
+                    "/usr/bin/python3 /p/adw-orchestrate.py watch"):
+            self.assertTrue(orch.is_watch_command(cmd), cmd)
+        for cmd in ("zsh -c python3 /p/adw-orchestrate.py watch", "sleep 30", "/usr/bin/python3 /p/adw-orchestrate.py status",
+                    "/usr/bin/python3 /p/adw-orchestrate.py", ""):
+            self.assertFalse(orch.is_watch_command(cmd), cmd)
+
+    def test_watch_removes_its_file(self):
+        self.assertEqual(self.watch(), ["quiet"])
+        self.assertFalse(os.path.exists(self.record_path()))
+
+    def test_a_running_watch_holds_its_file(self):
+        self.row("kid", orchestrator=self.me)  # a running child keeps it watching
+        p = subprocess.Popen([sys.executable, SCRIPT, "watch", "--timeout", "30", "--interval", "1"],
+                             env=dict(self.env, FAKE_STATES=json.dumps({"kid": "working"})), stdout=subprocess.PIPE,
+                             text=True)
+        self.addCleanup(lambda: (p.poll() is None and p.kill(), p.wait()))
+        deadline = time.time() + 10
+        while not os.path.exists(self.record_path()) and time.time() < deadline:
+            time.sleep(0.1)
+        with open(self.record_path()) as f:
+            self.assertEqual(json.load(f)["pid"], p.pid)
+        self.assertEqual(self.ok("watch", "--timeout", "0", states={}), "already %d" % p.pid)
+        p.terminate()
+        p.wait(5)
+        self.assertFalse(os.path.exists(self.record_path()))  # SIGTERM still releases the record
+
+
 if __name__ == "__main__":
     unittest.main()
