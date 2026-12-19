@@ -2494,7 +2494,8 @@ owner's.
 
 - **Surface shapes.** A question id may carry any tag in round brackets (`Q12 (procedures) —`), not only a unit
   id. A surface with no `needs you` line counts the `Q<n>` rows it shows; one with neither is still refused. A
-  row that starts like a question and does not parse (`Q4 [u4] —`, `**Q4** —`) refuses the surface, so no question
+  row shaped like a question that does not parse (`Q4 [u4] —`, `**Q4** —`) refuses the surface (a prose line
+  that starts with an id does not), so no question
   is dropped where the `needs you` count no longer checks it.
 - **An empty decide reply means the decide pass did not run.** Before, `answer` treated every question that an
   empty `decide.txt` did not list as the owner's, and the orchestrator sent them to the owner, where technical
@@ -2504,7 +2505,8 @@ owner's.
   nothing becomes the orchestrator's that the decide pass would mark `ask owner`, and a delegation answers no
   question of an empty decide reply. The child's brief now says `decide.txt` is never empty while a question shows.
 - **Quiet idle notices.** An idle notice that follows a report, or comes from a finished child, ends the turn with
-  no text; one with no report since the last subscription says once that the child stopped without a report.
+  no text; one that comes after the orchestrator sent the child something to act on, with no report since, says once that
+  the child stopped without a report.
   `signal` runs first and shows an item at most once an hour until the next answer to that child (a changed
   question row is a new item), and prints `not shown again` instead.
 - **Status rows.** `answer` writes `answered`, round N (a child's own `done` or `failed` written beside it wins);

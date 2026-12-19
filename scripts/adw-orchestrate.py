@@ -55,6 +55,9 @@ SOCKS = os.environ.get("ADW_SOCKS_DIR") or "/tmp/cc-socks"
 ADDRESS = re.compile(r"^uds:\S+/(\d+)\.sock$")
 TAG = r"(?:\s*\([^()]*\))?"  # `(u4)`, `(procedures)`: a tag in brackets after a question's id
 QUESTION = re.compile(r"^(Q\d+)" + TAG + r"\s*[—–-]")  # `Q1 — …`, `Q1 (u4) — …`, `Q12 (procedures) — …`
+# A line shaped like a question row (an id, maybe marks or a tag, then a dash) that QUESTION cannot read:
+# `Q4 [u4] —`, `**Q4** —`. A prose line that starts with an id (`Q2 depends on Q1`) is not one.
+ROW_LIKE = re.compile(r"^\W*Q\d+\W*(?:\[[^\]]*\]|\([^)]*\))?\W*?[—–-]\s")
 UNTIL = re.compile(r"^([\w.-]+/[\w.-]+)#(\d+)$")
 SIGNAL_EVERY = 60 * 60  # a pending owner item is shown again at most this often
 UNSEEN_AFTER = 3  # GitHub failures in a row before `watch` says it cannot see a waited PR
@@ -432,7 +435,7 @@ def open_questions(lines, reply):
     head = [l for l in lines if l.startswith("needs you")]
     shown = [m.group(1) for l in lines for m in [QUESTION.match(l)] if m]
     for l in lines:  # a question row in a shape this cannot read is refused, never dropped
-        if re.match(r"^\W*Q\d+\b", l) and not QUESTION.match(l):
+        if ROW_LIKE.match(l) and not QUESTION.match(l):
             die(f"refused: a question row this cannot read: {l[:80]} (write it `Q<n> — …` or `Q<n> (tag) — …`)", 4)
     if head:
         count = re.match(r"^needs you\s+(none|\d+)\b", head[0])

@@ -810,6 +810,10 @@ class TestSurfaceShapes(Base):
             self.refused(4, "a question row this cannot read",
                          *self.answer(surface, "Q1 | ask knowledge\n", "Q1: no | repo x\nverb: approve | default\n"))
 
+    def test_a_prose_line_that_starts_with_an_id_is_no_question_row(self):
+        surface = "needs you  1\n  Q1 — Log it? default: no\nQ1 depends on the log table\nQ1: see above\n"
+        self.ok(*self.answer(surface, "Q1 | ask knowledge\n", "Q1: no | repo x\nverb: approve | default\n"))
+
     def test_an_empty_decide_file_is_fine_when_no_question_is_shown(self):
         surface = "needs you  none\n\n⚠ spec criteria covered by no unit: none\n"
         self.ok(*self.answer(surface, "", "verb: approve | default\n"))
