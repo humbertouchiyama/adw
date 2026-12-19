@@ -2435,3 +2435,53 @@ only. The owner asked why the orchestrator did not do it.
 - **No cap on the `runs` tab.** Four children filled it on 2026-12-18 (two of them panes a child opened, not the
   orchestrator's to close) and two dispatches waited. A full tab now opens `runs 2`, `runs 3`, …; exit 6 is gone.
   Panes are found by agent name, so `close` and `watch` work across tabs.
+
+### 2026-12-18 — orchestrator safety: production merges only on a typed `merge <PR>`, quotes bound to what the owner saw, owner-only `on` (plugin version 2.9.0)
+
+A new entry; nothing above is rewritten. An analysis of five orchestrator sessions found that the guards did not
+hold: 37 PRs merged into production branches with `adw-merge-gate.py merge --owner` on a blanket owner line,
+owner quotes answered questions the owner was never shown, a delegation ("decide for me") was used as the owner's
+answer for always-owner items, and one session turned the mode on with no owner line. No harm came of it; the
+safety came from the model's judgment, not from the guards.
+
+- **An orchestrator runs `--owner` only on the owner's typed `merge <PR>` (last bullet).** `adw-merge-gate.py merge --owner` reads the mode file and refuses
+  (`hold 2`) a session that turned orchestrator mode on at any time, also after `off`, and an address whose mode
+  row predates session ids. The gate mode, `--sub` and `--orchestrator` already refused the production branch, and
+  `adw-guard.py` already denies a typed `gh pr merge` and a `gh api` merge in an ADW repo. So no merge into the
+  production branch is left to an orchestrator's model through ADW's tools without the owner's typed line. Still open: a plain `git push` to the
+  production branch, the GitHub web page, a repo with no ADW profile (where the guard is a no-op), and a process
+  that edits the mode file or writes a grant file. A standing grant ("merge all PRs" with a scope and an end time) was considered and left
+  out: the owner did not ask for it.
+- **An owner quote is bound to an escalation.** `signal` now records what it showed the owner (`Q<n>`, `approve`,
+  `merge <PR>`, `signoff`) with the session id. An answer line's source is `owner "<quote>" @<UTC minute>`, and
+  `answer` accepts it only for an item that this session escalated since its last answer to that child, at or
+  before that minute. The model writes that minute (`date -u` when it reads the reply), so the check binds the
+  quote to an escalation, not to a verified typing time. This is the report's proposal, with one change: the script checks the `signal` record, not a
+  printed `needs you:` line, because the script cannot read the chat but runs every `signal` itself. Words the owner
+  wrote before the escalation, including a brief's "Decided by the owner", are context, not the answer.
+- **A delegation has its own source.** `delegated "<quote>"` answers only a question that the decide reply does
+  not list. The script refuses it for a question marked `ask` or `ask owner`, for `approve` over an owner
+  risk, and for an owner verb (`merge <PR>`, `merge auto`, `ok`, `note`). The §4 always-owner list stays a rule for
+  the model: the script cannot read a question's subject.
+- **Only the owner's typed line turns the mode on.** A UserPromptSubmit hook (`hooks/adw-orchestrate-mode.py`)
+  writes a grant when the submitted prompt is `/adw:orchestrate` or `/adw:orchestrate adopt …`; `on` spends it once,
+  within 30 minutes. A model that calls the skill itself submits no prompt, so `on` refuses. The mode row stores
+  the session id (`CLAUDE_CODE_SESSION_ID`), the mode is on only for that session, and a SessionEnd hook writes
+  `off`, so a later session that reuses the pid does not inherit it. `adw-dispatch.py prompt` and `check` refuse
+  a line that starts with `/adw:orchestrate`, so a dispatcher cannot type it into a child. Rows written before this
+  version count as off.
+- **One exception: the owner's typed `merge <PR>`.** The owner asked for it on 2026-12-18: an orchestrator may
+  merge a PR, into the production branch too, only when the owner typed `merge <PR>` in that orchestrator session,
+  and then only that PR. The UserPromptSubmit hook that grants `on` also sees a prompt whose whole line is
+  `merge 12`, `merge #12`, `merge <owner>/<repo>#12` or the PR's URL, and writes a grant under
+  `merge-grants/<session id>/`: the repo (a bare number takes the GitHub `origin` of the session's folder, so it
+  never matches a PR of the same number in another repo), the PR, the head `gh` reads at that moment, and the
+  time. `adw-merge-gate.py merge --owner` from a session that was ever an orchestrator needs that grant for
+  `--repo` and `--pr`, under 30 minutes old, with the PR's head unchanged, and removes it before the merge call:
+  one typed line, one merge. Every other check of an owner merge stays. A hook, not a model-written quote, because
+  the hook sees only the prompt the owner submitted: "go ahead", "merge them all", an answers file, a flag, a brief
+  and another session's message (it arrives wrapped, never as the bare line) all fail the whole-line match or
+  never reach the hook. The head is read in the hook, so a push after the owner typed the line holds the merge
+  (`hold 2`); a grant the hook could not fill (no repo, `gh` failed) holds it too. Not stopped: a process of
+  this user that writes a grant file itself, as for the `on` grant, and a scheduled prompt whose whole text is
+  `merge <PR>`, which the hook cannot tell from a typed one.

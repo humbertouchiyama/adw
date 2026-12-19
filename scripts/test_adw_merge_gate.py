@@ -189,7 +189,9 @@ class Gate(unittest.TestCase):
             f.write(FAKE_GH)
         os.chmod(gh, os.stat(gh).st_mode | stat.S_IEXEC)
         self.env = dict(os.environ, PATH=bin_dir + os.pathsep + os.environ["PATH"], ADW_GATE_POLL_SECONDS="0",
-                        FAKE_GH_FIXTURE=os.path.join(self.tmp, "fx.json"), FAKE_GH_LOG=os.path.join(self.tmp, "gh.log"))
+                        FAKE_GH_FIXTURE=os.path.join(self.tmp, "fx.json"), FAKE_GH_LOG=os.path.join(self.tmp, "gh.log"),
+                        ADW_DISPATCH_HOME=os.path.join(self.tmp, "dispatch"), ADW_SOCKS_DIR=os.path.join(self.tmp, "socks"),
+                        CLAUDE_CODE_SESSION_ID="sess-gate")
         self.local_profile = os.path.join(self.tmp, "repo-profile.md")
         self.fx = clean()
         self.local = profile()
@@ -1036,6 +1038,125 @@ class TestMergeSubMode(Merge):
     def test_missing_slug_is_a_gate_error(self):
         rc, out, _ = self.merge("--sub")
         self.assertEqual((rc, out), (2, "hold 0 gate error: merge --sub needs --slug"))
+
+
+class TestMergeOwnerModeFromAnOrchestrator(Merge):
+    """An orchestrator session runs --owner only for a PR the owner typed `merge <PR>` for in that session
+    (commands/adw-orchestrate.md §8). The analysis of 2026-12-18 found 37 production merges on broad consent."""
+
+    def grant(self, repo="o/r", pr=7, head=HEAD, session="sess-gate", age=0, name=None):
+        folder = os.path.join(self.env["ADW_DISPATCH_HOME"], "merge-grants", session)
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, name or "%s#%d" % (repo.lower().replace("/", "~"), pr))
+        with open(path, "w") as f:
+            json.dump({"repo": repo, "pr": pr, "head": head, "session": session, "at": time.time() - age,
+                       "line": "merge %d" % pr}, f)
+        return path
+
+    def refused_for(self, why, *extra):
+        rc, out, err = self.owner(*extra)
+        self.assertEqual(rc, 1, out + err)
+        self.assertTrue(out.startswith("hold 2 an orchestrator runs --owner only for a PR the owner typed"), out + err)
+        self.assertIn(why, out)
+        self.assertEqual(self.merges(), [])
+
+    def test_a_typed_merge_lets_that_one_pr_into_the_production_branch(self):
+        self.mode("on")
+        self.fx["view"]["baseRefName"] = "main"
+        path = self.grant()
+        rc, out, err = self.owner("--base", "main")
+        self.assertEqual((rc, out), (0, "merged abcdef0"), err)
+        self.assertFalse(os.path.exists(path))  # spent
+
+    def test_a_grant_is_spent_once(self):
+        self.mode("on")
+        self.grant()
+        self.assertEqual(self.owner()[:2], (0, "merged abcdef0"))
+        os.remove(self.env["FAKE_GH_FIXTURE"] + ".merged")
+        rc, out, _ = self.owner()
+        self.assertEqual(rc, 1)
+        self.assertIn("no typed `merge 7` for o/r in this session", out)
+        self.assertEqual(len(self.merges()), 1)  # only the first call merged
+
+    def test_a_grant_for_another_pr_does_not_merge_this_one(self):
+        self.mode("on")
+        self.grant(pr=8)
+        self.refused_for("no typed `merge 7`")
+
+    def test_a_grant_for_the_same_number_in_another_repo_does_not_merge(self):
+        self.mode("on")
+        self.grant(repo="o/other")
+        self.refused_for("no typed `merge 7` for o/r")
+
+    def test_a_grant_whose_body_names_another_repo_does_not_merge(self):
+        self.mode("on")
+        self.grant(repo="o/other", name="o~r#7")
+        self.refused_for("the grant does not name o/r#7")
+
+    def test_another_sessions_grant_does_not_merge(self):
+        self.mode("on")
+        self.grant(session="sess-other")
+        self.refused_for("no typed `merge 7`")
+
+    def test_an_old_grant_does_not_merge(self):
+        self.mode("on")
+        self.grant(age=31 * 60)
+        self.refused_for("older than 30 minutes")
+
+    def test_a_moved_head_does_not_merge(self):
+        self.mode("on")
+        self.grant(head=OLD)
+        self.refused_for("the head moved since the owner typed `merge 7`")
+
+    def test_a_grant_with_no_head_does_not_merge(self):
+        self.mode("on")
+        self.grant(head=None)
+        self.refused_for("the grant holds no head")
+
+    def test_a_hold_before_the_grant_leaves_it_unspent(self):
+        self.mode("on")
+        path = self.grant()
+        self.fx["view"]["headRefOid"] = OLD
+        rc, out, _ = self.owner()
+        self.assertTrue(out.startswith("hold 3 head moved"), out)
+        self.assertTrue(os.path.exists(path))
+
+    def mode(self, state, session="sess-gate", address="uds:/nowhere/1.sock"):
+        os.makedirs(self.env["ADW_DISPATCH_HOME"], exist_ok=True)
+        with open(os.path.join(self.env["ADW_DISPATCH_HOME"], "orchestrators.jsonl"), "a") as f:
+            f.write(json.dumps({"ts": "t", "address": address, "session": session, "state": state}) + "\n")
+
+    def refused(self, *extra):
+        self.refused_for("no typed `merge 7`", *extra)
+
+    def test_an_orchestrator_is_refused_into_the_production_branch(self):
+        self.mode("on")
+        self.fx["view"]["baseRefName"] = "main"
+        self.refused("--base", "main")
+
+    def test_an_orchestrator_is_refused_into_the_default_base_too(self):
+        self.mode("on")
+        self.refused("--base", "develop")
+
+    def test_turning_the_mode_off_does_not_clear_the_session(self):
+        self.mode("on")
+        self.mode("off")
+        self.refused()
+
+    def test_a_row_from_before_session_ids_holds_its_address(self):
+        socks = self.env["ADW_SOCKS_DIR"]
+        os.makedirs(socks, exist_ok=True)
+        path = os.path.join(socks, "%d.sock" % os.getpid())  # the gate walks up to this test process
+        open(path, "w").close()
+        self.mode("on", session=None, address="uds:" + path)
+        self.grant()  # a session the gate cannot name never matches a grant
+        self.env["CLAUDE_CODE_SESSION_ID"] = ""
+        self.refused_for("this session has no session id")
+
+    def test_another_sessions_mode_does_not_refuse_the_owner(self):
+        self.mode("on", session="sess-other")
+        rc, out, err = self.owner()
+        self.assertEqual((rc, out), (0, "merged abcdef0"), err)
 
 
 class TestMergeOwnerMode(Merge):

@@ -428,6 +428,12 @@ class Prompt(Base):
                 self.assertIn("refused", r.stderr)
         self.assertEqual(self.calls(), [])
 
+    def test_a_typed_orchestrate_line_is_refused(self):
+        """A typed /adw:orchestrate is the owner's proof that turns the mode on: never typed for a child."""
+        for line in ("/adw:orchestrate", "/adw:orchestrate adopt kid", "/orchestrate"):
+            with self.subTest(line=line):
+                self.assertIsNotNone(dispatch.surface_answer(line))
+
     def test_a_bare_merge_word_is_refused(self):
         for line in ("merge", "Merge.", "merge #61", "merge 61", "merge PR 61"):
             with self.subTest(line=line):

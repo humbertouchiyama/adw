@@ -9,6 +9,12 @@
     "Stop": [
       { "hooks": [{ "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/adw-continue.py\"" }] }
     ],
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/adw-orchestrate-mode.py\"", "timeout": 20 }] }
+    ],
+    "SessionEnd": [
+      { "hooks": [{ "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/adw-orchestrate-mode.py\"", "timeout": 30 }] }
+    ],
     "SessionStart": [
       {
         "matcher": "compact",

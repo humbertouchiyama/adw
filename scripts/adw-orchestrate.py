@@ -7,6 +7,7 @@ allow, writes the audit file, and does the pane duties.
 
   address                                    this session's messaging address
   on | off | status                          the mode, and this orchestrator's children
+  ended --session ID                         the SessionEnd hook: that session's mode goes off
   adopt <name…>                              take over children already dispatched
   seen <name> <address>                      record a child's address (the `from` of its report)
   answer <name> --round N --answers F [--surface F --decide F]   (a merge word also: --base B --profile P --repo O/R)
@@ -18,6 +19,7 @@ Exit codes: 0 ok · 1 bad state or input · 2 bad flag · 4 refused by policy. E
 It guards against a slip, not a hostile process: any process of this user can edit the files it reads.
 """
 import argparse
+import datetime
 import importlib.util
 import json
 import os
@@ -41,6 +43,9 @@ gate = load("adw_gate", "adw-gate.py")  # how a surface line reads
 mergegate = load("adw_merge_gate", "adw-merge-gate.py")  # how a profile names the production branch
 
 MODE = os.path.join(dispatch.HOME, "orchestrators.jsonl")
+GRANTS = os.path.join(dispatch.HOME, "orchestrate-grants")  # hooks/adw-orchestrate-mode.py writes them
+SIGNALS = os.path.join(dispatch.HOME, "signals.jsonl")  # every escalation `signal` showed the owner
+GRANT_MAX_AGE = 30 * 60  # a typed /adw:orchestrate opens `on` for this many seconds, once
 ANSWERS = os.path.join(dispatch.HOME, "answers")
 SURFACES = os.path.join(dispatch.HOME, "surfaces")
 TITLE_MAX = 28  # the herdr sidebar cuts a long title
@@ -48,6 +53,7 @@ SOCKS = os.environ.get("ADW_SOCKS_DIR") or "/tmp/cc-socks"
 
 ADDRESS = re.compile(r"^uds:\S+/(\d+)\.sock$")
 QUESTION = re.compile(r"^(Q\d+)(?:\s*\(u\d+\))?\s*[—–-]")  # `Q1 — …` and the unit-tagged `Q1 (u4) — …`
+SESSION_ID = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 
 def die(msg, code=1):
@@ -89,8 +95,14 @@ def alive(address):
     return True
 
 
-def mode_on(address):
-    state = "off"
+def session():
+    """This Claude session's id. A pid is reused after a session ends; a session id is not."""
+    sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    return sid if SESSION_ID.match(sid) else None
+
+
+def mode_rows():
+    rows = []
     if os.path.exists(MODE):
         with open(MODE, encoding="utf-8", errors="replace") as f:
             for line in f:
@@ -98,15 +110,60 @@ def mode_on(address):
                     r = json.loads(line)
                 except ValueError:
                     continue
-                if isinstance(r, dict) and r.get("address") == address:
-                    state = r.get("state")
-    return state == "on"
+                if isinstance(r, dict):
+                    rows.append(r)
+    return rows
 
 
-def set_mode(address, state):
+def last_mode(address):
+    rows = [r for r in mode_rows() if r.get("address") == address]
+    return rows[-1] if rows else {}
+
+
+def mode_on(address, sid=None):
+    """On only for the session that turned it on: a later session that reuses the pid starts off, and a
+    row written before session ids were stored counts as off."""
+    r = last_mode(address)
+    sid = sid or session()
+    return r.get("state") == "on" and bool(sid) and r.get("session") == sid
+
+
+def holder_on(address):
+    """Another orchestrator still holds its children: its process lives and its session did not end."""
+    r = last_mode(address)
+    return alive(address) and r.get("state") == "on" and bool(r.get("session"))
+
+
+def ever_orchestrator(address=None, sid=None):
+    """True when this session has been an orchestrator at any time, also after `off`, or when its address
+    holds a mode row from before session ids were stored. adw-merge-gate.py then refuses `--owner` without the owner's typed `merge <PR>`."""
+    sid = sid or session()
+    rows = mode_rows()
+    if sid and any(r.get("session") == sid and r.get("state") == "on" for r in rows):
+        return True
+    if address:
+        mine = [r for r in rows if r.get("address") == address]
+        if mine and mine[-1].get("state") == "on" and not mine[-1].get("session"):
+            return True
+    return False
+
+
+def set_mode(address, state, sid=None):
     os.makedirs(dispatch.HOME, exist_ok=True)
     with open(MODE, "a", encoding="utf-8") as f:
-        f.write(json.dumps({"ts": stamp(), "address": address, "state": state}) + "\n")
+        f.write(json.dumps({"ts": stamp(), "address": address, "session": sid or session() or "",
+                            "state": state}) + "\n")
+
+
+def take_grant(sid):
+    """The hook wrote the grant when the owner typed /adw:orchestrate in this session. `on` spends it."""
+    path = os.path.join(GRANTS, sid)
+    try:
+        age = time.time() - os.stat(path).st_mtime
+        os.remove(path)
+    except OSError:
+        return False
+    return 0 <= age <= GRANT_MAX_AGE
 
 
 def me():
@@ -149,13 +206,32 @@ def cmd_address(a):
 
 def cmd_on(a):
     address = me()
-    set_mode(address, "on")
+    sid = session()
+    if not sid:
+        die("no session id (CLAUDE_CODE_SESSION_ID): the mode is tied to the session that turned it on")
+    granted = take_grant(sid)  # spent also when the mode is on already, so no grant lies unused
+    if mode_on(address, sid):
+        return print(f"orchestrator on {address}")
+    if not granted:
+        die("refused: only a line the owner types turns the mode on. Ask the owner to type /adw:orchestrate "
+            "in this session; a skill call, a brief or a message never does", 4)
+    set_mode(address, "on", sid)
     print(f"orchestrator on {address}")
 
 
 def cmd_off(a):
     set_mode(me(), "off")
     print("orchestrator off")
+
+
+def cmd_ended(a):
+    """The SessionEnd hook: every address this session turned on goes off."""
+    on = {r.get("address") for r in mode_rows() if r.get("session") == a.session and r.get("state") == "on"}
+    for address in sorted(x for x in on if x):
+        r = last_mode(address)
+        if r.get("state") == "on" and r.get("session") == a.session:
+            set_mode(address, "off", a.session)
+            print(f"orchestrator off {address}")
 
 
 def cmd_status(a):
@@ -176,7 +252,7 @@ def cmd_adopt(a):
         if name not in rows:
             die(f"no ledger row for {name}")
         holder = rows[name].get("orchestrator")
-        if holder and holder != address and alive(holder):
+        if holder and holder != address and holder_on(holder):
             die(f"{name} already has a live orchestrator ({holder})", 4)
     for name in a.names:
         record(rows[name], orchestrator=address, child_address="")
@@ -189,7 +265,7 @@ def cmd_adopt(a):
               f"{rows[name].get('repo', '?')} | blocked | approval surface ready, round <N> | {folder}\", N going up "
               f"by one each time. An answer is \"adw orchestrator answers: <file> round <N>\": apply it only for the "
               f"round you last reported, and record each answer's source in proposal.md. A line `verb: merge <PR> | "
-              f"owner \"…\"` in it is the owner's word merge for that PR: run the owner merge as if the owner had "
+              f"owner \"…\" @<time>` in it is the owner's word merge for that PR: run the owner merge as if the owner had "
               f"typed merge, only when the PR's base, read fresh from GitHub, is not the production branch and the "
               f"head is the one you checked. For the production branch only a line typed in your pane counts. To "
               f"ask for the word write surface.txt and report \"merge word ready, round <N>\".")
@@ -206,7 +282,10 @@ def cmd_seen(a):
 
 # --- answers -------------------------------------------------------------------------------
 
-LINE = re.compile(r'^(Q\d+|verb):\s*(.+?)\s*\|\s*(owner\s+"[^"]+"|owner\s+“[^”]+”|repo\s+\S+|default)$')
+QUOTE = r'(?:"[^"]+"|“[^”]+”)'
+LINE = re.compile(r'^(Q\d+|verb):\s*(.+?)\s*\|\s*(owner\s+' + QUOTE + r'(?:\s+@\S+)?|delegated\s+' + QUOTE
+                  + r'|repo\s+\S+|default)$')
+OWNER_AT = re.compile(r'^owner\s+' + QUOTE + r'\s+@(\d{4}-\d\d-\d\dT\d\d:\d\dZ)$')
 OPEN_VERBS = re.compile(r'^(approve|specs only|merge hold|re-cut ".+")$')
 OWNER_VERBS = re.compile(r'^(merge auto|merge \d+|ok|note ".+")$')
 SIGNOFF_VERBS = re.compile(r'^(ok|merge \d+|note ".+")$')  # a page of these has no questions, so no surface
@@ -232,6 +311,9 @@ def parse_answers(text):
         if not m:
             die(f"refused: line not understood: {line[:80]}", 4)
         key, value, source = m.groups()
+        if source.startswith("owner") and not OWNER_AT.match(source):
+            die(f"refused: {key}: an owner quote names when the owner typed it, after the question was shown: "
+                f'owner "<words>" @YYYY-MM-DDTHH:MMZ', 4)
         if key == "verb":
             if OWNER_VERBS.match(value):
                 if not source.startswith("owner"):
@@ -320,7 +402,9 @@ def clear_merge_base(pr, base, profile, repo, row):
 
 
 def open_questions(lines, reply):
-    """{id: 'owner' | 'knowledge'}. Only a line that says `knowledge` leaves the owner out."""
+    """{id: 'owner' | 'ask' | 'knowledge'}. `owner`: the decide reply says `ask` or `ask owner`, so only the
+    owner's own words answer it. `ask`: the decide reply does not list it: the owner's words, or the owner's
+    delegation. Only a line that says `knowledge` leaves the owner out."""
     head = [l for l in lines if l.startswith("needs you")]
     if not head:
         die("refused: the surface has no needs you line", 4)
@@ -334,7 +418,58 @@ def open_questions(lines, reply):
                      line.strip().strip("`").strip())
         if m:
             said.setdefault(m.group(1), set()).add(m.group(2) or "owner")
-    return {q: "knowledge" if said.get(q) == {"knowledge"} else "owner" for q in set(shown) | set(said)}
+    def who(q):
+        kinds = said.get(q, set())
+        return "owner" if "owner" in kinds else "knowledge" if kinds == {"knowledge"} else "ask"
+    return {q: who(q) for q in set(shown) | set(said)}
+
+
+def signal_key(value):
+    """The escalation an owner-quoted verb answers: `merge <PR>`, the sign-off, or the surface's approve."""
+    if MERGE_WORD.match(value):
+        return value
+    if value == "ok" or value.startswith("note "):
+        return "signoff"
+    return "approve"
+
+
+def last_answer_time(name):
+    times = [os.stat(os.path.join(ANSWERS, f)).st_mtime for f in (os.listdir(ANSWERS) if os.path.isdir(ANSWERS) else [])
+             if re.fullmatch(re.escape(name) + r"-\d+\.md", f)]
+    return max(times, default=0)
+
+
+def shown(name, address):
+    """{key: epoch} of what `signal` showed the owner for this child since the last answer sent to it."""
+    since, out, sid = last_answer_time(name), {}, session()
+    if os.path.exists(SIGNALS):
+        with open(SIGNALS, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if (isinstance(r, dict) and r.get("name") == name and r.get("orchestrator") == address
+                        and r.get("session") == sid and isinstance(r.get("epoch"), (int, float)) and r["epoch"] > since):
+                    out.setdefault(r.get("key"), r["epoch"])
+    return out
+
+
+def check_bound(key, source, signals):
+    """An owner quote answers only what the owner was shown: `signal` recorded the escalation before the
+    time the quote names, and that time is not in the future."""
+    when = OWNER_AT.match(source).group(1)
+    try:
+        typed = datetime.datetime.strptime(when, "%Y-%m-%dT%H:%MZ").replace(tzinfo=datetime.timezone.utc).timestamp()
+    except ValueError:
+        die(f"refused: {key}: @{when} is not a time", 4)
+    if typed > time.time() + 60:
+        die(f"refused: {key}: @{when} is in the future", 4)
+    if key not in signals:
+        die(f"refused: {key} quotes the owner, but it was never escalated to the owner since the last answer: "
+            f"print its needs you line and run signal for it first (§5)", 4)
+    if signals[key] // 60 * 60 > typed:
+        die(f"refused: {key}: the quote @{when} is older than the escalation the owner saw", 4)
 
 
 def owner_risks(lines):
@@ -357,6 +492,10 @@ def cmd_answer(a):
         die(f"no address for {a.name} yet: run `seen` with the `from` of its report")
     text = read(a.answers)
     answers, verbs = parse_answers(text)
+    signals = shown(a.name, address)
+    for key, source in [*answers.items(), *((signal_key(v), s) for v, s in verbs.items())]:
+        if source.startswith("owner"):
+            check_bound(key, source, signals)
     words = [m.group(1) for v in verbs for m in [MERGE_WORD.match(v)] if m]
     merging = bool(words)
     if merging:
@@ -370,7 +509,10 @@ def cmd_answer(a):
             if q not in answers:
                 die(f"refused: {q} has no answer", 4)
             if who == "owner" and not answers[q].startswith("owner"):
-                die(f"refused: {q} is the owner's, and the answer does not quote the owner", 4)
+                die(f"refused: {q} is the owner's (the decide reply says ask owner), and the answer does not quote "
+                    f"the owner{': a delegation does not answer it' if answers[q].startswith('delegated') else ''}", 4)
+            if who == "ask" and not answers[q].startswith(("owner", "delegated")):
+                die(f"refused: {q} is the owner's, and the answer quotes neither the owner nor the owner's delegation", 4)
         if "approve" in verbs and not verbs["approve"].startswith("owner"):
             for risk in owner_risks(lines):
                 die(f"refused: approve needs the owner's words while this stands: {risk[:90]}", 4)
@@ -403,11 +545,13 @@ def pane_title(name, text):
     `text` is `<name> Q<n>` or `<name> approve`. The subject is read from the child's surface file: it is
     data, so only printable characters, cut short. Anything unreadable gives `waits: <name>`."""
     fallback = f"waits: {name}"
-    m = re.fullmatch(re.escape(name) + r" (Q\d+|approve|merge \d+)\b.*", text.strip())
+    m = re.fullmatch(re.escape(name) + r" (Q\d+|approve|merge \d+|signoff)\b.*", text.strip())
     if not m or not re.fullmatch(r"[A-Za-z0-9._-]+", name):
         return fallback
     if m.group(1).startswith("merge "):
         return f"merge PR {m.group(1)[6:]}"
+    if m.group(1) == "signoff":
+        return f"sign-off {name}"[:TITLE_MAX]
     try:
         with open(os.path.join(SURFACES, name, "surface.txt"), encoding="utf-8", errors="replace") as f:
             lines = gate.surface_lines(f.read())
@@ -426,8 +570,25 @@ def pane_title(name, text):
     return title if len(title) <= TITLE_MAX else title[:TITLE_MAX - 1].rstrip() + "…"
 
 
+def record_signal(name, text, address):
+    """What the owner was shown, so an answer can quote the owner only for it (check_bound)."""
+    m = re.fullmatch(re.escape(name) + r" (Q\d+|approve|merge \d+|signoff)\b.*", text.strip())
+    if not m:
+        return False
+    os.makedirs(dispatch.HOME, exist_ok=True)
+    with open(SIGNALS, "a", encoding="utf-8") as f:
+        f.write(json.dumps({"ts": stamp(), "epoch": time.time(), "orchestrator": address, "session": session(),
+                            "name": name, "key": m.group(1)}) + "\n")
+    return True
+
+
 def cmd_signal(a):
-    mine(a.name, need_mode())
+    address = need_mode()
+    mine(a.name, address)
+    recorded = a.clear or record_signal(a.name, a.text, address)
+    if not recorded:
+        print(f"recorded no key: the text is not `{a.name} Q<n>`, `{a.name} approve`, `{a.name} merge <PR>` or "
+              f"`{a.name} signoff`, so no owner quote can answer it", file=sys.stderr)
     _, pane = agent(a.name)
     if pane:
         label = ["--clear-title"] if a.clear else ["--title", pane_title(a.name, a.text)]
@@ -485,6 +646,9 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     for name, fn in (("address", cmd_address), ("on", cmd_on), ("off", cmd_off), ("status", cmd_status)):
         sub.add_parser(name).set_defaults(fn=fn)
+    s = sub.add_parser("ended")
+    s.add_argument("--session", required=True)
+    s.set_defaults(fn=cmd_ended)
     s = sub.add_parser("adopt")
     s.add_argument("names", nargs="+")
     s.set_defaults(fn=cmd_adopt)
