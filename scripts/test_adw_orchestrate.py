@@ -801,6 +801,15 @@ class TestSurfaceShapes(Base):
         self.refused(4, "decide.txt is empty, but the surface shows Q1 Q2", *self.answer(SURFACE, " \n", ANSWERS))
         self.assertFalse(os.path.exists(self.audit()))
 
+    def test_with_an_empty_decide_file_only_the_owners_words_answer(self):
+        self.ok(*self.answer(SURFACE, "", 'Q1: no | owner "no"\nQ2: no | owner "no"\nverb: approve | default\n'))
+
+    def test_a_question_row_it_cannot_read_is_refused_not_dropped(self):
+        for row in ("  Q4 [u4] — Keep it? default: yes\n", "  **Q4** — Keep it? default: yes\n"):
+            surface = "Build done\n  Q1 — Log it? default: no\n" + row
+            self.refused(4, "a question row this cannot read",
+                         *self.answer(surface, "Q1 | ask knowledge\n", "Q1: no | repo x\nverb: approve | default\n"))
+
     def test_an_empty_decide_file_is_fine_when_no_question_is_shown(self):
         surface = "needs you  none\n\n⚠ spec criteria covered by no unit: none\n"
         self.ok(*self.answer(surface, "", "verb: approve | default\n"))
@@ -895,6 +904,18 @@ class TestQuietSignal(Base):
         self.ok("signal", "kid", "--text", "kid Q2", states={"kid": "idle"})  # another item is shown
         self.assertEqual(len(self.notices()), 2)
 
+    def test_a_changed_question_with_the_same_id_is_shown_again(self):
+        folder = os.path.join(self.home, "surfaces", "kid")
+        os.makedirs(folder)
+        path = os.path.join(folder, "surface.txt")
+        with open(path, "w") as f:
+            f.write("needs you  1\n  Q1 — Keep the log? default: yes\n")
+        self.ok("signal", "kid", "--text", "kid Q1", states={"kid": "idle"})
+        with open(path, "w") as f:
+            f.write("needs you  1\n  Q1 — Delete the log? default: no\n")
+        self.assertNotIn("not shown again", self.ok("signal", "kid", "--text", "kid Q1", states={"kid": "idle"}))
+        self.assertEqual(len(self.notices()), 2)
+
     def test_a_signal_older_than_an_hour_is_shown_again(self):
         self.signal("Q1", epoch=time.time() - 2 * 3600)
         self.assertNotIn("not shown again", self.ok("signal", "kid", "--text", "kid Q1", states={"kid": "idle"}))
@@ -933,10 +954,29 @@ class TestWaitForPR(Base):
         self.assertEqual(self.watch("OPEN"), "quiet")
         self.assertEqual(self.watch("MERGED"), "ready kid Org/App#12")
 
-    def test_a_closed_pr_is_reported_and_a_silent_github_is_no_ready(self):
+    def test_ready_and_unmerged_are_said_once_and_end_the_wait(self):
         self.ok("wait", "kid", "--until-merged", "Org/App#12")
-        self.assertEqual(self.watch("CLOSED"), "unmerged kid Org/App#12")
-        self.assertEqual(self.watch("MERGED", fail=True), "quiet")
+        self.assertEqual(self.watch("MERGED"), "ready kid Org/App#12")
+        self.assertEqual(self.last("kid")["until"], "")
+        self.assertEqual(self.watch("MERGED"), "quiet")
+        self.ok("wait", "kid", "--until-merged", "Org/App#13")
+        self.assertEqual(self.watch("CLOSED"), "unmerged kid Org/App#13")
+        self.assertEqual(self.watch("CLOSED"), "quiet")
+
+    def test_a_silent_github_is_no_ready_and_is_said_once_after_three_tries(self):
+        self.ok("wait", "kid", "--until-merged", "Org/App#12")
+        self.env["FAKE_GH_FAIL"] = "1"
+        self.assertEqual(self.ok("watch", "--timeout", "0", states={}), "quiet")
+        self.assertEqual(self.ok("watch", "--timeout", "0", states={}), "quiet")
+        self.assertEqual(self.ok("watch", "--timeout", "0", states={}), "unseen kid Org/App#12")
+        self.assertEqual(self.ok("watch", "--timeout", "0", states={}), "quiet")
+        self.assertEqual(self.last("kid")["unseen"], 3)  # no ledger row per poll past the third
+
+    def test_a_waiting_child_is_not_closed_and_a_closed_child_cannot_wait(self):
+        self.ok("wait", "kid", "--until-merged", "Org/App#12")
+        self.refused(4, "waits until Org/App#12 merges", "close", "kid", "--wait", "0", states={"kid": "idle"})
+        self.row("gone", orchestrator=self.me, status="closed", ref="r")
+        self.refused(4, "no pane is left", "wait", "gone", "--until-merged", "Org/App#12")
 
     def test_done_ends_the_wait(self):
         self.ok("wait", "kid", "--until-merged", "Org/App#12")

@@ -402,11 +402,11 @@ def cmd_status(a):
             continue
         status = r.get("status", "?")
         ref = r.get("ref", "")
-        if status == "dispatched" and live is not None:
+        if status in ("dispatched", "answered") and live is not None:
             if name not in live:
                 status, ref = "lost", r.get("brief", "")
             else:  # the pane is there: say whether it is working or waiting for someone
-                status = f"dispatched:{live[name].get('agent_status', 'unknown')}"
+                status = f"{status}:{live[name].get('agent_status', 'unknown')}"
         hours = int(age.total_seconds() // 3600)
         print(f"{name}@{r.get('repo', '?')}  {status}  {hours}h  {ref}".rstrip())
         shown += 1
