@@ -10,9 +10,14 @@ import sys
 import tempfile
 import time
 import unittest
+from importlib import util as _u
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "adw-orchestrate.py")
+
+_spec = _u.spec_from_file_location("adw_orchestrate", SCRIPT)
+orch = _u.module_from_spec(_spec)
+_spec.loader.exec_module(orch)
 
 FAKE_HERDR = r'''#!/usr/bin/env python3
 import json, os, sys
@@ -52,13 +57,13 @@ cut     independent: u1 · u2
 """
 
 DECIDE = """Q1 | ask owner
-Q2 | ask knowledge
+Q2 | decided: yes, run it
 Q3 | decided: starts empty
 """
 
 ANSWERS = """# answers
 Q1: no, hide it | owner "never delete patient text"
-Q2: yes | repo docs/testing.md
+Q2: yes | decided
 verb: approve | default
 """
 
@@ -325,14 +330,14 @@ class TestAnswer(Base):
         self.assertIn(self.me, text)
 
     def test_an_owner_question_needs_the_owners_words(self):
-        self.deny("Q1", answers=ANSWERS.replace('owner "never delete patient text"', "default").replace("no, hide it", "default"))
+        self.deny("Q1", answers=ANSWERS.replace('owner "never delete patient text"', "decided"))
 
     def test_an_unclassed_question_is_the_owners(self):
-        self.deny("Q2", decide=DECIDE.replace("Q2 | ask knowledge", "Q2 | ask"))
-        self.deny("Q2", decide=DECIDE.replace("Q2 | ask knowledge\n", ""))
+        self.deny("Q2", decide=DECIDE.replace("Q2 | decided: yes, run it", "Q2 | ask"))
+        self.deny("Q2", decide=DECIDE.replace("Q2 | decided: yes, run it\n", ""))
 
     def test_every_open_question_needs_an_answer(self):
-        self.deny("Q2", answers=ANSWERS.replace("Q2: yes | repo docs/testing.md\n", ""))
+        self.deny("Q2", answers=ANSWERS.replace("Q2: yes | decided\n", ""))
 
     def test_a_question_the_surface_counts_but_does_not_show_refuses(self):
         self.deny("needs you", surface=SURFACE.replace("needs you  2", "needs you  3"))
@@ -345,8 +350,8 @@ class TestAnswer(Base):
                     "verb: merge it now | owner \"x\"\n"):
             self.deny("", answers=ANSWERS + bad)
 
-    def test_default_as_a_source_means_the_default_was_taken(self):
-        self.deny("Q2", answers=ANSWERS.replace("repo docs/testing.md", "default"))
+    def test_default_and_repo_answer_no_question(self):
+        self.deny("answers no question", answers=ANSWERS.replace("Q2: yes | decided", "Q2: yes | default"))
 
     def test_approve_over_an_owner_risk_needs_the_owners_words(self):
         for line in ("⚠ owner: chat writes money records", "base    release/x", "extends  old · u1 merged",
@@ -404,6 +409,65 @@ else:
 '''
 
 
+ROUND6 = "Build done: two PRs wait\nneeds you  2\n  Q29 (u21, PR #41) \u2014 Close the old PR? default: close it\n" \
+         "  Q30 (u22, PR #42) - Close the second PR? default: close it\n"
+ROUND6_DECIDE = "Q29 | decided: close it, the new PR replaces it\nQ30 (u22) | decided: close it\n"
+THREE = "needs you  3\n  Q1 \u2014 a? default: x\n  Q2 \u2014 b? default: x\n  Q3 \u2014 c? default: x\n"
+MIXED = "Q1 | decided: close it\nQ2 | ask owner\nQ3 | ask knowledge\n"
+REST = 'Q2: x | owner "yes"\nQ3: y | owner "yes"\nverb: approve | default\n'
+
+
+class TestDecideReader(Base):
+    """F1: one reader, adw-gate's `decided()`. A `decided` row is the orchestrator's (source `decided`);
+    `ask`, `ask owner` and `ask knowledge` are the owner's; `repo` and `default` answer no question."""
+
+    def setUp(self):
+        super().setUp()
+        self.row("kid", orchestrator=self.me, child_address="uds:/tmp/cc-socks/5.sock")
+        self.turn_on()
+
+    answer, deny, audit = TestAnswer.answer, TestAnswer.deny, TestAnswer.audit
+
+    def test_decided_question_answered_by_decided_source(self):
+        self.ok(*self.answer("Q1: close | decided\n" + REST, THREE, MIXED))
+
+    def test_ask_knowledge_needs_the_owner(self):
+        self.deny("Q3", answers="Q1: close | decided\n" + REST.replace('Q3: y | owner "yes"', 'Q3: y | delegated "decide"'),
+                  surface=THREE, decide=MIXED)
+
+    def test_decided_source_refused_for_ask_owner(self):
+        self.deny("Q2 is not decided by the decide reply",
+                  answers="Q1: close | decided\n" + REST.replace('Q2: x | owner "yes"', "Q2: x | decided"),
+                  surface=THREE, decide=MIXED)
+
+    def test_decided_source_refused_for_an_omitted_id(self):
+        self.deny("Q3 is not decided by the decide reply",
+                  answers="Q1: close | decided\n" + REST.replace('Q3: y | owner "yes"', "Q3: y | decided"),
+                  surface=THREE, decide="Q1 | decided: close it\nQ2 | ask owner\n")
+
+    def test_a_decided_question_takes_no_delegation(self):
+        self.deny("Q1", answers='Q1: close | delegated "decide"\n' + REST, surface=THREE, decide=MIXED)
+
+    def test_repo_and_default_answer_no_question(self):
+        for src in ("repo docs/x.md", "default"):
+            self.deny("answers no question", answers=f"Q1: default | {src}\n" + REST, surface=THREE, decide=MIXED)
+
+    def test_decided_is_no_verb_source(self):
+        self.deny("decided answers only a question",
+                  answers="Q1: close | decided\n" + REST.replace("approve | default", "approve | decided"),
+                  surface=THREE, decide=MIXED)
+
+    def test_an_empty_decide_reply_is_named_first(self):
+        self.deny("decide.txt is empty", answers="Q1: close | decided\n" + REST, surface=THREE, decide="")
+
+    def test_mixed_reply_kinds(self):
+        lines = orch.gate.surface_lines("needs you  4\n  Q1 \u2014 a\n  Q2 \u2014 b\n  Q3 \u2014 c\n  Q4 \u2014 d\n")
+        self.assertEqual(orch.open_questions(lines, MIXED), {"Q1": "decided", "Q2": "owner", "Q3": "owner", "Q4": "ask"})
+
+    def test_round6_files_pass(self):
+        self.ok(*self.answer("Q29: close | decided\nQ30: close | decided\nverb: approve | default\n", ROUND6, ROUND6_DECIDE))
+
+
 class TestQuoteBinding(Base):
     """An owner quote answers only an escalation the owner was shown (B3); a delegation never answers an
     `ask owner` question, an owner risk or an owner verb (B4)."""
@@ -418,7 +482,7 @@ class TestQuoteBinding(Base):
                 "--decide", self.write("decide.txt", decide, bind=False),
                 "--answers", self.write("answers.md", answers, bind=False))
 
-    def lines(self, q1, q2="Q2: yes | repo docs/testing.md", verb="verb: approve | default"):
+    def lines(self, q1, q2="Q2: yes | decided", verb="verb: approve | default"):
         return "\n".join([q1, q2, verb]) + "\n"
 
     def test_a_shown_question_with_a_later_quote_passes(self):
@@ -472,7 +536,7 @@ class TestQuoteBinding(Base):
     def test_an_unclassed_question_still_needs_a_source_from_the_owner(self):
         self.signal("Q1")
         q1 = 'Q1: no | owner "no" @' + self.now()
-        self.refused(4, "Q2 is the owner's", *self.answer(self.lines(q1, q2="Q2: default | default"), decide="Q1 | ask owner\n"))
+        self.refused(4, "Q2 is not decided", *self.answer(self.lines(q1, q2="Q2: default | decided"), decide="Q1 | ask owner\n"))
 
     def test_a_delegation_does_not_approve_past_an_owner_risk(self):
         self.signal("Q1")
@@ -630,7 +694,7 @@ class TestMergeWord(Base):
 
     def test_a_merge_word_stands_alone(self):
         for bad in (self.WORD + 'verb: approve | default\n', self.WORD + 'verb: merge 13 | owner "merge"\n',
-                    self.WORD + "Q1: default | default\n"):
+                    self.WORD + "Q1: yes | decided\n"):
             self.refused(4, "stands alone", *self.word(bad))
         self.ok(*self.word(self.WORD + 'verb: note "after the nightly" | owner "after the nightly"\n'))
 
@@ -788,10 +852,10 @@ class TestSurfaceShapes(Base):
 
     def test_a_surface_with_no_needs_you_line_counts_its_questions(self):
         surface = "Build done: PR 1695 waits\n  Q16 — Keep the retry? default: yes\n  Q17 — Log it? default: no\n"
-        decide = "Q16 | ask knowledge\nQ17 | ask knowledge\n"
-        answers = "Q16: yes | repo docs/retry.md\nQ17: default | default\nverb: approve | default\n"
+        decide = "Q16 | decided: yes\nQ17 | decided: no\n"
+        answers = "Q16: yes | decided\nQ17: no | decided\nverb: approve | default\n"
         self.ok(*self.answer(surface, decide, answers))
-        self.refused(4, "Q17 has no answer", *self.answer(surface, decide, answers.replace("Q17: default | default\n", "")))
+        self.refused(4, "Q17 has no answer", *self.answer(surface, decide, answers.replace("Q17: no | decided\n", "")))
 
     def test_a_surface_with_no_needs_you_line_and_no_question_is_refused(self):
         self.refused(4, "no needs you line and shows no question",
@@ -808,11 +872,11 @@ class TestSurfaceShapes(Base):
         for row in ("  Q4 [u4] — Keep it? default: yes\n", "  **Q4** — Keep it? default: yes\n"):
             surface = "Build done\n  Q1 — Log it? default: no\n" + row
             self.refused(4, "a question row this cannot read",
-                         *self.answer(surface, "Q1 | ask knowledge\n", "Q1: no | repo x\nverb: approve | default\n"))
+                         *self.answer(surface, "Q1 | decided: no\n", "Q1: no | decided\nverb: approve | default\n"))
 
     def test_a_prose_line_that_starts_with_an_id_is_no_question_row(self):
         surface = "needs you  1\n  Q1 — Log it? default: no\nQ1 depends on the log table\nQ1: see above\n"
-        self.ok(*self.answer(surface, "Q1 | ask knowledge\n", "Q1: no | repo x\nverb: approve | default\n"))
+        self.ok(*self.answer(surface, "Q1 | decided: no\n", "Q1: no | decided\nverb: approve | default\n"))
 
     def test_an_empty_decide_file_is_fine_when_no_question_is_shown(self):
         surface = "needs you  none\n\n⚠ spec criteria covered by no unit: none\n"

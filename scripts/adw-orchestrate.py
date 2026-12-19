@@ -53,7 +53,7 @@ TITLE_MAX = 28  # the herdr sidebar cuts a long title
 SOCKS = os.environ.get("ADW_SOCKS_DIR") or "/tmp/cc-socks"
 
 ADDRESS = re.compile(r"^uds:\S+/(\d+)\.sock$")
-TAG = r"(?:\s*\([^()]*\))?"  # `(u4)`, `(procedures)`: a tag in brackets after a question's id
+TAG = gate.TAG  # `(u4)`, `(procedures)`: a tag in brackets after a question's id
 QUESTION = re.compile(r"^(Q\d+)" + TAG + r"\s*[—–-]")  # `Q1 — …`, `Q1 (u4) — …`, `Q12 (procedures) — …`
 # A line shaped like a question row (an id, maybe marks or a tag, then a dash) that QUESTION cannot read:
 # `Q4 [u4] —`, `**Q4** —`. A prose line that starts with an id (`Q2 depends on Q1`) is not one.
@@ -311,7 +311,7 @@ def cmd_seen(a):
 
 QUOTE = r'(?:"[^"]+"|“[^”]+”)'
 LINE = re.compile(r'^(Q\d+|verb):\s*(.+?)\s*\|\s*(owner\s+' + QUOTE + r'(?:\s+@\S+)?|delegated\s+' + QUOTE
-                  + r'|repo\s+\S+|default)$')
+                  + r'|repo\s+\S+|default|decided)$')
 OWNER_AT = re.compile(r'^owner\s+' + QUOTE + r'\s+@(\d{4}-\d\d-\d\dT\d\d:\d\dZ)$')
 OPEN_VERBS = re.compile(r'^(approve|specs only|merge hold|re-cut ".+")$')
 OWNER_VERBS = re.compile(r'^(merge auto|merge \d+|ok|note ".+")$')
@@ -342,6 +342,8 @@ def parse_answers(text):
             die(f"refused: {key}: an owner quote names when the owner typed it, after the question was shown: "
                 f'owner "<words>" @YYYY-MM-DDTHH:MMZ', 4)
         if key == "verb":
+            if source == "decided":
+                die("refused: decided answers only a question, never a verb", 4)
             if OWNER_VERBS.match(value):
                 if not source.startswith("owner"):
                     die(f"refused: `{value}` needs the owner's words", 4)
@@ -353,8 +355,9 @@ def parse_answers(text):
         else:
             if key in answers:
                 die(f"refused: {key} is answered twice", 4)
-            if source == "default" and value.lower() != "default":
-                die(f"refused: {key} says `{value}` but cites `default`", 4)
+            if source == "default" or source.startswith("repo"):
+                die(f"refused: {key}: the source `{source.split()[0]}` answers no question (repo and default never do); "
+                    f"a question the decide reply decided takes `decided`, any other the owner's words", 4)
             answers[key] = source
     if not verbs:
         die("refused: no verb line", 4)
@@ -429,9 +432,10 @@ def clear_merge_base(pr, base, profile, repo, row):
 
 
 def open_questions(lines, reply):
-    """{id: 'owner' | 'ask' | 'knowledge'}. `owner`: the decide reply says `ask` or `ask owner`, so only the
-    owner's own words answer it. `ask`: the decide reply does not list it: the owner's words, or the owner's
-    delegation. Only a line that says `knowledge` leaves the owner out."""
+    """{id: 'decided' | 'owner' | 'ask' | 'undecided'}, read only by adw-gate's `decided()`. `decided`: the
+    decide reply decided it, so the source `decided` (or the owner's words) answers it. `owner`: the reply
+    says `ask`, `ask owner` or `ask knowledge`, so only the owner's own words answer it. `ask`: the reply does
+    not list it: the owner's words, or the owner's delegation. `undecided`: the reply is empty."""
     head = [l for l in lines if l.startswith("needs you")]
     shown = [m.group(1) for l in lines for m in [QUESTION.match(l)] if m]
     for l in lines:  # a question row in a shape this cannot read is refused, never dropped
@@ -445,16 +449,9 @@ def open_questions(lines, reply):
         die("refused: the surface has no needs you line and shows no question", 4)
     if shown and not reply.strip():  # no decide pass ran: every question is the owner's, and only the owner's words answer it
         return {q: "undecided" for q in set(shown)}
-    said = {}
-    for line in gate.surface_lines(reply):
-        m = re.match(r"^\W*(Q\d+)" + TAG + r"\W*\|\s*ask(?:\s+(owner|knowledge))?\s*$",
-                     line.strip().strip("`").strip())
-        if m:
-            said.setdefault(m.group(1), set()).add(m.group(2) or "owner")
-    def who(q):
-        kinds = said.get(q, set())
-        return "owner" if "owner" in kinds else "knowledge" if kinds == {"knowledge"} else "ask"
-    return {q: who(q) for q in set(shown) | set(said)}
+    done, ask = gate.decided(reply)  # an id both asked and decided is asked
+    kind = {**{q: "decided" for q in done}, **{q: "owner" for q in ask}}
+    return {q: kind.get(q, "ask") for q in set(shown) | ask}
 
 
 def signal_key(value):
@@ -533,6 +530,7 @@ def cmd_answer(a):
     merging = bool(words)
     if merging:
         clear_merge_base(words[0], a.base, a.profile, a.repo, row)
+    questions = {}
     if not all(SIGNOFF_VERBS.match(v) for v in verbs):  # a sign-off page has no questions
         if not a.surface or not a.decide:
             die("--surface and --decide are needed to answer an approval surface")
@@ -545,14 +543,23 @@ def cmd_answer(a):
                 die(f"refused: decide.txt is empty, but the surface shows {' '.join(sorted(questions, key=lambda x: int(x[1:])))}: "
                     f"send the child \"adw orchestrator: run the decide pass, round <N>\" and answer its next round; "
                     f"when it comes back empty again, every question is the owner's (§4)", 4)
+            if answers[q] == "decided" and who != "decided":
+                die(f"refused: {q} is not decided by the decide reply: the source decided does not answer it", 4)
+            if who == "decided" and not (answers[q] == "decided" or answers[q].startswith("owner")):
+                die(f"refused: {q} is decided by the decide reply: answer it with the source decided, or with the "
+                    f"owner's words", 4)
             if who == "owner" and not answers[q].startswith("owner"):
-                die(f"refused: {q} is the owner's (the decide reply says ask owner), and the answer does not quote "
-                    f"the owner{': a delegation does not answer it' if answers[q].startswith('delegated') else ''}", 4)
+                die(f"refused: {q} is the owner's (the decide reply says ask, ask owner or ask knowledge), and the "
+                    f"answer does not quote the owner"
+                    f"{': a delegation does not answer it' if answers[q].startswith('delegated') else ''}", 4)
             if who == "ask" and not answers[q].startswith(("owner", "delegated")):
                 die(f"refused: {q} is the owner's, and the answer quotes neither the owner nor the owner's delegation", 4)
         if "approve" in verbs and not verbs["approve"].startswith("owner"):
             for risk in owner_risks(lines):
                 die(f"refused: approve needs the owner's words while this stands: {risk[:90]}", 4)
+    for q, source in answers.items():  # also an answer to an id the surface does not ask
+        if source == "decided" and questions.get(q) != "decided":
+            die(f"refused: {q} is not decided by the decide reply: the source decided does not answer it", 4)
     used = [int(m.group(1)) for f in (os.listdir(ANSWERS) if os.path.isdir(ANSWERS) else [])
             for m in [re.fullmatch(re.escape(a.name) + r"-(\d+)\.md", f)] if m]
     if a.round <= max(used, default=0):
