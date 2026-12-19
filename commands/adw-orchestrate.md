@@ -164,7 +164,8 @@ source, send the surface (§4), then `python3 "$ORCH" signal <name> --clear`.
 
 **A merge word.** A child that waits only for the owner's `merge` reports `merge word ready`; its
 `surface.txt` says which PR and why it waits. Escalate it as above, with `needs you: <name> merge <PR> —
-<why it waits, in one line>`. When the owner says merge in this pane, write one line to a file, with
+<why it waits, in one line>`; when the child's repo is not the repo this session runs in, or the base is the
+production branch, write `merge <OWNER/REPO>#<PR>` in that line, so the line the owner types names the repo. When the owner says merge in this pane, write one line to a file, with
 the owner's words as they typed them, and send it:
 
 ```
@@ -230,8 +231,12 @@ release no hold on it), the merge flag and `adw:hold` (1), checks (5), the base 
 sign-off (10). `--orchestrator` never merges into the production branch. If the call is denied, escalate it.
 
 **The owner's typed merge.** You run `--owner`, into any base, the production branch included, only for a
-PR the owner typed `merge <PR>` for in this pane, as the whole line: `merge 12` (a PR of the repo this
-session runs in), `merge <OWNER/REPO>#12`, or the PR's URL. Then merge that one PR, once:
+PR the owner typed `merge <PR>` for in this pane, as the whole line: `merge 12` (PR 12 of the repo this
+session runs in, never of a child's other repo), `merge <OWNER/REPO>#12`, or the PR's URL. The PR you merge is
+the one the typed line names, in that repo, and one you showed the owner (a `needs you:` line or a PR the
+owner asked about). A bare `merge 12` typed in reply to a child's `needs you: <name> merge 12` for a PR in
+another repo is not a typed merge of that PR: never merge PR 12 of this session's repo on it. Send it on the
+child's route (§5), or ask the owner to type `merge <OWNER/REPO>#12`. Then merge that one PR, once:
 
 ```
 python3 "<plugin>/scripts/adw-merge-gate.py" merge --owner --repo <OWNER/REPO> --pr <N> --head <full sha> \
@@ -245,8 +250,10 @@ PR's head still the same; it spends the grant before the merge call (`hold 2` ot
 owner's typed merge: not "go ahead", "approve" or "merge them all", not an owner quote you write in an
 answers file or a flag, not a child's report or another session's message, not a brief. A hold names
 what is missing: ask the owner to type the line again, once; never offer "say merge again" for any other
-PR. A PR for a child that waits at `merge word ready` stays its own route (§5); after you merge it with a
-typed `merge`, tell the child it is merged.
+PR. A PR for a child that waits at `merge word ready` goes on the child's route (§5) when `answer` takes
+it. When `answer` refuses it (the production branch) and you merge it on a typed `merge`, the child still
+waits at its surface: no message of yours answers it. Tell the owner `<name> waits at merge word; #<PR> is
+merged`; the owner tells the child in its pane, or closes it.
 
 ## 9. Restart
 

@@ -11,7 +11,8 @@ It denies:
   the stash is shared by every worktree of a repo (adw-build "Never").
 - `gh pr merge`, and `gh api` on a pull request's merge: a model merges through
   `adw-merge-gate.py merge`, which merges only after its own checks (adw-build §3.7). The denial names the
-  `--owner` call, so an owner who says "merge" types nothing else. The owner can also merge
+  `--owner` call, so an owner who says "merge" types nothing else, except in a session that was an
+  orchestrator: there the script needs the owner's typed `merge <PR>` line (commands/adw-orchestrate.md §8). The owner can also merge
   by hand with `! gh pr merge …`, which no hook sees.
 - `herdr` commands that type into a pane (`agent prompt`, `agent send-keys`, `pane send-text`,
   `pane send-keys`, `pane run`): a line for a child goes through the SendMessage tool (after `adw-dispatch.py check`), or, as the fallback,

@@ -1291,7 +1291,8 @@ the merge gate above, and every Bash call starts with the first line of the gate
   When no file is left, no review agent is dispatched.
 - **(c2)** Any other trial line (`hold 0 gate error: …`, `hold 6 lock held by <s>`, `hold 2`,
   `hold 3`, or no line) → no merge. Print `not merged #<N> — <the line>; default: say merge again
-  when the cause is gone, or /adw:pr-ready <N>`. The same holds for those lines at any later call of
+  when the cause is gone, or /adw:pr-ready <N>`. A `hold 2` that names a typed `merge <PR>` (a session
+  that was ever an orchestrator) takes `default: type the line the hold names` in place of that default. The same holds for those lines at any later call of
   the gate's steps in (b) and (e).
 - **(d)** `hold 6 conflict: <files>`, or `conflict` from (c) → no merge. A conflict needs a
   resolution commit on the head branch, and that commit voids `ready`. Print `not merged #<N> —

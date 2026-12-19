@@ -2436,7 +2436,7 @@ only. The owner asked why the orchestrator did not do it.
   orchestrator's to close) and two dispatches waited. A full tab now opens `runs 2`, `runs 3`, …; exit 6 is gone.
   Panes are found by agent name, so `close` and `watch` work across tabs.
 
-### 2026-12-18 — orchestrator safety: no production merge, quotes bound to what the owner saw, owner-only `on` (plugin version 2.9.0)
+### 2026-12-18 — orchestrator safety: production merges only on a typed `merge <PR>`, quotes bound to what the owner saw, owner-only `on` (plugin version 2.9.0)
 
 A new entry; nothing above is rewritten. An analysis of five orchestrator sessions found that the guards did not
 hold: 37 PRs merged into production branches with `adw-merge-gate.py merge --owner` on a blanket owner line,
@@ -2444,11 +2444,11 @@ owner quotes answered questions the owner was never shown, a delegation ("decide
 answer for always-owner items, and one session turned the mode on with no owner line. No harm came of it; the
 safety came from the model's judgment, not from the guards.
 
-- **An orchestrator never runs `--owner`.** `adw-merge-gate.py merge --owner` reads the mode file and refuses
+- **An orchestrator runs `--owner` only on the owner's typed `merge <PR>` (last bullet).** `adw-merge-gate.py merge --owner` reads the mode file and refuses
   (`hold 2`) a session that turned orchestrator mode on at any time, also after `off`, and an address whose mode
   row predates session ids. The gate mode, `--sub` and `--orchestrator` already refused the production branch, and
   `adw-guard.py` already denies a typed `gh pr merge` and a `gh api` merge in an ADW repo. So no merge into the
-  production branch is left to an orchestrator's model through ADW's tools. Still open: a plain `git push` to the
+  production branch is left to an orchestrator's model through ADW's tools without the owner's typed line. Still open: a plain `git push` to the
   production branch, the GitHub web page, a repo with no ADW profile (where the guard is a no-op), and a process
   that edits the mode file or writes a grant file. A standing grant ("merge all PRs" with a scope and an end time) was considered and left
   out: the owner did not ask for it.
@@ -2470,7 +2470,7 @@ safety came from the model's judgment, not from the guards.
   `off`, so a later session that reuses the pid does not inherit it. `adw-dispatch.py prompt` and `check` refuse
   a line that starts with `/adw:orchestrate`, so a dispatcher cannot type it into a child. Rows written before this
   version count as off.
-- **One exception: the owner's typed `merge <PR>`.** The owner asked for it on 2026-12-19: an orchestrator may
+- **One exception: the owner's typed `merge <PR>`.** The owner asked for it on 2026-12-18: an orchestrator may
   merge a PR, into the production branch too, only when the owner typed `merge <PR>` in that orchestrator session,
   and then only that PR. The UserPromptSubmit hook that grants `on` also sees a prompt whose whole line is
   `merge 12`, `merge #12`, `merge <owner>/<repo>#12` or the PR's URL, and writes a grant under

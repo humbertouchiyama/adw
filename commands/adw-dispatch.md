@@ -232,7 +232,8 @@ the approval surface, and send nothing it refuses. The harness labels the messag
 never the owner's, and it queues until the child reads it. **Keystroke fallback:** when SendMessage is
 not available, or answers that no session has that name, use
 `python3 "$DISPATCH" prompt "<child pane id>" "<the line>"` with the pane id `launch` printed (§6, the
-report says so). It types the line and submits it in one step, and it refuses the same lines: a gate verb in the
+report says so). It types the line and submits it in one step, and it refuses the same lines: a line that starts with
+`/adw:orchestrate` (only the owner turns that mode on, in the owner's own session), a gate verb in the
 form the surface takes it (`approve`, `specs only`, `re-cut "…"`, `depth u2 D3`, a bare `build`), a
 delegation (`you decide`), an answer by number (`1- …`, `Q3: no`), a bare
 `merge` or `merge #<N>` (the owner's merge consent, review-core §8), or a bare yes. A refused line is the owner's

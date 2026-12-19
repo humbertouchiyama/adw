@@ -122,6 +122,13 @@ class TestHook(unittest.TestCase):
         self.merge_prompt("merge 72")
         self.assertIsNone(self.merge_grants()["owner~repo#72"]["head"])
 
+    def test_a_hanging_gh_still_writes_a_grant_with_no_head(self):
+        self.fake_bin()
+        with open(os.path.join(self.tmp, "bin", "gh"), "w") as f:
+            f.write("#!/bin/sh\nsleep 30\n")
+        self.merge_prompt("merge 72")
+        self.assertIsNone(self.merge_grants()["owner~repo#72"]["head"])
+
     def test_a_merge_grant_belongs_to_its_session(self):
         self.fake_bin()
         self.merge_prompt("merge 72", sid="sess-2")

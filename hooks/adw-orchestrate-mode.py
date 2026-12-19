@@ -10,7 +10,7 @@
   bare number takes the GitHub repo of the session's folder), the PR, and its head read from GitHub now.
   `adw-merge-gate.py merge --owner` in an orchestrator session needs it, spends it once, within 30 minutes,
   for that repo, PR and head only (commands/adw-orchestrate.md §8). A grant it cannot fill (no repo, gh
-  fails) is written without a head, and the gate refuses it.
+  fails or times out) is written without a head, and the gate refuses it, saying so.
 - SessionEnd: runs `adw-orchestrate.py ended --session <id>`, so the mode of a session that ended is off,
   and a later session that reuses the pid does not inherit it.
 
@@ -37,7 +37,11 @@ def folder_repo(cwd):
     """OWNER/REPO of the GitHub `origin` of the session's folder, or None."""
     if not cwd:
         return None
-    p = subprocess.run(["git", "-C", cwd, "remote", "get-url", "origin"], capture_output=True, text=True, timeout=5)
+    try:
+        p = subprocess.run(["git", "-C", cwd, "remote", "get-url", "origin"], capture_output=True, text=True,
+                           timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
     m = REMOTE.search(p.stdout.strip()) if p.returncode == 0 else None
     return m.group(1) if m else None
 
@@ -48,10 +52,13 @@ def merge_grant(sid, m, cwd):
     repo = m.group(2) or m.group(4) or folder_repo(cwd)
     head = None
     if repo:
-        p = subprocess.run(["gh", "pr", "view", str(number), "--repo", repo, "--json", "headRefOid"],
-                           capture_output=True, text=True, timeout=8)
-        if p.returncode == 0:
-            head = json.loads(p.stdout).get("headRefOid")
+        try:  # a gh that fails or hangs still leaves a grant: the gate then names the missing head
+            p = subprocess.run(["gh", "pr", "view", str(number), "--repo", repo, "--json", "headRefOid"],
+                               capture_output=True, text=True, timeout=8)
+            if p.returncode == 0:
+                head = json.loads(p.stdout).get("headRefOid")
+        except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+            head = None
     folder = os.path.join(HOME, "merge-grants", sid)
     os.makedirs(folder, exist_ok=True)
     name = "%s#%d" % ((repo or "unknown").lower().replace("/", "~"), number)

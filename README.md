@@ -23,7 +23,7 @@ to no product. Repositories that run ADW enable it as a Claude Code plugin; they
 | `commands/adw-dispatch.md` | Hand an intent to a new herdr pane beside the caller, with a brief, a ledger row and an optional one-line reply. |
 | `scripts/adw-dispatch.py` | The mechanics of `adw-dispatch`: pane placement, the reply, the ledger, `check` (does this line answer the approval surface?), and `prompt`, the keystroke fallback, which types the owner's line into a child's pane and refuses one that could answer its approval surface. Run from `<plugin>/scripts/`. |
 | `commands/adw-orchestrate.md` | Orchestrator mode: the dispatching session answers its children's approval surfaces under a stated policy, sends the owner the rest, releases a walk or screenshot hold with a cause, and closes finished panes. |
-| `scripts/adw-orchestrate.py` | The mechanics of that mode: who owns which child, `answer` (which refuses what only the owner may say, and writes the audit file under `~/.claude/adw-dispatch/answers/`), and the pane duties. A guard against a slip, not a sandbox. |
+| `scripts/adw-orchestrate.py` | The mechanics of that mode: who owns which child, `on` (which needs the grant the owner's typed `/adw:orchestrate` writes, and holds the mode for that session only), `signal` (which records what the owner was shown, so `answer` takes an owner quote only for it), `answer` (which refuses what only the owner may say, and writes the audit file under `~/.claude/adw-dispatch/answers/`), and the pane duties. A guard against a slip, not a sandbox. |
 | `scripts/adw-state.py` | `/adw:build`'s per-PR state, by code: `boundary` evaluates §3's six progress conditions on a row log in `<git-common-dir>/adw-runs/<slug>/`, `evidence` writes one evidence-block row and checks the body it reads back, `label` adds a label and reads it back. Each prints one line the orchestrator acts on. |
 | `scripts/adw-cleanup.py` | `/adw:cleanup`'s worktree and branch buckets (its Phase 2 table) and their removal. It prints the plan and saves it, and `--execute` deletes only what that saved plan showed, after classifying again. §18's disposable state stays in `/adw:cleanup`'s prose: its commands are repo-specific. |
 | `scripts/adw-run-clean.py` | Removes what one `/adw:build` run left on disk (its worktrees, and the Xcode DerivedData they left) and nothing else. Run from `<plugin>/scripts/` at `adw-build` Phase 5. |
@@ -128,7 +128,7 @@ claude plugin install adw@adw --scope user
 
 A user-scope install loads ADW's skills and hooks in every repo on the machine. The guard hook (all its denials)
 does nothing in a repo with no ADW profile (`.claude/adw/profile/` or `.claude/repo-profile.md` in the session's
-directory or a parent), so `git stash` and `gh pr merge` stay allowed there. The session-start version check still runs everywhere. Update by hand with
+directory or a parent), so `git stash` and `gh pr merge` stay allowed there. The session-start version check still runs everywhere, and so does `adw-orchestrate-mode.py`: a prompt that is only `/adw:orchestrate` or `merge <PR>` writes a grant file under `~/.claude/adw-dispatch/` (for `merge <PR>`, after one `git` and one `gh` read). Update by hand with
 `claude plugin update adw@adw`.
 
 ## Installing it in a repo
