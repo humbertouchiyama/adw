@@ -12,6 +12,7 @@ An orchestrator's child opens in a `runs` tab; a full tab opens the next one (`r
 """
 import argparse
 import datetime
+import fcntl
 import json
 import os
 import re
@@ -65,17 +66,41 @@ def now():
     return datetime.datetime.now(datetime.timezone.utc)
 
 
-def append_row(row):
+def _open_locked():
+    """The ledger itself, open for append, under an exclusive lock that is released when it is closed."""
     os.makedirs(os.path.join(HOME, "briefs"), exist_ok=True)
-    line = json.dumps(row, ensure_ascii=False) + "\n"
-    # One O_APPEND write per row, so two panes cannot interleave a line.
     fd = os.open(LEDGER, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o644)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    return fd
+
+
+def _write_row(fd, row):
+    line = json.dumps(row, ensure_ascii=False) + "\n"
+    # A torn tail with no newline would swallow this row too. Start a fresh line.
+    size = os.fstat(fd).st_size
+    if size and os.pread(fd, 1, size - 1) != b"\n":
+        line = "\n" + line
+    os.write(fd, line.encode())  # one O_APPEND write per row, so two panes cannot interleave a line
+
+
+def append_row(row):
+    fd = _open_locked()
     try:
-        # A torn tail with no newline would swallow this row too. Start a fresh line.
-        size = os.fstat(fd).st_size
-        if size and os.pread(fd, 1, size - 1) != b"\n":
-            line = "\n" + line
-        os.write(fd, line.encode())
+        _write_row(fd, row)
+    finally:
+        os.close(fd)
+
+
+def update_rows(change):
+    """Read every name's last row and append what `change(last_by_name)` returns, under one lock on the
+    ledger: a child's `finish` and an orchestrator's adopt, answer or close cannot drop each other's
+    fields by copying a row the other has just replaced. `change` may refuse by exiting; nothing is written."""
+    fd = _open_locked()
+    try:
+        rows = change({r["name"]: r for r in read_rows()}) or []
+        for row in rows:
+            _write_row(fd, row)
+        return rows
     finally:
         os.close(fd)
 
@@ -351,13 +376,11 @@ def cmd_check(a):
 
 
 def cmd_finish(a):
-    last = None
-    for r in read_rows():
-        if r.get("name") == a.name:
-            last = r
-    if last is None:
-        die(f"no ledger row for {a.name}")
-    append_row(dict(last, ts=now().strftime("%Y-%m-%dT%H:%MZ"), status=a.status, ref=a.ref))
+    def change(last):
+        if a.name not in last:
+            die(f"no ledger row for {a.name}")
+        return [dict(last[a.name], ts=now().strftime("%Y-%m-%dT%H:%MZ"), status=a.status, ref=a.ref)]
+    update_rows(change)
     print(f"{a.name} {a.status}")
 
 
