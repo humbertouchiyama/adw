@@ -11,7 +11,7 @@ allow, writes the audit file, and does the pane duties.
   adopt <name…>                              take over children already dispatched
   seen <name> <address>                      record a child's address (the `from` of its report)
   answer <name> --round N --answers F [--surface F --decide F]   (a merge word also: --base B --profile P --repo O/R)
-  signal <name> (--text T | --clear)         mark the child's pane and notify the owner
+  signal <name> (--text T | --clear)         record what the owner is shown and notify the owner
   close <name> [--wait S]                    close a finished child's pane, once it has gone idle
   wait <name> (--until-merged O/R#N | --done)   hold a child until a PR merges; `watch` says when
   watch [--timeout S] [--ignore NAME]        wait for a child that sits at a dialog, or a PR a child waits for
@@ -49,7 +49,6 @@ SIGNALS = os.path.join(dispatch.HOME, "signals.jsonl")  # every escalation `sign
 GRANT_MAX_AGE = 30 * 60  # a typed /adw:orchestrate opens `on` for this many seconds, once
 ANSWERS = os.path.join(dispatch.HOME, "answers")
 SURFACES = os.path.join(dispatch.HOME, "surfaces")
-TITLE_MAX = 28  # the herdr sidebar cuts a long title
 SOCKS = os.environ.get("ADW_SOCKS_DIR") or "/tmp/cc-socks"
 
 ADDRESS = re.compile(r"^uds:\S+/(\d+)\.sock$")
@@ -585,36 +584,6 @@ def agent(name):
     return dispatch.dig(data, "result", "agent", "agent_status"), dispatch.dig(data, "result", "agent", "pane_id")
 
 
-def pane_title(name, text):
-    """What a waiting pane says: the question or the risk itself, so the owner can pick it out of a list.
-    `text` is `<name> Q<n>` or `<name> approve`. The subject is read from the child's surface file: it is
-    data, so only printable characters, cut short. Anything unreadable gives `waits: <name>`."""
-    fallback = f"waits: {name}"
-    m = re.fullmatch(re.escape(name) + r" (Q\d+|approve|merge \d+|signoff)\b.*", text.strip())
-    if not m or not re.fullmatch(r"[A-Za-z0-9._-]+", name):
-        return fallback
-    if m.group(1).startswith("merge "):
-        return f"merge PR {m.group(1)[6:]}"
-    if m.group(1) == "signoff":
-        return f"sign-off {name}"[:TITLE_MAX]
-    try:
-        with open(os.path.join(SURFACES, name, "surface.txt"), encoding="utf-8", errors="replace") as f:
-            lines = gate.surface_lines(f.read())
-    except OSError:
-        return fallback
-    key = m.group(1)
-    if key == "approve":
-        risk = next(owner_risks(lines), None)
-        subject = re.sub(r"^⚠\s*(owner:)?\s*", "", risk) if risk else None
-    else:
-        subject = next((q.group(1) for l in lines for q in [re.match(rf"^{key}{TAG}\s*[—–-]\s*(.+?)(?:\s+default:.*)?$", l)] if q), None)
-    subject = " ".join("".join(c for c in (subject or "") if c.isprintable()).split())
-    if not subject:
-        return fallback
-    title = f"{key} {subject}"
-    return title if len(title) <= TITLE_MAX else title[:TITLE_MAX - 1].rstrip() + "…"
-
-
 def signal_subject(name, key):
     """The question's row as the child's surface.txt shows it now, so a changed question is shown again."""
     if not key.startswith("Q"):
@@ -674,12 +643,9 @@ def cmd_signal(a):
     if not recorded:
         print(f"recorded no key: the text is not `{a.name} Q<n>`, `{a.name} approve`, `{a.name} merge <PR>` or "
               f"`{a.name} signoff`, so no owner quote can answer it", file=sys.stderr)
-    _, pane = agent(a.name)
-    if pane:
-        label = ["--clear-title"] if a.clear else ["--title", pane_title(a.name, a.text)]
-        dispatch.herdr("pane", "report-metadata", pane, "--source", "adw", *label)
     if a.clear:
         return print("cleared")
+    _, pane = agent(a.name)  # the pane keeps the name it was given at launch: the owner knows it by that name
     ok, _, raw = dispatch.herdr("notification", "show", f"adw: {a.name} waits for you", "--body", a.text)
     print("signalled" if pane else "signalled (no pane found)", end="")
     print("" if ok else f"; the notification failed: {raw[:120]}")
