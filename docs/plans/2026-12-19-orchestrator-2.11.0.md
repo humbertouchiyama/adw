@@ -17,7 +17,7 @@
 - Exit 4 = "refused, the message names what is the owner's"; exit 1/2 = errors. Keep that split.
 - Contract changes follow README "Changing the contract": review with `/reviewing-contract-prs <PR>`.
 - Decisions go to `docs/00-design.md` (§17 doc routing); README only if a line the owner types changes (none here).
-- F8 (one `dispatched` row) is dropped: the second row is `seen`'s, by design. Task 4 removes the `seen` turn, which removes that row in practice. Record this in the design doc's "Review changes".
+- F8 (one `dispatched` row) is dropped: the second row is `seen`'s, by design. Task 4 makes `seen` write no row for the recorded address, which removes that row in practice. Record this in the design doc's "Review changes".
 
 ## Review Focus
 
@@ -182,7 +182,7 @@ Use `--interval 0 --confirm 0 --timeout 5` so tests do not sleep.
 - Modify: `.claude-plugin/plugin.json` → `2.11.0`
 
 - [ ] **Step 1: Edit the contract.**
-  - §3: a `ready` report whose `from` equals the ledger's `child_address` needs no `seen`; subscribe only. Subscribe once per child per report (F5). An idle notice with nothing new: reply `—` and nothing else (F5).
+  - §3: `seen` still runs on a `ready` report as the `from` check, and writes no row when the `from` equals the ledger's `child_address`. Subscribe once per child per report (F5). An idle notice with nothing new: reply `—` and nothing else (F5).
   - §4: delete the **Draft** paragraph (F9). Answers file example gains `Q3: <answer> | decided`. Rule 8 reads: "A question the decide reply marks `ask`, `ask owner` or `ask knowledge` is the owner's. One it marks `decided` is yours: source `decided`. One it does not list is the owner's unless delegated." Add F4: "Never tell a child to leave decide.txt empty or to skip the decide pass; the only message about it is `adw orchestrator: run the decide pass, round <N>`."
   - §5: `signal` no longer titles the pane; remove the sentence "titles the pane with it (`Q2 Delete the log table?`), so the owner can pick the pane out of a list" and "the pane title keeps it in view".
   - §6: `watch` also closes finished children and prints `closed <name>`; it refuses a second watch and stops an older one.

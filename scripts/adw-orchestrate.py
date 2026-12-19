@@ -569,6 +569,9 @@ def cmd_answer(a):
             for risk in owner_risks(lines):
                 die(f"refused: approve needs the owner's words while this stands: {risk[:90]}", 4)
     for q, source in answers.items():  # also an answer to an id the surface does not ask
+        if source == "decided" and q not in questions:
+            die(f"refused: {q}: the surface shows no such question: the source decided answers only a question "
+                f"the surface shows", 4)
         if source == "decided" and questions.get(q) != "decided":
             die(f"refused: {q} is not decided by the decide reply: the source decided does not answer it", 4)
     used = [int(m.group(1)) for f in (os.listdir(ANSWERS) if os.path.isdir(ANSWERS) else [])
@@ -849,6 +852,7 @@ def watch(a, address):
     end = time.time() + a.timeout
     ignore = set(a.ignore)  # a name stays ignored only until its child leaves the dialog it was ignored at
     since, polled, idle = {}, {}, {}  # name: [first blocked sample, samples] · name: when GitHub was last asked · name: idle samples in a row
+    missed = {}  # name: failed `agent get` calls in a row for a closable child
 
     def keep(name, why):
         print(f"kept {name}: {why}", flush=True)
@@ -863,9 +867,12 @@ def watch(a, address):
         for name in list(idle):
             if name not in closing:
                 del idle[name]
+        for name in list(missed):
+            if name not in closing:
+                del missed[name]
         if not running and not waiting and not closing:
             return print("quiet")
-        now, changed = time.time(), False  # a child closed or kept: read the ledger again at once
+        now, changed, recheck = time.time(), False, False  # a child closed or kept: read the ledger again at once
         for name in sorted(waiting):
             if now - polled.get(name, -a.pr_interval) >= a.pr_interval:
                 polled[name] = now
@@ -883,10 +890,16 @@ def watch(a, address):
         for name in sorted(closing):
             status, _ = agent(name)
             if status in (None, "unknown"):
+                missed[name] = missed.get(name, 0) + 1
+                if missed[name] < 2:  # one failed `agent get` is no gone pane: ask again after a short wait
+                    idle[name], recheck = 0, True
+                    continue
                 keep(name, "its pane is gone")
                 idle.pop(name, None)
+                missed.pop(name, None)
                 changed = True
                 continue
+            missed.pop(name, None)
             idle[name] = idle.get(name, 0) + 1 if status in ("idle", "done") else 0
             if idle[name] < 2:
                 continue
@@ -918,7 +931,7 @@ def watch(a, address):
         if time.time() >= end:
             return print("quiet")
         if not changed:
-            time.sleep(a.interval)
+            time.sleep(min(a.interval, 1) if recheck else a.interval)
 
 
 def main(argv=None):

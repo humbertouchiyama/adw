@@ -198,7 +198,7 @@ GOES TO PRODUCTION WITH THE NEXT main MERGE
 | F3 | A merge ask exists only for the production branch; it prints the exact line, alone, in a code block, with `OWNER/REPO#N`, plus the production list (§7). | contract + board |
 | F4 | The orchestrator never tells a child to leave decide.txt empty; the only allowed message is "run the decide pass". | contract |
 | F5 | An idle notice with nothing new ends the turn with the text `—`; subscribe once per child per report. | contract |
-| F6 | `launch` records the child's address from its pane (no `seen` turn); the orchestrator skips the ListAgents check. | script |
+| F6 | `launch` records the child's address from its pane (`seen` stays as the `from` check and writes no row); the orchestrator skips the ListAgents check. | script |
 | F7 | `watch` refuses to start when another `watch` runs for the same address, and stops an older-version watcher of the same session; pid file per session. | script |
 | F8 | Dropped: the second row is `seen`'s; F6 removes it. | — |
 | F9 | Drop the draft agent from §4: F1, F2 and the store make the checks it was meant to make. | contract |

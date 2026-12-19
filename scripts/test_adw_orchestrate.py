@@ -34,6 +34,8 @@ if a[:2] == ["agent", "get"]:
         n = int(open(path).read()) if os.path.exists(path) else 0
         open(path, "w").write(str(n + 1))
         state = state[min(n, len(state) - 1)]
+    if state is None:  # a failed call in a sequence
+        print(json.dumps({"error": {"message": "socket busy"}})); sys.exit(1)
     print(json.dumps({"result": {"agent": {"agent_status": state, "pane_id": "w1:" + a[2]}}}))
 elif a[:2] == ["pane", "close"] and os.environ.get("FAKE_CLOSE_FAIL"):
     print(json.dumps({"error": {"message": "pane busy"}})); sys.exit(1)
@@ -462,6 +464,11 @@ class TestDecideReader(Base):
                   answers="Q1: close | decided\n" + REST.replace('Q3: y | owner "yes"', "Q3: y | decided"),
                   surface=THREE, decide="Q1 | decided: close it\nQ2 | ask owner\n")
 
+    def test_decided_source_refused_for_an_id_the_surface_does_not_show(self):
+        self.deny("Q9: the surface shows no such question",
+                  answers="Q1: close | decided\nQ9: x | decided\n" + REST, surface=THREE,
+                  decide=MIXED + "Q9 | decided: x\n")
+
     def test_a_decided_question_takes_no_delegation(self):
         self.deny("Q1", answers='Q1: close | delegated "decide"\n' + REST, surface=THREE, decide=MIXED)
 
@@ -797,6 +804,11 @@ class TestPanes(Base):
         self.assertEqual(out.splitlines(), ["kept kid: its pane is gone", "quiet"])
         self.assertNotIn("finished", self.last("kid"))
         self.assertEqual(self.ok("watch", "--timeout", "600", states={}), "quiet")  # said once
+
+    def test_one_failed_agent_get_keeps_no_child(self):
+        self.row("kid", orchestrator=self.me, status="done", ref="r", finished=1.0)
+        self.assertEqual(self.watch(states={"kid": [None, "idle", "idle"]}), ["closed kid", "quiet"])
+        self.assertNotIn("kept", self.last("kid"))
 
     def watch(self, timeout="5", states=None):
         return self.ok("watch", "--timeout", timeout, "--interval", "0", "--confirm", "0", states=states).splitlines()
