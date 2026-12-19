@@ -26,6 +26,8 @@ HOME = os.environ.get("ADW_DISPATCH_HOME") or os.path.expanduser("~/.claude/adw-
 LEDGER = os.path.join(HOME, "ledger.jsonl")
 STABLE = os.path.join(HOME, "adw-dispatch.py")  # the path every brief names
 STATUSES = ("dispatched", "done", "blocked", "failed")
+SOCKS = os.environ.get("ADW_SOCKS_DIR") or "/tmp/cc-socks"  # a Claude session's messaging socket: <pid>.sock
+ADDRESS_WAIT = 10  # seconds a launch looks for the child's socket
 MAX_AGE_DAYS = 7
 
 
@@ -194,6 +196,31 @@ def runs_slot(caller, repo_path):
     return None, pane
 
 
+def child_address(shell_pid):
+    """The messaging address of the first process under the pane's shell (the shell excluded, breadth
+    first) that has a socket, or None. One `ps` call per try: the child may not have opened it yet."""
+    try:
+        p = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True)
+    except OSError:
+        return None
+    kids = {}
+    for line in p.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+            kids.setdefault(int(parts[1]), []).append(int(parts[0]))
+    queue, seen = list(kids.get(shell_pid, [])), {shell_pid}
+    while queue:
+        pid = queue.pop(0)
+        if pid in seen:
+            continue
+        seen.add(pid)
+        path = os.path.join(SOCKS, "%d.sock" % pid)
+        if os.path.exists(path):
+            return "uds:" + path
+        queue.extend(kids.get(pid, []))
+    return None
+
+
 def cmd_launch(a):
     need_herdr()
     if a.orchestrator and not a.orchestrator.startswith("uds:"):
@@ -297,6 +324,19 @@ def cmd_launch(a):
         _, _, tail = herdr("pane", "read", pane, "--lines", "15")
         fail(f"the child in {pane} is `{status}`, not `working`. The pane is left open: "
              f"answer its prompt there, or close it. Last lines:\n{tail}")
+    if a.orchestrator:  # the child's address, so its first report needs no extra ledger row (`seen` only checks it)
+        deadline, found = time.time() + ADDRESS_WAIT, None
+        while True:
+            if isinstance(shell, bool) or not isinstance(shell, int):
+                ok, data, _ = herdr("pane", "process-info", "--pane", pane)
+                shell = dig(data, "result", "process_info", "shell_pid") if ok else None
+            if isinstance(shell, int) and not isinstance(shell, bool):
+                found = child_address(shell)
+            if found or time.time() >= deadline:
+                break
+            time.sleep(0.5)
+        if found:
+            row["child_address"] = found
     append_row(row)
     print(pane)
 
@@ -379,7 +419,10 @@ def cmd_finish(a):
     def change(last):
         if a.name not in last:
             die(f"no ledger row for {a.name}")
-        return [dict(last[a.name], ts=now().strftime("%Y-%m-%dT%H:%MZ"), status=a.status, ref=a.ref)]
+        # `finished` marks the row as the child's own end: an orchestrator's later row drops it, and only
+        # while it stands may `adw-orchestrate.py watch` close the pane.
+        return [dict(last[a.name], ts=now().strftime("%Y-%m-%dT%H:%MZ"), status=a.status, ref=a.ref,
+                     finished=time.time())]
     update_rows(change)
     print(f"{a.name} {a.status}")
 

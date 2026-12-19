@@ -10,15 +10,22 @@ import sys
 import tempfile
 import time
 import unittest
+from importlib import util as _u
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "adw-orchestrate.py")
+
+_spec = _u.spec_from_file_location("adw_orchestrate", SCRIPT)
+orch = _u.module_from_spec(_spec)
+_spec.loader.exec_module(orch)
 
 FAKE_HERDR = r'''#!/usr/bin/env python3
 import json, os, sys
 a = sys.argv[1:]
 with open(os.environ["FAKE_LOG"], "a") as f:
     f.write(json.dumps(a) + "\n")
+with open(os.environ["FAKE_LOG"] + ".times", "a") as f:
+    f.write(json.dumps([__import__("time").time(), a]) + "\n")
 if a[:2] == ["agent", "get"]:
     states = json.loads(os.environ.get("FAKE_STATES", "{}"))
     if a[2] not in states:
@@ -29,7 +36,11 @@ if a[:2] == ["agent", "get"]:
         n = int(open(path).read()) if os.path.exists(path) else 0
         open(path, "w").write(str(n + 1))
         state = state[min(n, len(state) - 1)]
+    if state is None:  # a failed call in a sequence
+        print(json.dumps({"error": {"message": "socket busy"}})); sys.exit(1)
     print(json.dumps({"result": {"agent": {"agent_status": state, "pane_id": "w1:" + a[2]}}}))
+elif a[:2] == ["pane", "close"] and os.environ.get("FAKE_CLOSE_FAIL"):
+    print(json.dumps({"error": {"message": "pane busy"}})); sys.exit(1)
 elif a[:2] == ["notification", "show"] and os.environ.get("FAKE_NOTIFY_FAIL"):
     print(json.dumps({"error": {"message": "no notifier"}})); sys.exit(1)
 else:
@@ -52,13 +63,13 @@ cut     independent: u1 · u2
 """
 
 DECIDE = """Q1 | ask owner
-Q2 | ask knowledge
+Q2 | decided: yes, run it
 Q3 | decided: starts empty
 """
 
 ANSWERS = """# answers
 Q1: no, hide it | owner "never delete patient text"
-Q2: yes | repo docs/testing.md
+Q2: yes | decided
 verb: approve | default
 """
 
@@ -281,6 +292,21 @@ class TestMode(Base):
         self.assertEqual(self.last("kid")["child_address"], "uds:/tmp/cc-socks/5.sock")
         self.refused(1, "address", "seen", "kid", "some-name")
 
+    def test_seen_twice_writes_one_row(self):
+        self.row("kid", orchestrator=self.me, child_address="uds:/tmp/cc-socks/5.sock")  # `launch` recorded it
+        self.turn_on()
+        count = lambda: sum(1 for l in open(os.path.join(self.home, "ledger.jsonl")) if json.loads(l)["name"] == "kid")
+        before = count()
+        self.assertIn("(already recorded)", self.ok("seen", "kid", "uds:/tmp/cc-socks/5.sock"))
+        self.assertIn("(already recorded)", self.ok("seen", "kid", "uds:/tmp/cc-socks/5.sock"))
+        self.assertEqual(count(), before)
+
+    def test_seen_refuses_another_address(self):
+        self.row("kid", orchestrator=self.me, child_address="uds:/tmp/cc-socks/5.sock")
+        self.turn_on()
+        self.refused(4, "recorded", "seen", "kid", "uds:/tmp/cc-socks/6.sock")
+        self.assertEqual(self.last("kid")["child_address"], "uds:/tmp/cc-socks/5.sock")
+
     def test_status_lists_only_my_children(self):
         self.row("kid", orchestrator=self.me)
         self.row("stranger")
@@ -325,14 +351,14 @@ class TestAnswer(Base):
         self.assertIn(self.me, text)
 
     def test_an_owner_question_needs_the_owners_words(self):
-        self.deny("Q1", answers=ANSWERS.replace('owner "never delete patient text"', "default").replace("no, hide it", "default"))
+        self.deny("Q1", answers=ANSWERS.replace('owner "never delete patient text"', "decided"))
 
     def test_an_unclassed_question_is_the_owners(self):
-        self.deny("Q2", decide=DECIDE.replace("Q2 | ask knowledge", "Q2 | ask"))
-        self.deny("Q2", decide=DECIDE.replace("Q2 | ask knowledge\n", ""))
+        self.deny("Q2", decide=DECIDE.replace("Q2 | decided: yes, run it", "Q2 | ask"))
+        self.deny("Q2", decide=DECIDE.replace("Q2 | decided: yes, run it\n", ""))
 
     def test_every_open_question_needs_an_answer(self):
-        self.deny("Q2", answers=ANSWERS.replace("Q2: yes | repo docs/testing.md\n", ""))
+        self.deny("Q2", answers=ANSWERS.replace("Q2: yes | decided\n", ""))
 
     def test_a_question_the_surface_counts_but_does_not_show_refuses(self):
         self.deny("needs you", surface=SURFACE.replace("needs you  2", "needs you  3"))
@@ -345,8 +371,8 @@ class TestAnswer(Base):
                     "verb: merge it now | owner \"x\"\n"):
             self.deny("", answers=ANSWERS + bad)
 
-    def test_default_as_a_source_means_the_default_was_taken(self):
-        self.deny("Q2", answers=ANSWERS.replace("repo docs/testing.md", "default"))
+    def test_default_and_repo_answer_no_question(self):
+        self.deny("answers no question", answers=ANSWERS.replace("Q2: yes | decided", "Q2: yes | default"))
 
     def test_approve_over_an_owner_risk_needs_the_owners_words(self):
         for line in ("⚠ owner: chat writes money records", "base    release/x", "extends  old · u1 merged",
@@ -404,6 +430,70 @@ else:
 '''
 
 
+ROUND6 = "Build done: two PRs wait\nneeds you  2\n  Q29 (u21, PR #41) \u2014 Close the old PR? default: close it\n" \
+         "  Q30 (u22, PR #42) - Close the second PR? default: close it\n"
+ROUND6_DECIDE = "Q29 | decided: close it, the new PR replaces it\nQ30 (u22) | decided: close it\n"
+THREE = "needs you  3\n  Q1 \u2014 a? default: x\n  Q2 \u2014 b? default: x\n  Q3 \u2014 c? default: x\n"
+MIXED = "Q1 | decided: close it\nQ2 | ask owner\nQ3 | ask knowledge\n"
+REST = 'Q2: x | owner "yes"\nQ3: y | owner "yes"\nverb: approve | default\n'
+
+
+class TestDecideReader(Base):
+    """F1: one reader, adw-gate's `decided()`. A `decided` row is the orchestrator's (source `decided`);
+    `ask`, `ask owner` and `ask knowledge` are the owner's; `repo` and `default` answer no question."""
+
+    def setUp(self):
+        super().setUp()
+        self.row("kid", orchestrator=self.me, child_address="uds:/tmp/cc-socks/5.sock")
+        self.turn_on()
+
+    answer, deny, audit = TestAnswer.answer, TestAnswer.deny, TestAnswer.audit
+
+    def test_decided_question_answered_by_decided_source(self):
+        self.ok(*self.answer("Q1: close | decided\n" + REST, THREE, MIXED))
+
+    def test_ask_knowledge_needs_the_owner(self):
+        self.deny("Q3", answers="Q1: close | decided\n" + REST.replace('Q3: y | owner "yes"', 'Q3: y | delegated "decide"'),
+                  surface=THREE, decide=MIXED)
+
+    def test_decided_source_refused_for_ask_owner(self):
+        self.deny("Q2 is not decided by the decide reply",
+                  answers="Q1: close | decided\n" + REST.replace('Q2: x | owner "yes"', "Q2: x | decided"),
+                  surface=THREE, decide=MIXED)
+
+    def test_decided_source_refused_for_an_omitted_id(self):
+        self.deny("Q3 is not decided by the decide reply",
+                  answers="Q1: close | decided\n" + REST.replace('Q3: y | owner "yes"', "Q3: y | decided"),
+                  surface=THREE, decide="Q1 | decided: close it\nQ2 | ask owner\n")
+
+    def test_decided_source_refused_for_an_id_the_surface_does_not_show(self):
+        self.deny("Q9: the surface shows no such question",
+                  answers="Q1: close | decided\nQ9: x | decided\n" + REST, surface=THREE,
+                  decide=MIXED + "Q9 | decided: x\n")
+
+    def test_a_decided_question_takes_no_delegation(self):
+        self.deny("Q1", answers='Q1: close | delegated "decide"\n' + REST, surface=THREE, decide=MIXED)
+
+    def test_repo_and_default_answer_no_question(self):
+        for src in ("repo docs/x.md", "default"):
+            self.deny("answers no question", answers=f"Q1: default | {src}\n" + REST, surface=THREE, decide=MIXED)
+
+    def test_decided_is_no_verb_source(self):
+        self.deny("decided answers only a question",
+                  answers="Q1: close | decided\n" + REST.replace("approve | default", "approve | decided"),
+                  surface=THREE, decide=MIXED)
+
+    def test_an_empty_decide_reply_is_named_first(self):
+        self.deny("decide.txt is empty", answers="Q1: close | decided\n" + REST, surface=THREE, decide="")
+
+    def test_mixed_reply_kinds(self):
+        lines = orch.gate.surface_lines("needs you  4\n  Q1 \u2014 a\n  Q2 \u2014 b\n  Q3 \u2014 c\n  Q4 \u2014 d\n")
+        self.assertEqual(orch.open_questions(lines, MIXED), {"Q1": "decided", "Q2": "owner", "Q3": "owner", "Q4": "ask"})
+
+    def test_round6_files_pass(self):
+        self.ok(*self.answer("Q29: close | decided\nQ30: close | decided\nverb: approve | default\n", ROUND6, ROUND6_DECIDE))
+
+
 class TestQuoteBinding(Base):
     """An owner quote answers only an escalation the owner was shown (B3); a delegation never answers an
     `ask owner` question, an owner risk or an owner verb (B4)."""
@@ -418,7 +508,7 @@ class TestQuoteBinding(Base):
                 "--decide", self.write("decide.txt", decide, bind=False),
                 "--answers", self.write("answers.md", answers, bind=False))
 
-    def lines(self, q1, q2="Q2: yes | repo docs/testing.md", verb="verb: approve | default"):
+    def lines(self, q1, q2="Q2: yes | decided", verb="verb: approve | default"):
         return "\n".join([q1, q2, verb]) + "\n"
 
     def test_a_shown_question_with_a_later_quote_passes(self):
@@ -472,7 +562,7 @@ class TestQuoteBinding(Base):
     def test_an_unclassed_question_still_needs_a_source_from_the_owner(self):
         self.signal("Q1")
         q1 = 'Q1: no | owner "no" @' + self.now()
-        self.refused(4, "Q2 is the owner's", *self.answer(self.lines(q1, q2="Q2: default | default"), decide="Q1 | ask owner\n"))
+        self.refused(4, "Q2 is not decided", *self.answer(self.lines(q1, q2="Q2: default | decided"), decide="Q1 | ask owner\n"))
 
     def test_a_delegation_does_not_approve_past_an_owner_risk(self):
         self.signal("Q1")
@@ -630,7 +720,7 @@ class TestMergeWord(Base):
 
     def test_a_merge_word_stands_alone(self):
         for bad in (self.WORD + 'verb: approve | default\n', self.WORD + 'verb: merge 13 | owner "merge"\n',
-                    self.WORD + "Q1: default | default\n"):
+                    self.WORD + "Q1: yes | decided\n"):
             self.refused(4, "stands alone", *self.word(bad))
         self.ok(*self.word(self.WORD + 'verb: note "after the nightly" | owner "after the nightly"\n'))
 
@@ -681,66 +771,18 @@ class TestPanes(Base):
         self.env["FAKE_NOTIFY_FAIL"] = "1"
         self.assertIn("notification failed", self.ok("signal", "kid", "--text", "kid Q1", states={"kid": "idle"}))
 
-    def surface(self, text, name="kid"):
-        folder = os.path.join(self.home, "surfaces", name)
-        os.makedirs(folder, exist_ok=True)
-        with open(os.path.join(folder, "surface.txt"), "w", encoding="utf-8") as f:
-            f.write(text)
-
-    def title(self, text, name="kid"):
-        self.ok("signal", name, "--text", text, states={name: "idle"})
-        meta = [c for c in self.herdr_calls() if c[:2] == ["pane", "report-metadata"]][-1]
-        return meta[meta.index("--title") + 1]
-
-    def test_signal_titles_the_pane_with_the_question(self):
+    def test_signal_notifies(self):
         self.row("kid", orchestrator=self.me)
-        self.surface("needs you  2\n  Q1 — Delete the log table? default: no\n  Q2 — Short or long? default: short\n")
-        self.assertEqual(self.title("kid Q1"), "Q1 Delete the log table?")
-        self.assertEqual(self.title("kid Q2"), "Q2 Short or long?")
-
-    def test_a_unit_tagged_question_is_titled_with_the_question(self):
-        self.row("kid", orchestrator=self.me)
-        self.surface("needs you  2\n  Q1 (u4) \u2014 Delete the log table? default: no\n  Q2 (u1) - Short or long? default: short\n")
-        self.assertEqual(self.title("kid Q1"), "Q1 Delete the log table?")
-        self.assertEqual(self.title("kid Q2"), "Q2 Short or long?")
-
-    def test_a_risk_row_with_column_padding_is_titled_with_one_space(self):
-        self.row("kid", orchestrator=self.me)
-        self.surface("needs you  none\nbase    develop \u2014 hotfix\n")
-        self.assertEqual(self.title("kid approve"), "approve base develop \u2014 hotf\u2026")
-
-    def test_signal_titles_an_item_9_pane_with_the_risk(self):
-        self.row("kid", orchestrator=self.me)
-        self.surface("needs you  none\n⚠ owner: chat writes money records\n")
-        self.assertEqual(self.title("kid approve"), "approve chat writes money r…")
-
-    def test_a_long_question_is_cut_and_a_title_has_only_printable_characters(self):
-        self.row("kid", orchestrator=self.me)
-        self.surface("needs you  1\n  Q1 — \x1b]0;boom\x07Delete everything in the stored chat history table? default: no\n")
-        title = self.title("kid Q1")
-        self.assertEqual(title, "Q1 ]0;boomDelete everything…")
-        self.assertLessEqual(len(title), 28)
-        self.assertTrue(title.isprintable())
-
-    def test_a_pane_that_waits_for_a_merge_is_titled_with_the_pull_request(self):
-        self.row("kid", orchestrator=self.me)
-        self.assertEqual(self.title("kid merge 1638"), "merge PR 1638")
-
-    def test_a_pane_with_no_readable_question_is_titled_with_the_child(self):
-        self.row("kid", orchestrator=self.me)
-        self.assertEqual(self.title("kid Q1"), "waits: kid")  # no surface file
-        self.surface("needs you  1\n  Q2 — Another question?\n")
-        self.assertEqual(self.title("kid Q1"), "waits: kid")  # no such question
-        self.assertEqual(self.title("kid q one"), "waits: kid")  # text not in the form
-
-    def test_signal_labels_the_pane_and_notifies(self):
-        self.row("kid", orchestrator=self.me)
-        self.ok("signal", "kid", "--text", "kid Q1 needs you", states={"kid": "idle"})
+        self.assertEqual(self.ok("signal", "kid", "--text", "kid Q1 needs you", states={"kid": "idle"}), "signalled")
         calls = self.herdr_calls()
-        self.assertTrue(any(c[:3] == ["pane", "report-metadata", "w1:kid"] and "waits: kid" in c for c in calls), calls)
         self.assertTrue(any(c[:2] == ["notification", "show"] and "kid Q1 needs you" in c for c in calls), calls)
-        self.ok("signal", "kid", "--clear", states={"kid": "idle"})
-        self.assertIn("--clear-title", self.herdr_calls()[-1])
+        self.assertEqual(self.ok("signal", "kid", "--text", "kid Q2", states={}), "signalled (no pane found)")
+
+    def test_signal_never_retitles_the_pane(self):
+        self.row("kid", orchestrator=self.me)
+        self.ok("signal", "kid", "--text", "kid Q1", states={"kid": "idle"})
+        self.assertEqual(self.ok("signal", "kid", "--clear", states={"kid": "idle"}), "cleared")
+        self.assertEqual([c for c in self.herdr_calls() if c[:2] == ["pane", "report-metadata"]], [])
 
     def test_watch_reports_a_blocked_child_once(self):
         self.row("kid", orchestrator=self.me)
@@ -757,8 +799,89 @@ class TestPanes(Base):
         self.assertEqual(out, "blocked kid")
 
     def test_watch_ends_at_once_when_no_child_is_left(self):
-        self.row("kid", orchestrator=self.me, status="done", ref="r")
-        self.assertEqual(self.ok("watch", "--timeout", "600", states={}), "quiet")
+        self.row("kid", orchestrator=self.me, status="done", ref="r", finished=1.0)
+        start = time.monotonic()
+        out = self.ok("watch", "--timeout", "600", states={})
+        self.assertLess(time.monotonic() - start, 5)
+        self.assertEqual(out.splitlines(), ["kept kid: its pane is gone", "quiet"])
+        self.assertNotIn("finished", self.last("kid"))
+        self.assertEqual(self.ok("watch", "--timeout", "600", states={}), "quiet")  # said once
+
+    def test_one_failed_agent_get_keeps_no_child(self):
+        self.row("kid", orchestrator=self.me, status="done", ref="r", finished=1.0)
+        self.assertEqual(self.watch(states={"kid": [None, "idle", "idle"]}), ["closed kid", "quiet"])
+        self.assertNotIn("kept", self.last("kid"))
+
+    def test_a_second_agent_get_waits_also_when_another_child_closed(self):
+        self.row("a", orchestrator=self.me, status="done", ref="r", finished=1.0)
+        self.row("b", orchestrator=self.me, status="done", ref="r", finished=1.0)
+        out = self.ok("watch", "--timeout", "10", "--interval", "1", "--confirm", "0",
+                      states={"a": "idle", "b": ["idle", None, None]}).splitlines()
+        self.assertEqual(out, ["closed a", "kept b: its pane is gone", "quiet"])
+        with open(self.env["FAKE_LOG"] + ".times") as f:
+            gets = [t for t, c in map(json.loads, f) if c == ["agent", "get", "b"]]
+        self.assertGreaterEqual(gets[2] - gets[1], 0.9, gets)  # the miss in a's close pass is asked again later
+
+    def watch(self, timeout="5", states=None):
+        return self.ok("watch", "--timeout", timeout, "--interval", "0", "--confirm", "0", states=states).splitlines()
+
+    def test_watch_closes_a_done_child_and_goes_on(self):
+        self.row("kid", orchestrator=self.me, status="done", ref="r", finished=1.0)
+        self.row("other", orchestrator=self.me)
+        out = self.watch(states={"kid": ["idle", "idle"], "other": ["working", "blocked", "blocked"]})
+        self.assertEqual(out, ["closed kid", "blocked other"])
+        self.assertEqual(self.closes(), [["pane", "close", "w1:kid"]])
+        self.assertEqual(self.last("kid")["status"], "closed")
+
+    def test_watch_waits_for_two_idle_samples(self):
+        self.row("kid", orchestrator=self.me, status="done", ref="r", finished=1.0)
+        self.assertEqual(self.watch(states={"kid": ["idle", "working", "idle", "idle"]}), ["closed kid", "quiet"])
+        calls = self.herdr_calls()
+        before = calls[:calls.index(["pane", "close", "w1:kid"])]
+        # four samples (idle, working, idle, idle), then the check close_child makes just before it closes
+        self.assertEqual(before.count(["agent", "get", "kid"]), 5)
+
+    def assert_kept(self, **row):
+        """No pane is closed: many samples, all idle."""
+        self.row("kid", **{"orchestrator": self.me, "status": "done", "ref": "r", "finished": 1.0, **row})
+        self.assertEqual(self.watch("3", states={"kid": "idle"}), ["quiet"])
+        self.assertEqual(self.closes(), [])
+
+    def test_watch_keeps_a_child_with_no_ref(self):
+        self.assert_kept(ref="")
+
+    def test_watch_keeps_a_child_whose_last_row_is_not_its_finish(self):
+        self.assert_kept(finished=None)
+
+    def test_watch_keeps_a_child_that_waits_for_the_owners_merge_word(self):
+        self.signal("merge 12")
+        self.assert_kept()
+
+    def test_watch_keeps_a_child_escalated_by_an_earlier_session(self):
+        self.signal("Q1", session="sess-0")  # the orchestrator's session before /clear
+        self.assert_kept()
+
+    def test_watch_keeps_a_child_whose_surface_is_newer_than_its_finish(self):
+        folder = os.path.join(self.home, "surfaces", "kid")
+        os.makedirs(folder)
+        open(os.path.join(folder, "surface.txt"), "w").close()  # mtime now, after finished=1.0
+        self.assert_kept()
+
+    def test_watch_keeps_a_child_answered_after_its_finish(self):
+        os.makedirs(os.path.join(self.home, "answers"))
+        open(os.path.join(self.home, "answers", "kid-1.md"), "w").close()
+        self.assert_kept()
+
+    def test_watch_survives_a_failed_close(self):
+        self.env["FAKE_CLOSE_FAIL"] = "1"
+        self.row("kid", orchestrator=self.me, status="done", ref="r", finished=1.0)
+        self.row("other", orchestrator=self.me)
+        out = self.watch(states={"kid": "idle", "other": ["working"] * 4 + ["blocked", "blocked"]})
+        self.assertEqual(len(out), 2, out)
+        self.assertTrue(out[0].startswith("kept kid: pane close"), out)
+        self.assertEqual(out[1], "blocked other")
+        self.assertIn("kept", self.last("kid"))
+        self.assertNotIn("finished", self.last("kid"))
 
     def test_watch_reports_a_lost_child(self):
         self.row("kid", orchestrator=self.me)
@@ -788,10 +911,10 @@ class TestSurfaceShapes(Base):
 
     def test_a_surface_with_no_needs_you_line_counts_its_questions(self):
         surface = "Build done: PR 1695 waits\n  Q16 — Keep the retry? default: yes\n  Q17 — Log it? default: no\n"
-        decide = "Q16 | ask knowledge\nQ17 | ask knowledge\n"
-        answers = "Q16: yes | repo docs/retry.md\nQ17: default | default\nverb: approve | default\n"
+        decide = "Q16 | decided: yes\nQ17 | decided: no\n"
+        answers = "Q16: yes | decided\nQ17: no | decided\nverb: approve | default\n"
         self.ok(*self.answer(surface, decide, answers))
-        self.refused(4, "Q17 has no answer", *self.answer(surface, decide, answers.replace("Q17: default | default\n", "")))
+        self.refused(4, "Q17 has no answer", *self.answer(surface, decide, answers.replace("Q17: no | decided\n", "")))
 
     def test_a_surface_with_no_needs_you_line_and_no_question_is_refused(self):
         self.refused(4, "no needs you line and shows no question",
@@ -808,11 +931,11 @@ class TestSurfaceShapes(Base):
         for row in ("  Q4 [u4] — Keep it? default: yes\n", "  **Q4** — Keep it? default: yes\n"):
             surface = "Build done\n  Q1 — Log it? default: no\n" + row
             self.refused(4, "a question row this cannot read",
-                         *self.answer(surface, "Q1 | ask knowledge\n", "Q1: no | repo x\nverb: approve | default\n"))
+                         *self.answer(surface, "Q1 | decided: no\n", "Q1: no | decided\nverb: approve | default\n"))
 
     def test_a_prose_line_that_starts_with_an_id_is_no_question_row(self):
         surface = "needs you  1\n  Q1 — Log it? default: no\nQ1 depends on the log table\nQ1: see above\n"
-        self.ok(*self.answer(surface, "Q1 | ask knowledge\n", "Q1: no | repo x\nverb: approve | default\n"))
+        self.ok(*self.answer(surface, "Q1 | decided: no\n", "Q1: no | decided\nverb: approve | default\n"))
 
     def test_an_empty_decide_file_is_fine_when_no_question_is_shown(self):
         surface = "needs you  none\n\n⚠ spec criteria covered by no unit: none\n"
@@ -982,6 +1105,23 @@ class TestWaitForPR(Base):
         self.row("gone", orchestrator=self.me, status="closed", ref="r")
         self.refused(4, "no pane is left", "wait", "gone", "--until-merged", "Org/App#12")
 
+    def test_watch_keeps_a_child_that_waits_for_a_pr(self):
+        self.row("kid", orchestrator=self.me, status="done", ref="r", finished=1.0, until="Org/App#3")
+        self.env["FAKE_GH_STATE"] = "OPEN"
+        self.assertEqual(self.ok("watch", "--timeout", "3", "--interval", "0", states={"kid": "idle"}), "quiet")
+        self.assertEqual([c for c in self.herdr_calls() if c[:2] == ["pane", "close"]], [])
+
+    def test_an_answer_or_a_released_wait_unmarks_the_finish(self):
+        self.row("kid", orchestrator=self.me, status="done", ref="r", finished=1.0,
+                 child_address="uds:/tmp/cc-socks/5.sock")
+        self.ok("answer", "kid", "--round", "1", "--answers", self.write("a.md", 'verb: ok | owner "ok"\n'))
+        self.assertNotIn("finished", self.last("kid"))
+        self.row("kid", orchestrator=self.me, status="done", ref="r", finished=time.time() + 5, until="Org/App#12")
+        self.assertEqual(self.watch("MERGED"), "ready kid Org/App#12")
+        self.assertNotIn("finished", self.last("kid"))
+        self.assertEqual(self.ok("watch", "--timeout", "3", "--interval", "0", states={"kid": "idle"}), "quiet")
+        self.assertEqual([c for c in self.herdr_calls() if c[:2] == ["pane", "close"]], [])
+
     def test_done_ends_the_wait(self):
         self.ok("wait", "kid", "--until-merged", "Org/App#12")
         self.ok("wait", "kid", "--done")
@@ -992,6 +1132,101 @@ class TestWaitForPR(Base):
         self.refused(2, "not OWNER/REPO#N", "wait", "kid", "--until-merged", "12")
         self.row("theirs", orchestrator="uds:/tmp/cc-socks/1.sock")
         self.refused(4, "not your child", "wait", "theirs", "--until-merged", "Org/App#12")
+
+
+
+class TestOneWatch(Base):
+    """F7: one watch per session. Every process these tests stop is a child of this test process: its
+    session address is this test's, so `claim_watch` never reaches another process of the machine."""
+
+    def setUp(self):
+        super().setUp()
+        self.turn_on()
+
+    def fake_watcher(self):
+        fake = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "adw-orchestrate.py", "watch"])
+        self.addCleanup(lambda: (fake.poll() is None and fake.kill(), fake.wait()))
+        time.sleep(0.2)  # ps shows its arguments once it runs
+        return fake
+
+    def record_path(self):
+        return os.path.join(self.home, "watch", "%d.json" % os.getpid())
+
+    def record_watch(self, pid, script, session):
+        os.makedirs(os.path.join(self.home, "watch"), exist_ok=True)
+        with open(self.record_path(), "w") as f:
+            json.dump({"pid": pid, "script": script, "session": session}, f)
+
+    def watch(self):
+        return self.ok("watch", "--timeout", "0", states={}).splitlines()
+
+    def test_second_watch_is_refused(self):
+        fake = self.fake_watcher()
+        self.record_watch(fake.pid, os.path.realpath(SCRIPT), "sess-1")
+        rc, out, err = self.run_cli("watch", "--timeout", "0")
+        self.assertEqual((rc, out), (0, "already %d" % fake.pid), err)
+        self.assertIsNone(fake.poll())
+
+    def test_older_version_watch_is_stopped(self):
+        fake = self.fake_watcher()
+        self.record_watch(fake.pid, "/old/scripts/adw-orchestrate.py", "sess-1")
+        out = self.watch()
+        self.assertEqual(out[0], "stopped an older watch (pid %d, another plugin path)" % fake.pid)
+        self.assertEqual(out[-1], "quiet")
+        fake.wait(5)
+
+    def test_other_session_watch_is_stopped(self):
+        fake = self.fake_watcher()
+        self.record_watch(fake.pid, os.path.realpath(SCRIPT), "sess-0")
+        out = self.watch()
+        self.assertEqual(out[0], "stopped an older watch (pid %d, another session)" % fake.pid)
+        self.assertEqual(out[-1], "quiet")
+        fake.wait(5)
+
+    def test_an_unrecorded_watch_of_this_session_is_stopped(self):
+        fake = self.fake_watcher()
+        out = self.watch()
+        self.assertEqual(out, ["stopped an older watch (pid %d, unrecorded)" % fake.pid, "quiet"])
+        fake.wait(5)
+
+    def test_a_dead_or_foreign_pid_is_ignored(self):
+        dead = subprocess.Popen([sys.executable, "-c", "pass"])
+        dead.wait()
+        self.record_watch(dead.pid, os.path.realpath(SCRIPT), "sess-1")
+        self.assertEqual(self.watch(), ["quiet"])
+        sleeper = subprocess.Popen(["sleep", "30"])
+        self.addCleanup(lambda: (sleeper.kill(), sleeper.wait()))
+        self.record_watch(sleeper.pid, os.path.realpath(SCRIPT), "sess-1")
+        self.assertEqual(self.watch(), ["quiet"])
+        self.assertIsNone(sleeper.poll())
+
+    def test_python_app_counts_as_python(self):
+        for cmd in ("/Applications/X/Python.app/Contents/MacOS/Python /p/adw-orchestrate.py watch --timeout 5",
+                    "/usr/bin/python3 /p/adw-orchestrate.py watch"):
+            self.assertTrue(orch.is_watch_command(cmd), cmd)
+        for cmd in ("zsh -c python3 /p/adw-orchestrate.py watch", "sleep 30", "/usr/bin/python3 /p/adw-orchestrate.py status",
+                    "/usr/bin/python3 /p/adw-orchestrate.py", ""):
+            self.assertFalse(orch.is_watch_command(cmd), cmd)
+
+    def test_watch_removes_its_file(self):
+        self.assertEqual(self.watch(), ["quiet"])
+        self.assertFalse(os.path.exists(self.record_path()))
+
+    def test_a_running_watch_holds_its_file(self):
+        self.row("kid", orchestrator=self.me)  # a running child keeps it watching
+        p = subprocess.Popen([sys.executable, SCRIPT, "watch", "--timeout", "30", "--interval", "1"],
+                             env=dict(self.env, FAKE_STATES=json.dumps({"kid": "working"})), stdout=subprocess.PIPE,
+                             text=True)
+        self.addCleanup(lambda: (p.poll() is None and p.kill(), p.wait()))
+        deadline = time.time() + 10
+        while not os.path.exists(self.record_path()) and time.time() < deadline:
+            time.sleep(0.1)
+        with open(self.record_path()) as f:
+            self.assertEqual(json.load(f)["pid"], p.pid)
+        self.assertEqual(self.ok("watch", "--timeout", "0", states={}), "already %d" % p.pid)
+        p.terminate()
+        p.wait(5)
+        self.assertFalse(os.path.exists(self.record_path()))  # SIGTERM still releases the record
 
 
 if __name__ == "__main__":

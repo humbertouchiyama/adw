@@ -63,6 +63,18 @@ else:
     out({"result": {"type": "ok"}})
 '''
 
+# `ps -A -o pid=,ppid=`: prints FAKE_PS. With FAKE_PS_EMPTY_FIRST its first call prints nothing (the child
+# has not opened its socket yet). Every call is counted in FAKE_LOG + ".ps".
+FAKE_PS = r'''#!/usr/bin/env python3
+import os, sys
+mark = os.environ["FAKE_LOG"] + ".ps"
+n = int(open(mark).read()) if os.path.exists(mark) else 0
+open(mark, "w").write(str(n + 1))
+if os.environ.get("FAKE_PS_EMPTY_FIRST") and n == 0:
+    sys.exit(0)
+sys.stdout.write(os.environ.get("FAKE_PS", ""))
+'''
+
 # The script waits for the shell and the agent with time.sleep. It runs here on a virtual clock:
 # the suite does not pay those seconds, and every wait loop still ends.
 RUNNER = r'''
@@ -89,6 +101,12 @@ class Base(unittest.TestCase):
         with open(fake, "w") as f:
             f.write(FAKE_HERDR)
         os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
+        ps = os.path.join(self.bin, "ps")
+        with open(ps, "w") as f:
+            f.write(FAKE_PS)
+        os.chmod(ps, os.stat(ps).st_mode | stat.S_IEXEC)
+        self.socks = os.path.join(self.tmp, "socks")
+        os.mkdir(self.socks)
         self.log = os.path.join(self.tmp, "calls.log")
         self.home = os.path.join(self.tmp, "home")
         self.repo = os.path.join(self.tmp, "AXC MED", "Plantoes-app")  # a space, on purpose
@@ -98,9 +116,9 @@ class Base(unittest.TestCase):
             f.write("From: a@b\n")
         self.env = dict(
             os.environ, PATH=self.bin + os.pathsep + os.environ["PATH"], HERDR_ENV="1",
-            HERDR_PANE_ID="w8:p7", FAKE_LOG=self.log, ADW_DISPATCH_HOME=self.home)
+            HERDR_PANE_ID="w8:p7", FAKE_LOG=self.log, ADW_DISPATCH_HOME=self.home, ADW_SOCKS_DIR=self.socks)
         for k in ("FAKE_AGENTS", "FAKE_SPLIT_FAIL", "FAKE_STATUS", "FAKE_SEND_FAIL", "FAKE_FAIL",
-                  "FAKE_FG", "FAKE_READ_EMPTY", "FAKE_RUNS"):
+                  "FAKE_FG", "FAKE_READ_EMPTY", "FAKE_RUNS", "FAKE_PS", "FAKE_PS_EMPTY_FIRST"):
             self.env.pop(k, None)
 
     def run_cli(self, *args, **env):
@@ -112,6 +130,15 @@ class Base(unittest.TestCase):
             return []
         with open(self.log) as f:
             return [json.loads(l) for l in f]
+
+    def ps_calls(self):
+        mark = self.log + ".ps"
+        return int(open(mark).read()) if os.path.exists(mark) else 0
+
+    def sock(self, pid):
+        path = os.path.join(self.socks, "%d.sock" % pid)
+        open(path, "w").close()
+        return "uds:" + path
 
     def rows(self):
         p = os.path.join(self.home, "ledger.jsonl")
@@ -182,6 +209,34 @@ class OrchestratedLaunch(Base):
         create = self.of(["tab", "create"])[0]
         self.assertEqual(create[create.index("--label") + 1], "runs 3")
 
+    TREE = "400 1\n401 400\n402 401\n399 1\n"  # the pane's shell is 400 (fake herdr); 402 is its claude
+
+    def test_launch_records_the_child_socket(self):
+        address = self.sock(402)
+        self.sock(399)  # not under the shell
+        r = self.orchestrated(FAKE_PS=self.TREE)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.rows()[0]["child_address"], address)
+
+    def test_launch_reads_ps_again(self):
+        address = self.sock(402)
+        r = self.orchestrated(FAKE_PS=self.TREE, FAKE_PS_EMPTY_FIRST="1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.rows()[0]["child_address"], address)
+        self.assertEqual(self.ps_calls(), 2)
+
+    def test_launch_without_a_socket_records_none(self):
+        r = self.orchestrated(FAKE_PS=self.TREE)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("child_address", self.rows()[0])
+        self.assertGreater(self.ps_calls(), 1)  # it looked again until its deadline
+
+    def test_the_shell_itself_is_no_child(self):
+        self.sock(400)
+        r = self.orchestrated(FAKE_PS=self.TREE)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("child_address", self.rows()[0])
+
     def test_a_bad_orchestrator_address_is_refused(self):
         r = self.launch("--orchestrator", "some-name")
         self.assertEqual(r.returncode, 1, r.stderr)
@@ -194,6 +249,13 @@ class OrchestratedLaunch(Base):
 
 
 class Launch(Base):
+    def test_a_plain_launch_looks_for_no_address(self):
+        self.sock(402)
+        r = self.launch(FAKE_PS="400 1\n401 400\n402 401\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("child_address", self.rows()[0])
+        self.assertEqual(self.ps_calls(), 0)
+
     def test_splits_beside_the_caller_pane_by_id_never_by_focus(self):
         r = self.launch()
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -487,6 +549,13 @@ class FinishAndStatus(Base):
         self.assertEqual([x["status"] for x in rows], ["dispatched", "done"])
         self.assertEqual(rows[1]["ref"], "https://github.com/o/r/pull/9")
         self.assertEqual(rows[1]["brief"], self.brief)
+
+    def test_finish_marks_the_row(self):
+        self.launch()
+        self.assertEqual(self.run_cli("finish", "fix-sse", "done", "r").returncode, 0)
+        rows = self.rows()
+        self.assertNotIn("finished", rows[0])
+        self.assertIsInstance(rows[1]["finished"], float)
 
     def test_finish_works_outside_herdr(self):
         self.launch()

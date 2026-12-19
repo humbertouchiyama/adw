@@ -9,9 +9,9 @@ allow, writes the audit file, and does the pane duties.
   on | off | status                          the mode, and this orchestrator's children
   ended --session ID                         the SessionEnd hook: that session's mode goes off
   adopt <name…>                              take over children already dispatched
-  seen <name> <address>                      record a child's address (the `from` of its report)
+  seen <name> <address>                      record a child's address (the `from` of its report), or check it
   answer <name> --round N --answers F [--surface F --decide F]   (a merge word also: --base B --profile P --repo O/R)
-  signal <name> (--text T | --clear)         mark the child's pane and notify the owner
+  signal <name> (--text T | --clear)         record what the owner is shown and notify the owner
   close <name> [--wait S]                    close a finished child's pane, once it has gone idle
   wait <name> (--until-merged O/R#N | --done)   hold a child until a PR merges; `watch` says when
   watch [--timeout S] [--ignore NAME]        wait for a child that sits at a dialog, or a PR a child waits for
@@ -25,6 +25,7 @@ import importlib.util
 import json
 import os
 import re
+import signal as signals
 import subprocess
 import sys
 import time
@@ -49,11 +50,11 @@ SIGNALS = os.path.join(dispatch.HOME, "signals.jsonl")  # every escalation `sign
 GRANT_MAX_AGE = 30 * 60  # a typed /adw:orchestrate opens `on` for this many seconds, once
 ANSWERS = os.path.join(dispatch.HOME, "answers")
 SURFACES = os.path.join(dispatch.HOME, "surfaces")
-TITLE_MAX = 28  # the herdr sidebar cuts a long title
+WATCHES = os.path.join(dispatch.HOME, "watch")  # <address pid>.json: the one watch of that session
 SOCKS = os.environ.get("ADW_SOCKS_DIR") or "/tmp/cc-socks"
 
 ADDRESS = re.compile(r"^uds:\S+/(\d+)\.sock$")
-TAG = r"(?:\s*\([^()]*\))?"  # `(u4)`, `(procedures)`: a tag in brackets after a question's id
+TAG = gate.TAG  # `(u4)`, `(procedures)`: a tag in brackets after a question's id
 QUESTION = re.compile(r"^(Q\d+)" + TAG + r"\s*[—–-]")  # `Q1 — …`, `Q1 (u4) — …`, `Q12 (procedures) — …`
 # A line shaped like a question row (an id, maybe marks or a tag, then a dash) that QUESTION cannot read:
 # `Q4 [u4] —`, `**Q4** —`. A prose line that starts with an id (`Q2 depends on Q1`) is not one.
@@ -206,7 +207,9 @@ def mine(name, address):
 
 def record(name, address, **changes):
     """Append the child's last row with `changes`, under the ledger lock, while it is still this
-    orchestrator's: a `finish` the child writes at the same moment is never dropped."""
+    orchestrator's: a `finish` the child writes at the same moment is never dropped. Every row written here
+    drops the child's `finished` mark: it stands only while the child's own `finish` is the last row, and
+    only then may `watch` close the pane."""
     def change(last):
         row = last.get(name)
         if row is None:
@@ -214,6 +217,7 @@ def record(name, address, **changes):
         if row.get("orchestrator") != address:
             die(f"{name} is not your child (adopt it first)", 4)
         new = dict(row, ts=stamp(), **changes)
+        new.pop("finished", None)
         if row.get("status") in ("done", "failed") and changes.get("status") == "answered":
             new["status"] = row["status"]  # the child's own end wins over an answer sent beside it
         return [new]
@@ -276,7 +280,8 @@ def cmd_adopt(a):
             holder = rows[name].get("orchestrator")
             if holder and holder != address and holder_on(holder):
                 die(f"{name} already has a live orchestrator ({holder})", 4)
-        return [dict(rows[name], ts=stamp(), orchestrator=address, child_address="") for name in a.names]
+        return [{**{k: v for k, v in rows[name].items() if k != "finished"}, "ts": stamp(), "orchestrator": address,
+                 "child_address": ""} for name in a.names]  # an adopted child is told to report: never closed by watch
     rows = {r["name"]: r for r in dispatch.update_rows(change)}
     for name in a.names:
         folder = os.path.join(dispatch.HOME, "surfaces", name)
@@ -300,9 +305,15 @@ def cmd_adopt(a):
 
 def cmd_seen(a):
     address = need_mode()
-    mine(a.name, address)
+    row = mine(a.name, address)
     if not ADDRESS.match(a.address) or a.address == address:
         die(f"not a child's address: {a.address} (take the `from` of its report)")
+    recorded = row.get("child_address") or ""
+    if recorded == a.address:  # `launch` recorded it: this is only the `from` check, and writes no row
+        return print(f"{a.name} {a.address} (already recorded)")
+    if recorded:
+        die(f"refused: {a.name}'s address was recorded as {recorded}; a report from {a.address} is not its "
+            f"child's", 4)
     record(a.name, address, child_address=a.address)
     print(f"{a.name} {a.address}")
 
@@ -311,7 +322,7 @@ def cmd_seen(a):
 
 QUOTE = r'(?:"[^"]+"|“[^”]+”)'
 LINE = re.compile(r'^(Q\d+|verb):\s*(.+?)\s*\|\s*(owner\s+' + QUOTE + r'(?:\s+@\S+)?|delegated\s+' + QUOTE
-                  + r'|repo\s+\S+|default)$')
+                  + r'|repo\s+\S+|default|decided)$')
 OWNER_AT = re.compile(r'^owner\s+' + QUOTE + r'\s+@(\d{4}-\d\d-\d\dT\d\d:\d\dZ)$')
 OPEN_VERBS = re.compile(r'^(approve|specs only|merge hold|re-cut ".+")$')
 OWNER_VERBS = re.compile(r'^(merge auto|merge \d+|ok|note ".+")$')
@@ -342,6 +353,8 @@ def parse_answers(text):
             die(f"refused: {key}: an owner quote names when the owner typed it, after the question was shown: "
                 f'owner "<words>" @YYYY-MM-DDTHH:MMZ', 4)
         if key == "verb":
+            if source == "decided":
+                die("refused: decided answers only a question, never a verb", 4)
             if OWNER_VERBS.match(value):
                 if not source.startswith("owner"):
                     die(f"refused: `{value}` needs the owner's words", 4)
@@ -353,8 +366,9 @@ def parse_answers(text):
         else:
             if key in answers:
                 die(f"refused: {key} is answered twice", 4)
-            if source == "default" and value.lower() != "default":
-                die(f"refused: {key} says `{value}` but cites `default`", 4)
+            if source == "default" or source.startswith("repo"):
+                die(f"refused: {key}: the source `{source.split()[0]}` answers no question (repo and default never do); "
+                    f"a question the decide reply decided takes `decided`, any other the owner's words", 4)
             answers[key] = source
     if not verbs:
         die("refused: no verb line", 4)
@@ -429,9 +443,10 @@ def clear_merge_base(pr, base, profile, repo, row):
 
 
 def open_questions(lines, reply):
-    """{id: 'owner' | 'ask' | 'knowledge'}. `owner`: the decide reply says `ask` or `ask owner`, so only the
-    owner's own words answer it. `ask`: the decide reply does not list it: the owner's words, or the owner's
-    delegation. Only a line that says `knowledge` leaves the owner out."""
+    """{id: 'decided' | 'owner' | 'ask' | 'undecided'}, read only by adw-gate's `decided()`. `decided`: the
+    decide reply decided it, so the source `decided` (or the owner's words) answers it. `owner`: the reply
+    says `ask`, `ask owner` or `ask knowledge`, so only the owner's own words answer it. `ask`: the reply does
+    not list it: the owner's words, or the owner's delegation. `undecided`: the reply is empty."""
     head = [l for l in lines if l.startswith("needs you")]
     shown = [m.group(1) for l in lines for m in [QUESTION.match(l)] if m]
     for l in lines:  # a question row in a shape this cannot read is refused, never dropped
@@ -445,16 +460,9 @@ def open_questions(lines, reply):
         die("refused: the surface has no needs you line and shows no question", 4)
     if shown and not reply.strip():  # no decide pass ran: every question is the owner's, and only the owner's words answer it
         return {q: "undecided" for q in set(shown)}
-    said = {}
-    for line in gate.surface_lines(reply):
-        m = re.match(r"^\W*(Q\d+)" + TAG + r"\W*\|\s*ask(?:\s+(owner|knowledge))?\s*$",
-                     line.strip().strip("`").strip())
-        if m:
-            said.setdefault(m.group(1), set()).add(m.group(2) or "owner")
-    def who(q):
-        kinds = said.get(q, set())
-        return "owner" if "owner" in kinds else "knowledge" if kinds == {"knowledge"} else "ask"
-    return {q: who(q) for q in set(shown) | set(said)}
+    done, ask = gate.decided(reply)  # an id both asked and decided is asked
+    kind = {**{q: "decided" for q in done}, **{q: "owner" for q in ask}}
+    return {q: kind.get(q, "ask") for q in set(shown) | ask}
 
 
 def signal_key(value):
@@ -533,6 +541,7 @@ def cmd_answer(a):
     merging = bool(words)
     if merging:
         clear_merge_base(words[0], a.base, a.profile, a.repo, row)
+    questions = {}
     if not all(SIGNOFF_VERBS.match(v) for v in verbs):  # a sign-off page has no questions
         if not a.surface or not a.decide:
             die("--surface and --decide are needed to answer an approval surface")
@@ -545,14 +554,26 @@ def cmd_answer(a):
                 die(f"refused: decide.txt is empty, but the surface shows {' '.join(sorted(questions, key=lambda x: int(x[1:])))}: "
                     f"send the child \"adw orchestrator: run the decide pass, round <N>\" and answer its next round; "
                     f"when it comes back empty again, every question is the owner's (§4)", 4)
+            if answers[q] == "decided" and who != "decided":
+                die(f"refused: {q} is not decided by the decide reply: the source decided does not answer it", 4)
+            if who == "decided" and not (answers[q] == "decided" or answers[q].startswith("owner")):
+                die(f"refused: {q} is decided by the decide reply: answer it with the source decided, or with the "
+                    f"owner's words", 4)
             if who == "owner" and not answers[q].startswith("owner"):
-                die(f"refused: {q} is the owner's (the decide reply says ask owner), and the answer does not quote "
-                    f"the owner{': a delegation does not answer it' if answers[q].startswith('delegated') else ''}", 4)
+                die(f"refused: {q} is the owner's (the decide reply says ask, ask owner or ask knowledge), and the "
+                    f"answer does not quote the owner"
+                    f"{': a delegation does not answer it' if answers[q].startswith('delegated') else ''}", 4)
             if who == "ask" and not answers[q].startswith(("owner", "delegated")):
                 die(f"refused: {q} is the owner's, and the answer quotes neither the owner nor the owner's delegation", 4)
         if "approve" in verbs and not verbs["approve"].startswith("owner"):
             for risk in owner_risks(lines):
                 die(f"refused: approve needs the owner's words while this stands: {risk[:90]}", 4)
+    for q, source in answers.items():  # also an answer to an id the surface does not ask
+        if source == "decided" and q not in questions:
+            die(f"refused: {q}: the surface shows no such question: the source decided answers only a question "
+                f"the surface shows", 4)
+        if source == "decided" and questions.get(q) != "decided":
+            die(f"refused: {q} is not decided by the decide reply: the source decided does not answer it", 4)
     used = [int(m.group(1)) for f in (os.listdir(ANSWERS) if os.path.isdir(ANSWERS) else [])
             for m in [re.fullmatch(re.escape(a.name) + r"-(\d+)\.md", f)] if m]
     if a.round <= max(used, default=0):
@@ -576,36 +597,6 @@ def agent(name):
     if not ok:
         return None, None
     return dispatch.dig(data, "result", "agent", "agent_status"), dispatch.dig(data, "result", "agent", "pane_id")
-
-
-def pane_title(name, text):
-    """What a waiting pane says: the question or the risk itself, so the owner can pick it out of a list.
-    `text` is `<name> Q<n>` or `<name> approve`. The subject is read from the child's surface file: it is
-    data, so only printable characters, cut short. Anything unreadable gives `waits: <name>`."""
-    fallback = f"waits: {name}"
-    m = re.fullmatch(re.escape(name) + r" (Q\d+|approve|merge \d+|signoff)\b.*", text.strip())
-    if not m or not re.fullmatch(r"[A-Za-z0-9._-]+", name):
-        return fallback
-    if m.group(1).startswith("merge "):
-        return f"merge PR {m.group(1)[6:]}"
-    if m.group(1) == "signoff":
-        return f"sign-off {name}"[:TITLE_MAX]
-    try:
-        with open(os.path.join(SURFACES, name, "surface.txt"), encoding="utf-8", errors="replace") as f:
-            lines = gate.surface_lines(f.read())
-    except OSError:
-        return fallback
-    key = m.group(1)
-    if key == "approve":
-        risk = next(owner_risks(lines), None)
-        subject = re.sub(r"^⚠\s*(owner:)?\s*", "", risk) if risk else None
-    else:
-        subject = next((q.group(1) for l in lines for q in [re.match(rf"^{key}{TAG}\s*[—–-]\s*(.+?)(?:\s+default:.*)?$", l)] if q), None)
-    subject = " ".join("".join(c for c in (subject or "") if c.isprintable()).split())
-    if not subject:
-        return fallback
-    title = f"{key} {subject}"
-    return title if len(title) <= TITLE_MAX else title[:TITLE_MAX - 1].rstrip() + "…"
 
 
 def signal_subject(name, key):
@@ -667,35 +658,74 @@ def cmd_signal(a):
     if not recorded:
         print(f"recorded no key: the text is not `{a.name} Q<n>`, `{a.name} approve`, `{a.name} merge <PR>` or "
               f"`{a.name} signoff`, so no owner quote can answer it", file=sys.stderr)
-    _, pane = agent(a.name)
-    if pane:
-        label = ["--clear-title"] if a.clear else ["--title", pane_title(a.name, a.text)]
-        dispatch.herdr("pane", "report-metadata", pane, "--source", "adw", *label)
     if a.clear:
         return print("cleared")
+    _, pane = agent(a.name)  # the pane keeps the name it was given at launch: the owner knows it by that name
     ok, _, raw = dispatch.herdr("notification", "show", f"adw: {a.name} waits for you", "--body", a.text)
     print("signalled" if pane else "signalled (no pane found)", end="")
     print("" if ok else f"; the notification failed: {raw[:120]}")
 
 
-def cmd_close(a):
-    row = mine(a.name, need_mode())
+def close_child(name, row, wait, interval):
+    """(0, "closed <name> (<pane>)") once the pane is closed and `closed` is written; (4, "kept: …") when the
+    child has not finished or its pane is not idle; (1, "pane close …") when herdr refuses. Never exits."""
     if row.get("status") != "done" or not row.get("ref"):
-        die(f"kept: {a.name} has not finished with a result (status {row.get('status')})", 4)
+        return 4, f"kept: {name} has not finished with a result (status {row.get('status')})"
     if row.get("until"):
-        die(f"kept: {a.name} waits until {row['until']} merges (`wait {a.name} --done` ends the wait)", 4)
-    end = time.time() + a.wait
-    status, pane = agent(a.name)
+        return 4, f"kept: {name} waits until {row['until']} merges (`wait {name} --done` ends the wait)"
+    end = time.time() + wait
+    status, pane = agent(name)
     while status == "working" and time.time() < end:  # its `done` report is sent before its turn ends
-        time.sleep(a.interval)
-        status, pane = agent(a.name)
+        time.sleep(interval)
+        status, pane = agent(name)
     if status not in ("idle", "done") or not pane:
-        die(f"kept: {a.name}'s pane is {status or 'not found'}", 4)
+        return 4, f"kept: {name}'s pane is {status or 'not found'}"
     ok, _, raw = dispatch.herdr("pane", "close", pane)
     if not ok:
-        die(f"pane close {pane}: {raw[:200]}")
-    record(a.name, row["orchestrator"], status="closed")
-    print(f"closed {a.name} ({pane})")
+        return 1, f"pane close {pane}: {raw[:200]}"
+    record(name, row["orchestrator"], status="closed")
+    return 0, f"closed {name} ({pane})"
+
+
+def cmd_close(a):
+    row = mine(a.name, need_mode())
+    code, msg = close_child(a.name, row, a.wait, a.interval)
+    if code:
+        die(msg, code)
+    print(msg)
+
+
+def escalated_since_answer(name):
+    """Any escalation `signal` recorded for this child since the last answer sent to it, by any session:
+    the owner may still be about to answer it (a merge word, a question)."""
+    since = last_answer_time(name)
+    if os.path.exists(SIGNALS):
+        with open(SIGNALS, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(r, dict) and r.get("name") == name and isinstance(r.get("epoch"), (int, float)) \
+                        and r["epoch"] > since:
+                    return True
+    return False
+
+
+def closable(name, row):
+    """`watch` closes only a child whose last ledger row is its own `finish` (the `finished` mark, which every
+    orchestrator write drops) with status `done`, a result and no PR to wait for; no escalation since its
+    last answer; no answer written and no surface written after that `finish`."""
+    fin = row.get("finished")
+    if row.get("status") != "done" or not row.get("ref") or row.get("until") \
+            or isinstance(fin, bool) or not isinstance(fin, (int, float)):
+        return False
+    if escalated_since_answer(name) or last_answer_time(name) > fin:
+        return False
+    try:
+        return os.stat(os.path.join(SURFACES, name, "surface.txt")).st_mtime <= fin
+    except OSError:
+        return True
 
 
 def pr_state(until):
@@ -723,21 +753,126 @@ def cmd_wait(a):
     print(f"{a.name} waits until {a.until_merged} merges; `watch` prints `ready {a.name}` then")
 
 
+def pid_command(pid):
+    """The command line of a live process, or "" when there is none."""
+    try:
+        p = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True)
+    except OSError:
+        return ""
+    return p.stdout.strip() if p.returncode == 0 else ""
+
+
+def is_watch_command(cmd):
+    """A python process whose arguments hold `adw-orchestrate.py` then `watch`. A shell that runs one
+    (`zsh -c python3 … watch`) is not: stopping it would leave the watch running."""
+    argv = cmd.split()
+    if not argv or not os.path.basename(argv[0]).lower().startswith("python"):
+        return False
+    return any(argv[i].endswith("adw-orchestrate.py") and argv[i + 1] == "watch" for i in range(1, len(argv) - 1))
+
+
+def stop_watch(pid, why):
+    try:
+        os.kill(pid, signals.SIGTERM)
+    except OSError:
+        return
+    print(f"stopped an older watch (pid {pid}, {why})", flush=True)
+
+
+def claim_watch(address):
+    """One watch per session address. `already <pid>` when a watch of this session and this script runs;
+    a watch left by another plugin path or an earlier session of this address is stopped, and so is any
+    unrecorded watch whose session is this address (2.10.0 recorded none). Then this watch is recorded."""
+    path = os.path.join(WATCHES, ADDRESS.match(address).group(1) + ".json")
+    me_pid, script, sid = os.getpid(), os.path.realpath(__file__), session() or ""
+    fd = dispatch._open_locked()  # the ledger lock: two watches starting at once cannot stop each other
+    try:
+        try:
+            with open(path, encoding="utf-8") as f:
+                rec = json.load(f)
+        except (OSError, ValueError):
+            rec = {}
+        pid = rec.get("pid") if isinstance(rec, dict) else None
+        recorded = None
+        if isinstance(pid, int) and not isinstance(pid, bool) and pid > 1 and pid != me_pid \
+                and is_watch_command(pid_command(pid)):
+            if rec.get("script") == script and rec.get("session") == sid:
+                return f"already {pid}"
+            stop_watch(pid, "another plugin path" if rec.get("script") != script else "another session")
+            recorded = pid
+        try:
+            p = subprocess.run(["ps", "-A", "-o", "pid=,command="], capture_output=True, text=True)
+            listing = p.stdout.splitlines() if p.returncode == 0 else []
+        except OSError:
+            listing = []
+        for line in listing:
+            parts = line.strip().split(None, 1)
+            if len(parts) < 2 or not parts[0].isdigit():
+                continue
+            other = int(parts[0])
+            if other not in (me_pid, recorded) and is_watch_command(parts[1]) and own_address(other) == address:
+                stop_watch(other, "unrecorded")
+        os.makedirs(WATCHES, exist_ok=True)
+        tmp = f"{path}.{me_pid}"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"pid": me_pid, "script": script, "session": sid}, f)
+        os.replace(tmp, path)
+        return None
+    finally:
+        os.close(fd)
+
+
+def release_watch(address):
+    """Remove the watch record only while it still names this process."""
+    path = os.path.join(WATCHES, ADDRESS.match(address).group(1) + ".json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            if json.load(f).get("pid") == os.getpid():
+                os.remove(path)
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
 def cmd_watch(a):
-    """A child is `blocked` only when two samples at least --confirm seconds apart both find it at a dialog:
-    a prompt that clears by itself is no owner item."""
     address = need_mode()
+    msg = claim_watch(address)
+    if msg:  # exit 0: a second watch is no refusal of the owner's (exit 4 is the owner's)
+        return print(msg)
+    signals.signal(signals.SIGTERM, lambda *_: sys.exit(0))  # a newer watch stops this one: release the record
+    try:
+        watch(a, address)
+    finally:
+        release_watch(address)
+
+
+def watch(a, address):
+    """A child is `blocked` only when two samples at least --confirm seconds apart both find it at a dialog:
+    a prompt that clears by itself is no owner item. A finished child (`closable`) whose pane two samples in
+    a row find idle is closed here, and the watch goes on: `closed <name>`, or `kept <name>: <why>` once."""
     end = time.time() + a.timeout
     ignore = set(a.ignore)  # a name stays ignored only until its child leaves the dialog it was ignored at
-    since, polled = {}, {}  # name: [first blocked sample, samples] · name: when GitHub was last asked
+    since, polled, idle = {}, {}, {}  # name: [first blocked sample, samples] · name: when GitHub was last asked · name: idle samples in a row
+    missed = {}  # name: failed `agent get` calls in a row for a closable child
+
+    def keep(name, why):
+        print(f"kept {name}: {why}", flush=True)
+        record(name, address, kept=why)  # drops `finished`: no later watch tries this child again
+
     while True:
         rows = {n: r for n, r in children().items() if r.get("orchestrator") == address}
         running = {n: r for n, r in rows.items() if r.get("status") in ("dispatched", "blocked", "answered")}
         waiting = {n: r for n, r in rows.items() if UNTIL.match(r.get("until") or "")
                    and r.get("status") not in ("failed", "closed")}
-        if not running and not waiting:
+        closing = {n: r for n, r in rows.items() if closable(n, r)}
+        for name in list(idle):
+            if name not in closing:
+                del idle[name]
+        for name in list(missed):
+            if name not in closing:
+                del missed[name]
+        if not running and not waiting and not closing:
             return print("quiet")
-        now = time.time()
+        now, changed, recheck = time.time(), False, False  # a child closed or kept: read the ledger again at once
         for name in sorted(waiting):
             if now - polled.get(name, -a.pr_interval) >= a.pr_interval:
                 polled[name] = now
@@ -752,6 +887,32 @@ def cmd_watch(a):
                     record(name, address, unseen=fails)
                 if fails == UNSEEN_AFTER:  # said once per outage; a good answer from GitHub resets it
                     return print(f"unseen {name} {until}")
+        for name in sorted(closing):
+            status, _ = agent(name)
+            if status in (None, "unknown"):
+                missed[name] = missed.get(name, 0) + 1
+                if missed[name] < 2:  # one failed `agent get` is no gone pane: ask again after a short wait
+                    idle[name], recheck = 0, True
+                    continue
+                keep(name, "its pane is gone")
+                idle.pop(name, None)
+                missed.pop(name, None)
+                changed = True
+                continue
+            missed.pop(name, None)
+            idle[name] = idle.get(name, 0) + 1 if status in ("idle", "done") else 0
+            if idle[name] < 2:
+                continue
+            idle.pop(name, None)
+            fresh = children().get(name) or {}  # an answer or a wait written since this sample keeps it
+            if fresh.get("orchestrator") != address or not closable(name, fresh):
+                continue
+            code, msg = close_child(name, fresh, 0, 0)
+            changed = True
+            if code == 0:
+                print(f"closed {name}", flush=True)
+            else:
+                keep(name, msg[len("kept: "):] if msg.startswith("kept: ") else msg)
         for name in sorted(running):
             status, _ = agent(name)
             if name in ignore:
@@ -769,7 +930,10 @@ def cmd_watch(a):
                 return print(f"blocked {name}")
         if time.time() >= end:
             return print("quiet")
-        time.sleep(a.interval)
+        if recheck:  # a missed child is asked again after a short wait, also when another was closed
+            time.sleep(min(a.interval, 1))
+        elif not changed:
+            time.sleep(a.interval)
 
 
 def main(argv=None):

@@ -89,6 +89,12 @@ class Skip(unittest.TestCase):
     def test_an_id_both_ask_and_decided_is_ask(self):
         self.assertWait(1, self.run_skip(decide=DECIDE + "Q2 | ask\n"), "Q2 is ask")
 
+    def test_a_tagged_decided_line_skips(self):
+        self.assertEqual(self.run_skip(decide="Q1 (u4) | decided: yes\nQ2 (u5) | decided: pick-lists\n"), (0, "skip"))
+
+    def test_a_tagged_ask_line_waits(self):
+        self.assertWait(1, self.run_skip(decide="Q1 (u4) | ask owner\nQ2 (u5) | decided: pick-lists\n"), "Q1 is ask")
+
     def test_marked_lines_parse(self):
         self.assertEqual(self.run_skip(decide="- `Q1 | decided: yes`\n**Q2** | decided: no\n"), (0, "skip"))
 

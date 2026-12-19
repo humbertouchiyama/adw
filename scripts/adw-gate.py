@@ -101,11 +101,15 @@ def questions(arg: str) -> list[str]:
     return ids
 
 
+TAG = r"(?:\s*\([^()]*\))?"  # `(u4)`, `(procedures)`: a tag in brackets after a question's id
+
+
 def decided(reply: str) -> tuple[set[str], set[str]]:
-    """The ids the reply settles, and the ids it sends to the owner. Anything else is unparseable."""
+    """The ids the reply settles, and the ids it sends to the owner (`ask`, `ask owner`, `ask knowledge`).
+    A line may tag its id: `Q1 (u4) | decided: …`. Anything else is unparseable."""
     done, ask = set(), set()
     for line in surface_lines(reply):
-        m = re.match(r"^\W*(Q\d+)\W*\|\s*(decided:\s*\S.*|ask(?:\s+(?:owner|knowledge))?)\s*$", line.strip().strip("`").strip())
+        m = re.match(r"^\W*(Q\d+)" + TAG + r"\W*\|\s*(decided:\s*\S.*|ask(?:\s+(?:owner|knowledge))?)\s*$", line.strip().strip("`").strip())
         if not m:
             continue
         (ask if m.group(2).startswith("ask") else done).add(m.group(1))
