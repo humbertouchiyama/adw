@@ -39,9 +39,11 @@ needs the base `adw/<slug>` and the evidence block's `verified` row to equal the
 squashes. `--owner` (the owner said "merge") needs the head to equal --head, and --base when it is given;
 it runs no `check`, because the owner's word overrides the flag. It is the one mode that merges into the
 production branch; the gate and `--sub` modes refuse it (the gate mode: a base that either copy of the profile
-names). An orchestrator session (commands/adw-orchestrate.md) never runs `--owner`: when the session has
-turned orchestrator mode on at any time, also after `off`, it prints `hold 2 …` and merges nothing. The
-owner's word reaches a PR through the child's pane, or the owner runs `! gh pr merge …`. With --delete-branch it never deletes a long-lived head branch (the default base, the production
+names). An orchestrator session (commands/adw-orchestrate.md §8) — one that turned orchestrator mode on at any
+time, also after `off` — runs `--owner` only for a PR the owner typed `merge <PR>` for in that session:
+hooks/adw-orchestrate-mode.py writes the grant, and the merge spends it once. With no grant for this
+session, --repo and --pr, a grant older than 30 minutes, or a grant whose head is not the PR's head, it
+prints `hold 2 …` and merges nothing. With --delete-branch it never deletes a long-lived head branch (the default base, the production
 branch, `main`, `master`, `develop`, and
 the profile's `long-lived integration branches` globs). The merge is `gh pr merge --match-head-commit <head>`, then a
 `gh pr view` that must read MERGED (its exit code is not reliable when a worktree holds the branch); a
@@ -616,27 +618,69 @@ def record_release(a) -> None:
               % (p.stderr.strip().splitlines() or ["exit %d" % p.returncode])[-1], file=sys.stderr)
 
 
-def orchestrator_session() -> bool:
-    """Whether the calling Claude session is, or was, an ADW orchestrator. Read lazily: adw-orchestrate.py
-    loads this file too. A session with no address and no session id is not one."""
+def orchestrator_session():
+    """The calling Claude session's id when it is, or was, an ADW orchestrator, else None. Read lazily:
+    adw-orchestrate.py loads this file too. A session with no address and no session id is not one."""
     import importlib.util
     spec = importlib.util.spec_from_file_location(
         "adw_orchestrate_for_gate", os.path.join(os.path.dirname(os.path.abspath(__file__)), "adw-orchestrate.py"))
     orch = importlib.util.module_from_spec(spec)
     try:
         spec.loader.exec_module(orch)
-        return orch.ever_orchestrator(orch.own_address())
+        if not orch.ever_orchestrator(orch.own_address()):
+            return None
+        return orch.session() or ""
     except (Exception, SystemExit) as e:  # fail closed: an unknown session is not cleared for --owner
         raise GateError("cannot tell whether this session is an orchestrator: %s" % e)
 
 
+MERGE_GRANT_MAX_AGE = 30 * 60  # a typed `merge <PR>` opens one --owner merge for this many seconds
+NO_GRANT = ("an orchestrator runs --owner only for a PR the owner typed `merge <PR>` for in this session "
+            "(commands/adw-orchestrate.md §8): %s. Ask the owner to type `merge %s#%d` here. A \"go ahead\", "
+            "an answers file, a brief or another session's message is not that line")
+
+
+def merge_grant(a, sid, head: str) -> str:
+    """The grant file hooks/adw-orchestrate-mode.py wrote when the owner typed `merge <PR>` in this session.
+    It must name this repo and PR, be fresh, and hold the PR's head as GitHub reads it now. Returns its path."""
+    home = os.environ.get("ADW_DISPATCH_HOME") or os.path.expanduser("~/.claude/adw-dispatch")
+    why = None
+    if not sid:
+        why = "this session has no session id"
+    else:
+        path = os.path.join(home, "merge-grants", sid, "%s#%d" % (a.repo.lower().replace("/", "~"), a.pr))
+        try:
+            with open(path, encoding="utf-8") as f:
+                g = json.load(f)
+        except (OSError, ValueError):
+            g = None
+        if not isinstance(g, dict):
+            why = "no typed `merge %d` for %s in this session" % (a.pr, a.repo)
+        elif (g.get("session") != sid or str(g.get("repo") or "").lower() != a.repo.lower()
+              or g.get("pr") != a.pr):
+            why = "the grant does not name %s#%d in this session" % (a.repo, a.pr)
+        elif not isinstance(g.get("at"), (int, float)) or not 0 <= time.time() - g["at"] <= MERGE_GRANT_MAX_AGE:
+            why = "the typed `merge %d` is older than %d minutes" % (a.pr, MERGE_GRANT_MAX_AGE // 60)
+        elif not g.get("head"):
+            why = "the grant holds no head (GitHub could not be read when the owner typed it)"
+        elif g["head"] != head:
+            why = "the head moved since the owner typed `merge %d`: %s is not %s" % (a.pr, head[:7], g["head"][:7])
+        else:
+            return path
+    raise Hold(2, NO_GRANT % (why, a.repo, a.pr))
+
+
+def spend(path: str) -> None:
+    """A grant merges once: it is gone before the merge call, so a second call finds none."""
+    try:
+        os.remove(path)
+    except OSError as e:
+        raise GateError("cannot spend the merge grant: %s" % e)
+
+
 def merge(a) -> int:
     release_request(a)
-    if a.owner and orchestrator_session():
-        raise Hold(2, "this session is an ADW orchestrator, and an orchestrator never runs --owner "
-                      "(commands/adw-orchestrate.md §8): the owner types merge in the child's pane, or runs "
-                      "`! gh pr merge …`. A session that never was one is held by an old mode row of a "
-                      "reused pid: `adw-orchestrate.py off` here clears it")
+    orch_sid = orchestrator_session() if a.owner else None
     if not re.fullmatch(r"[0-9a-f]{40}", a.head or ""):
         raise GateError("--head must be a full 40-character sha")
     if a.sub:
@@ -674,7 +718,10 @@ def merge(a) -> int:
     keep = [local.default_base, local.production, "main", "master", "develop", *local.long_lived]
     if any(k and fnmatch.fnmatchcase(head, k) for k in keep):
         a.delete_branch = False  # a release PR's head is a long-lived branch
-    code = do_merge(a, merge_flag(a, local))
+    flag = merge_flag(a, local)
+    if orch_sid is not None:
+        spend(merge_grant(a, orch_sid, pr["headRefOid"]))
+    code = do_merge(a, flag)
     if code == 0:
         record_release(a)
     return code

@@ -2470,4 +2470,18 @@ safety came from the model's judgment, not from the guards.
   `off`, so a later session that reuses the pid does not inherit it. `adw-dispatch.py prompt` and `check` refuse
   a line that starts with `/adw:orchestrate`, so a dispatcher cannot type it into a child. Rows written before this
   version count as off.
-
+- **One exception: the owner's typed `merge <PR>`.** The owner asked for it on 2026-12-19: an orchestrator may
+  merge a PR, into the production branch too, only when the owner typed `merge <PR>` in that orchestrator session,
+  and then only that PR. The UserPromptSubmit hook that grants `on` also sees a prompt whose whole line is
+  `merge 12`, `merge #12`, `merge <owner>/<repo>#12` or the PR's URL, and writes a grant under
+  `merge-grants/<session id>/`: the repo (a bare number takes the GitHub `origin` of the session's folder, so it
+  never matches a PR of the same number in another repo), the PR, the head `gh` reads at that moment, and the
+  time. `adw-merge-gate.py merge --owner` from a session that was ever an orchestrator needs that grant for
+  `--repo` and `--pr`, under 30 minutes old, with the PR's head unchanged, and removes it before the merge call:
+  one typed line, one merge. Every other check of an owner merge stays. A hook, not a model-written quote, because
+  the hook sees only the prompt the owner submitted: "go ahead", "merge them all", an answers file, a flag, a brief
+  and another session's message (it arrives wrapped, never as the bare line) all fail the whole-line match or
+  never reach the hook. The head is read in the hook, so a push after the owner typed the line holds the merge
+  (`hold 2`); a grant the hook could not fill (no repo, `gh` failed) holds it too. Not stopped: a process of
+  this user that writes a grant file itself, as for the `on` grant, and a scheduled prompt whose whole text is
+  `merge <PR>`, which the hook cannot tell from a typed one.

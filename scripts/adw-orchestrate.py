@@ -136,7 +136,7 @@ def holder_on(address):
 
 def ever_orchestrator(address=None, sid=None):
     """True when this session has been an orchestrator at any time, also after `off`, or when its address
-    holds a mode row from before session ids were stored. adw-merge-gate.py refuses `--owner` then."""
+    holds a mode row from before session ids were stored. adw-merge-gate.py then refuses `--owner` without the owner's typed `merge <PR>`."""
     sid = sid or session()
     rows = mode_rows()
     if sid and any(r.get("session") == sid and r.get("state") == "on" for r in rows):

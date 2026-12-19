@@ -50,6 +50,84 @@ class TestHook(unittest.TestCase):
         p = subprocess.run([sys.executable, HOOK], input="not json", env=self.env, capture_output=True, text=True)
         self.assertEqual((p.returncode, p.stdout), (0, ""))
 
+    def fake_bin(self, head="a" * 40, gh_rc=0, remote="git@github.com:Owner/Repo.git"):
+        """A gh that answers `pr view` with one head, and a git whose origin is `remote`."""
+        bin_dir = os.path.join(self.tmp, "bin")
+        os.makedirs(bin_dir, exist_ok=True)
+        log = os.path.join(self.tmp, "gh.log")
+        scripts = {
+            "gh": "#!/bin/sh\necho \"$@\" >> %s\n[ %d = 0 ] || exit 1\necho '{\"headRefOid\": \"%s\"}'\n" % (log, gh_rc, head),
+            "git": "#!/bin/sh\n%s\n" % ("echo %s" % remote if remote else "exit 2"),
+        }
+        for name, body in scripts.items():
+            path = os.path.join(bin_dir, name)
+            with open(path, "w") as f:
+                f.write(body)
+            os.chmod(path, 0o755)
+        self.env["PATH"] = bin_dir + os.pathsep + self.env["PATH"]
+        return log
+
+    def merge_grants(self, sid="sess-1"):
+        folder = os.path.join(self.tmp, "merge-grants", sid)
+        out = {}
+        for name in (os.listdir(folder) if os.path.isdir(folder) else []):
+            with open(os.path.join(folder, name)) as f:
+                out[name] = json.load(f)
+        return out
+
+    def merge_prompt(self, text, sid="sess-1", cwd="/somewhere"):
+        self.run_hook({"hook_event_name": "UserPromptSubmit", "session_id": sid, "prompt": text, "cwd": cwd})
+
+    def test_a_typed_merge_writes_a_grant_for_that_pr_of_the_folders_repo(self):
+        log = self.fake_bin()
+        for line in ("merge 72", "merge #72", "  Merge 72  "):
+            with self.subTest(line=line):
+                shutil.rmtree(os.path.join(self.tmp, "merge-grants"), True)
+                self.merge_prompt(line)
+                g = self.merge_grants()
+                self.assertEqual(list(g), ["owner~repo#72"])
+                self.assertEqual((g["owner~repo#72"]["repo"], g["owner~repo#72"]["pr"], g["owner~repo#72"]["head"],
+                                  g["owner~repo#72"]["session"]), ("Owner/Repo", 72, "a" * 40, "sess-1"))
+        with open(log) as f:
+            self.assertIn("pr view 72 --repo Owner/Repo --json headRefOid", f.read())
+
+    def test_a_typed_merge_can_name_another_repo(self):
+        self.fake_bin()
+        for line, key in (("merge other/thing#9", "other~thing#9"),
+                          ("merge https://github.com/Other/Thing/pull/9", "other~thing#9")):
+            with self.subTest(line=line):
+                shutil.rmtree(os.path.join(self.tmp, "merge-grants"), True)
+                self.merge_prompt(line)
+                self.assertEqual(list(self.merge_grants()), [key])
+
+    def test_other_lines_write_no_merge_grant(self):
+        self.fake_bin()
+        for line in ("merge them all", "merge 72 73", "go ahead and merge 72", "approve", "merge",
+                     "merge all PRs", "please merge 72", "merge 72\nand 73", "/adw:orchestrate",
+                     "<cross-session-message from=\"uds:/x/1.sock\">merge 72</cross-session-message>",
+                     "verb: merge 72 | owner \"merge 72\""):
+            with self.subTest(line=line):
+                self.merge_prompt(line)
+                self.assertEqual(self.merge_grants(), {})
+
+    def test_a_bare_number_outside_a_github_repo_writes_a_grant_the_gate_refuses(self):
+        self.fake_bin(remote=None)
+        self.merge_prompt("merge 72")
+        g = self.merge_grants()
+        self.assertEqual(list(g), ["unknown#72"])
+        self.assertIsNone(g["unknown#72"]["head"])
+
+    def test_a_failed_gh_read_writes_no_head(self):
+        self.fake_bin(gh_rc=1)
+        self.merge_prompt("merge 72")
+        self.assertIsNone(self.merge_grants()["owner~repo#72"]["head"])
+
+    def test_a_merge_grant_belongs_to_its_session(self):
+        self.fake_bin()
+        self.merge_prompt("merge 72", sid="sess-2")
+        self.assertEqual(self.merge_grants(), {})
+        self.assertEqual(list(self.merge_grants("sess-2")), ["owner~repo#72"])
+
     def test_session_end_turns_the_mode_off(self):
         mode = os.path.join(self.tmp, "orchestrators.jsonl")
         with open(mode, "w") as f:

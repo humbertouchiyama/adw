@@ -5,6 +5,12 @@
   with no argument or with `adopt …`, it writes a grant for this session id. `adw-orchestrate.py on` spends
   the grant, once, within 30 minutes. A model that calls the skill itself submits no prompt, so it gets no
   grant and `on` refuses (commands/adw-orchestrate.md, "Only a line the owner typed").
+- UserPromptSubmit: when the whole prompt is `merge <PR>` (`merge 72`, `merge #72`, `merge owner/repo#72` or
+  `merge https://github.com/owner/repo/pull/72`), it writes a merge grant for this session id: the repo (a
+  bare number takes the GitHub repo of the session's folder), the PR, and its head read from GitHub now.
+  `adw-merge-gate.py merge --owner` in an orchestrator session needs it, spends it once, within 30 minutes,
+  for that repo, PR and head only (commands/adw-orchestrate.md §8). A grant it cannot fill (no repo, gh
+  fails) is written without a head, and the gate refuses it.
 - SessionEnd: runs `adw-orchestrate.py ended --session <id>`, so the mode of a session that ended is off,
   and a later session that reuses the pid does not inherit it.
 
@@ -16,11 +22,42 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 HOME = os.environ.get("ADW_DISPATCH_HOME") or os.path.expanduser("~/.claude/adw-dispatch")
 ORCH = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "scripts", "adw-orchestrate.py")
 TYPED = re.compile(r"^/(?:adw:)?orchestrate(?:\s+adopt\b.*|\s*)$", re.S)
 SESSION_ID = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+MERGE_WORD = re.compile(r"^merge[ \t]+(?:#?(\d+)|([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#(\d+)"
+                        r"|https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/(\d+)/?)$", re.I)
+REMOTE = re.compile(r"github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$")
+
+
+def folder_repo(cwd):
+    """OWNER/REPO of the GitHub `origin` of the session's folder, or None."""
+    if not cwd:
+        return None
+    p = subprocess.run(["git", "-C", cwd, "remote", "get-url", "origin"], capture_output=True, text=True, timeout=5)
+    m = REMOTE.search(p.stdout.strip()) if p.returncode == 0 else None
+    return m.group(1) if m else None
+
+
+def merge_grant(sid, m, cwd):
+    """The owner typed `merge <PR>`: record which PR of which repo, and its head now."""
+    number = int(m.group(1) or m.group(3) or m.group(5))
+    repo = m.group(2) or m.group(4) or folder_repo(cwd)
+    head = None
+    if repo:
+        p = subprocess.run(["gh", "pr", "view", str(number), "--repo", repo, "--json", "headRefOid"],
+                           capture_output=True, text=True, timeout=8)
+        if p.returncode == 0:
+            head = json.loads(p.stdout).get("headRefOid")
+    folder = os.path.join(HOME, "merge-grants", sid)
+    os.makedirs(folder, exist_ok=True)
+    name = "%s#%d" % ((repo or "unknown").lower().replace("/", "~"), number)
+    with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+        json.dump({"repo": repo, "pr": number, "head": head, "session": sid, "at": time.time(),
+                   "line": m.group(0)[:200]}, f)
 
 
 def main():
@@ -41,6 +78,9 @@ def main():
             os.makedirs(folder, exist_ok=True)
             with open(os.path.join(folder, sid), "w", encoding="utf-8") as f:
                 f.write(prompt.splitlines()[0][:200] + "\n")
+        m = MERGE_WORD.match(prompt)
+        if m:
+            merge_grant(sid, m, str(event.get("cwd") or ""))
     elif kind == "SessionEnd":
         subprocess.run([sys.executable, ORCH, "ended", "--session", sid], capture_output=True, timeout=20)
 
