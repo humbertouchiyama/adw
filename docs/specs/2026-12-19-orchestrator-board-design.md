@@ -200,7 +200,7 @@ GOES TO PRODUCTION WITH THE NEXT main MERGE
 | F5 | An idle notice with nothing new ends the turn with the text `—`; subscribe once per child per report. | contract |
 | F6 | `launch` records the child's address from its pane (no `seen` turn); the orchestrator skips the ListAgents check. | script |
 | F7 | `watch` refuses to start when another `watch` runs for the same address, and stops an older-version watcher of the same session; pid file per session. | script |
-| F8 | One `dispatched` ledger row per launch. | script |
+| F8 | Dropped: the second row is `seen`'s; F6 removes it. | — |
 | F9 | Drop the draft agent from §4: F1, F2 and the store make the checks it was meant to make. | contract |
 
 ## Delivery: four PRs, in order
@@ -228,6 +228,7 @@ lines fresh. M1 one owner of carried answers: the run that opened the final PR. 
 re-run at `--clear`. M3 production list. M4 `blocks` gates an action, not the chain. M5 grants bind the value; hook
 test for queued and Remote Control prompts; one item per line. M6 `all defaults` = knowledge only. M7 `feature open`
 and `feature finish`. Minor: §5 reduced to deleting one call; watch keeps looping; board posted verbatim.
+Build: F8 dropped; F7 by pid file; watch closes only after the child's own `finish`.
 
 ## My calls (owner may reverse)
 

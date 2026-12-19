@@ -197,6 +197,8 @@ owner. A pane with no agent in it after 60 seconds is closed, and so is a child 
 for `<name>` in it. Listed: the child is reachable by SendMessage, and §7 and the brief's reply rule use it.
 Not listed, or `ListAgents` is not available (it needs Claude Code 2.1.224 or later): messaging is the
 keystroke fallback for this dispatch, and the report (§8) says so. Do not stop for it.
+A launch with `--orchestrator` skips this check: the script records the child's address, and its `ready`
+report proves the route.
 
 For N dispatches from one command, launch the first as above and each later one with
 `--beside <previous child's pane id> --direction down`, so your pane is halved once.

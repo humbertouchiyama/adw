@@ -313,9 +313,9 @@ understand", 20% as bare `approve`, and only ~23% carried an owner decision. Eve
 from triage therefore goes through ONE read-only dispatch (`subagent_type: Explore`: it has no Edit or Write tool, though it keeps Bash) on `model: opus`
 (`model: sonnet` when every unit is D0–D1) that gets the question list, the proposal (with the D0
 draft spec when there is one) and the repo profile, and returns one line per question id:
-`decided: <answer>`, `ask owner` or `ask knowledge`. Both kinds are `ask`; the kind only tells an
-orchestrator (`adw-orchestrate.md`) who may answer. An id it omits, or a reply it cannot parse, is `ask`,
-and an orchestrator reads it as `ask owner`.
+`decided: <answer>`, `ask owner` or `ask knowledge`. Both kinds are `ask`,
+and only the owner answers either; an orchestrator (`adw-orchestrate.md`) answers only `decided` rows. An
+id it omits, or a reply it cannot parse, is `ask`.
 **A question is `ask` only under Phase 0.7's ask rule**; every other question is `decided` (UX
 taste, naming, which items or copy, how to build it, a default no reasonable owner rejects). The
 code settles how-to-build questions, and the owner sends them back: 12 of the 64 gates after this
@@ -346,7 +346,7 @@ The orchestrator composes the pass's prompt from this text:
 > sends anything to people or systems beyond the owner's repos and CI, or spends over $10 or an unknown amount; any other ask is `ask knowledge`.
 > `<Q<N> — question — triage's default>`, one per line
 
-**Owner risks.** The classes above are for an orchestrator (`adw-orchestrate.md`). A paid step's question
+**Owner risks.** The two ask kinds are both the owner's (`adw-orchestrate.md`). A paid step's question
 states its estimated cost. A risk of the same `ask owner` kind that is no question (write access to money or
 personal records, stored data deleted or hidden, production, anything sent outside) prints on the surface as
 `⚠ owner: <reason>`, one line each. It does not block the skip test.

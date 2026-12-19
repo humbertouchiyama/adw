@@ -2523,3 +2523,38 @@ owner's.
   and append it changed. Two of them at once could drop the other's change (an adopt lost, or a `done` hidden).
   They now read and append under an exclusive `flock` on the ledger file itself; no new lock file. A child whose
   `adw-dispatch.py` copy predates this takes no lock until its copy is refreshed.
+
+### 2026-12-19 — orchestrator fixes: decided answers, fixed pane names, self-closing panes, one watch per session, the child's address at launch (plugin version 2.11.0)
+
+A new entry; nothing above is rewritten. Delivery item 1 of `docs/specs/2026-12-19-orchestrator-board-design.md`
+(F1, F4–F7, F9, its §5 and §6), built from `docs/adw/specs/2026-12-19-orch-deterministic-fixes.md`. No answer
+the owner gave before becomes the orchestrator's.
+
+- **F1, one decide reader.** `answer` reads the decide reply only through `adw-gate.py`'s `decided()`, which now
+  also reads a tagged id (`Q1 (u4) | decided: …`). A row marked `decided` is answered with the source `decided`
+  (or the owner's words); `ask`, `ask owner` and `ask knowledge` need the owner's words; an id the reply omits
+  takes the owner's words or the owner's delegation. Before, a `decided` row fell to `ask` and `answer` refused
+  the orchestrator's own answer, while `ask knowledge` let any source answer it. The sources `repo` and `default`
+  answer no question (a verb line keeps `default`); `decided` answers no verb. adw-init's skip test changes with
+  the reader: a reply of tagged `decided` lines now skips the gate where it waited.
+- **§5, fixed pane names.** `signal` no longer retitles the pane; the owner knows a pane by the name it was
+  launched with. A pane retitled before 2.11.0 keeps that title.
+- **§6, self-closing panes.** `finish` writes a `finished` mark; every orchestrator row (`answer`, `wait`, a
+  released wait, `seen`, `adopt`, a `kept`) drops it. `watch` closes a `done` child with a `ref` and no `until`
+  only while that mark stands, after two idle samples in a row, with no escalation since its last answer and no
+  answer or surface written after the `finish`; it prints `closed <name>` and goes on. A gone pane, a refusal or
+  a failed `pane close` prints `kept <name>: <why>` once. A child whose `finish` ran from a pre-2.11.0 copy of
+  `adw-dispatch.py` has no mark: run `close` by hand.
+- **F6, the child's address at launch.** An orchestrated `launch` records `child_address` from the first
+  process under the pane's shell with a socket (10 s, `ps` read again on each try). `seen` still runs on the
+  first report as the `from` check: it writes no row for the recorded address and refuses another (exit 4).
+  `adw-dispatch.md` §6's ListAgents check is skipped for an orchestrated launch.
+- **F7, one watch per session.** `watch` records itself in `watch/<address pid>.json`. A second watch of the
+  same session and script prints `already <pid>` (exit 0: exit 4 stays the owner's); one recorded by another
+  plugin path or another session (before `/clear`) is stopped, and one `ps` pass stops an unrecorded watch of
+  this address (2.10.0 recorded none). A process counts as a watch only when its argv[0] is a python and its
+  arguments hold `adw-orchestrate.py` then `watch`; a shell wrapper never counts.
+- **F4, F5, F9, contract lines.** The Draft agent paragraph goes (the scripts make its checks); the decide-pass
+  message is the only one about `decide.txt`; one subscription per report; an idle notice with nothing new ends
+  the turn with the text `—`.
+- **F8 dropped.** The second `dispatched` row was `seen`'s; F6 removes it.
