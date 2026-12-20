@@ -2418,3 +2418,144 @@ Sonnet 5.5.
 - **The commit trailer** comes from the session. The contract named a model that no longer writes the commits.
 - **Models stay pinned in `adw-core §8`.** A per-repo model table was considered and left out: no repo needs a
   different tier, and Claude Code does not support non-Claude models.
+
+### 2026-12-18 — the merge word reaches feature branches; no cap on children (plugin version 2.8.0)
+
+A new entry; nothing above is rewritten. On 2026-12-17 and 2026-12-18 two PRs into `feat/onboarding-repasse`
+waited for the owner to type `merge` in each child's pane, because `answer` sent the word for the default base
+only. The owner asked why the orchestrator did not do it.
+
+- **The merge word reaches a feature branch.** `adw-orchestrate.py answer` now takes `--repo` and reads the PR's
+  base from GitHub itself. It sends the owner's word for the default base or a feature branch. It refuses the
+  production branch, a base other than the default base that reads like a release or deploy branch, a base that
+  is GitHub's default branch but
+  not the profile's default base (the profile may be wrong), a profile outside the child's repo, a profile with no
+  production branch or no default base, and a `--repo` that is not the child's origin. The child still reads the
+  base fresh and refuses the production branch, as before.
+- **No cap on the `runs` tab.** Four children filled it on 2026-12-18 (two of them panes a child opened, not the
+  orchestrator's to close) and two dispatches waited. A full tab now opens `runs 2`, `runs 3`, …; exit 6 is gone.
+  Panes are found by agent name, so `close` and `watch` work across tabs.
+
+### 2026-12-18 — orchestrator safety: production merges only on a typed `merge <PR>`, quotes bound to what the owner saw, owner-only `on` (plugin version 2.9.0)
+
+A new entry; nothing above is rewritten. An analysis of five orchestrator sessions found that the guards did not
+hold: 37 PRs merged into production branches with `adw-merge-gate.py merge --owner` on a blanket owner line,
+owner quotes answered questions the owner was never shown, a delegation ("decide for me") was used as the owner's
+answer for always-owner items, and one session turned the mode on with no owner line. No harm came of it; the
+safety came from the model's judgment, not from the guards.
+
+- **An orchestrator runs `--owner` only on the owner's typed `merge <PR>` (last bullet).** `adw-merge-gate.py merge --owner` reads the mode file and refuses
+  (`hold 2`) a session that turned orchestrator mode on at any time, also after `off`, and an address whose mode
+  row predates session ids. The gate mode, `--sub` and `--orchestrator` already refused the production branch, and
+  `adw-guard.py` already denies a typed `gh pr merge` and a `gh api` merge in an ADW repo. So no merge into the
+  production branch is left to an orchestrator's model through ADW's tools without the owner's typed line. Still open: a plain `git push` to the
+  production branch, the GitHub web page, a repo with no ADW profile (where the guard is a no-op), and a process
+  that edits the mode file or writes a grant file. A standing grant ("merge all PRs" with a scope and an end time) was considered and left
+  out: the owner did not ask for it.
+- **An owner quote is bound to an escalation.** `signal` now records what it showed the owner (`Q<n>`, `approve`,
+  `merge <PR>`, `signoff`) with the session id. An answer line's source is `owner "<quote>" @<UTC minute>`, and
+  `answer` accepts it only for an item that this session escalated since its last answer to that child, at or
+  before that minute. The model writes that minute (`date -u` when it reads the reply), so the check binds the
+  quote to an escalation, not to a verified typing time. This is the report's proposal, with one change: the script checks the `signal` record, not a
+  printed `needs you:` line, because the script cannot read the chat but runs every `signal` itself. Words the owner
+  wrote before the escalation, including a brief's "Decided by the owner", are context, not the answer.
+- **A delegation has its own source.** `delegated "<quote>"` answers only a question that the decide reply does
+  not list. The script refuses it for a question marked `ask` or `ask owner`, for `approve` over an owner
+  risk, and for an owner verb (`merge <PR>`, `merge auto`, `ok`, `note`). The §4 always-owner list stays a rule for
+  the model: the script cannot read a question's subject.
+- **Only the owner's typed line turns the mode on.** A UserPromptSubmit hook (`hooks/adw-orchestrate-mode.py`)
+  writes a grant when the submitted prompt is `/adw:orchestrate` or `/adw:orchestrate adopt …`; `on` spends it once,
+  within 30 minutes. A model that calls the skill itself submits no prompt, so `on` refuses. The mode row stores
+  the session id (`CLAUDE_CODE_SESSION_ID`), the mode is on only for that session, and a SessionEnd hook writes
+  `off`, so a later session that reuses the pid does not inherit it. `adw-dispatch.py prompt` and `check` refuse
+  a line that starts with `/adw:orchestrate`, so a dispatcher cannot type it into a child. Rows written before this
+  version count as off.
+- **One exception: the owner's typed `merge <PR>`.** The owner asked for it on 2026-12-18: an orchestrator may
+  merge a PR, into the production branch too, only when the owner typed `merge <PR>` in that orchestrator session,
+  and then only that PR. The UserPromptSubmit hook that grants `on` also sees a prompt whose whole line is
+  `merge 12`, `merge #12`, `merge <owner>/<repo>#12` or the PR's URL, and writes a grant under
+  `merge-grants/<session id>/`: the repo (a bare number takes the GitHub `origin` of the session's folder, so it
+  never matches a PR of the same number in another repo), the PR, the head `gh` reads at that moment, and the
+  time. `adw-merge-gate.py merge --owner` from a session that was ever an orchestrator needs that grant for
+  `--repo` and `--pr`, under 30 minutes old, with the PR's head unchanged, and removes it before the merge call:
+  one typed line, one merge. Every other check of an owner merge stays. A hook, not a model-written quote, because
+  the hook sees only the prompt the owner submitted: "go ahead", "merge them all", an answers file, a flag, a brief
+  and another session's message (it arrives wrapped, never as the bare line) all fail the whole-line match or
+  never reach the hook. The head is read in the hook, so a push after the owner typed the line holds the merge
+  (`hold 2`); a grant the hook could not fill (no repo, `gh` failed) holds it too. Not stopped: a process of
+  this user that writes a grant file itself, as for the `on` grant, and a scheduled prompt whose whole text is
+  `merge <PR>`, which the hook cannot tell from a typed one.
+
+### 2026-12-19 — orchestrator speed: surface shapes, an empty decide reply, quiet idle notices, status rows, wait for a PR, a ledger lock (plugin version 2.10.0)
+
+A new entry; nothing above is rewritten. Fixes 5 to 8 of the 2026-12-18 orchestrator analysis, and its unranked
+gap "`adopt` and `answer` write the ledger with no lock". No guard is weaker: what is the owner's stays the
+owner's.
+
+- **Surface shapes.** A question id may carry any tag in round brackets (`Q12 (procedures) —`), not only a unit
+  id. A surface with no `needs you` line counts the `Q<n>` rows it shows; one with neither is still refused. A
+  row shaped like a question that does not parse (`Q4 [u4] —`, `**Q4** —`) refuses the surface (a prose line
+  that starts with an id does not), so no question
+  is dropped where the `needs you` count no longer checks it.
+- **An empty decide reply means the decide pass did not run.** Before, `answer` treated every question that an
+  empty `decide.txt` did not list as the owner's, and the orchestrator sent them to the owner, where technical
+  questions waited 14 h (the analysis's measure). Now `answer` refuses (exit 4) unless every question is answered
+  with the owner's words, and the orchestrator sends the child `adw orchestrator: run the decide pass, round <N>`.
+  When the next round is empty again, every question goes to the owner, as before. The report proposed this;
+  nothing becomes the orchestrator's that the decide pass would mark `ask owner`, and a delegation answers no
+  question of an empty decide reply. The child's brief now says `decide.txt` is never empty while a question shows.
+- **Quiet idle notices.** An idle notice that follows a report, or comes from a finished child, ends the turn with
+  no text; one that comes after the orchestrator sent the child something to act on, with no report since, says once that
+  the child stopped without a report.
+  `signal` runs first and shows an item at most once an hour until the next answer to that child (a changed
+  question row is a new item), and prints `not shown again` instead.
+- **Status rows.** `answer` writes `answered`, round N (a child's own `done` or `failed` written beside it wins);
+  `close` writes `closed`. `watch` reports `blocked` only after two samples at least 3 minutes apart, so a
+  2-minute safety prompt that cleared by itself is no owner item. The report's "print what the dialog is" was left
+  out: herdr's `agent get` does not say. Its "`pgrep` checks match the caller's address" became a prose rule: the
+  script has no `pgrep`; the model used one to find a watch, and now uses its own background task.
+- **Wait for a PR.** `wait <name> --until-merged <OWNER/REPO>#<PR>` stores the wait in the ledger; `watch` asks
+  GitHub every 5 minutes and prints `ready` or `unmerged` once, ending the wait in the ledger, so no later watch
+  says it again or stops sampling the other children for it. A GitHub error is no `ready`; three in a row print
+  `unseen` once. `close` keeps a waiting child's pane. The orchestrator sends the start message itself: the script
+  sends nothing to a child.
+- **A ledger lock.** `adopt`, `seen`, `answer`, `close`, `wait` and the child's `finish` copy a child's last row
+  and append it changed. Two of them at once could drop the other's change (an adopt lost, or a `done` hidden).
+  They now read and append under an exclusive `flock` on the ledger file itself; no new lock file. A child whose
+  `adw-dispatch.py` copy predates this takes no lock until its copy is refreshed.
+
+### 2026-12-19 — orchestrator fixes: decided answers, fixed pane names, self-closing panes, one watch per session, the child's address at launch (plugin version 2.11.0)
+
+A new entry; nothing above is rewritten. Delivery item 1 of `docs/specs/2026-12-19-orchestrator-board-design.md`
+(F1, F4–F7, F9, its §5 and §6), built from `docs/adw/specs/2026-12-19-orch-deterministic-fixes.md`. A question
+the decide reply marks `decided`, which before needed the owner's words or delegation, is now the orchestrator's.
+
+- **F1, one decide reader.** `answer` reads the decide reply only through `adw-gate.py`'s `decided()`, which now
+  also reads a tagged id (`Q1 (u4) | decided: …`). A row marked `decided` is answered with the source `decided`
+  (or the owner's words); `ask`, `ask owner` and `ask knowledge` need the owner's words; an id the reply omits
+  takes the owner's words or the owner's delegation. Before, a `decided` row fell to `ask` and `answer` refused
+  the orchestrator's own answer, while `ask knowledge` let any source answer it. The sources `repo` and `default`
+  answer no question (a verb line keeps `default`); `decided` answers no verb. adw-init's skip test changes with
+  the reader: a reply of tagged `decided` lines now skips the gate where it waited.
+- **§5, fixed pane names.** `signal` no longer retitles the pane; the owner knows a pane by the name it was
+  launched with. A pane retitled before 2.11.0 keeps that title.
+- **§6, self-closing panes.** `finish` writes a `finished` mark; every orchestrator row (`answer`, `wait`, a
+  released wait, `seen`, `adopt`, a `kept`) drops it. `watch` closes a `done` child with a `ref` and no `until`
+  only while that mark stands, after two idle samples in a row, with no escalation since its last answer and no
+  answer or surface written after the `finish`; it prints `closed <name>` and goes on. A gone pane, a refusal or
+  a failed `pane close` prints `kept <name>: <why>` once. A child whose `finish` ran from a pre-2.11.0 copy of
+  `adw-dispatch.py` has no mark: run `close` by hand. The orchestrator runs `close` only on the owner's word, and
+  tells the owner of each `done` child whose pane `watch` leaves open; it never runs `watch` again for one.
+- **F6, the child's address at launch.** An orchestrated `launch` records `child_address` from the first
+  process under the pane's shell with a socket (10 s, `ps` read again on each try). `seen` still runs on the
+  first report as the `from` check: it writes no row for the recorded address and refuses another (exit 4).
+  `adw-dispatch.md` §6's ListAgents check is skipped for an orchestrated launch.
+- **F7, one watch per session.** `watch` records itself in `watch/<address pid>.json`. A second watch of the
+  same session and script prints `already <pid>` (exit 0: exit 4 stays the owner's); one recorded by another
+  plugin path or another session (before `/clear`) is stopped, and one `ps` pass stops an unrecorded watch of
+  this address (2.10.0 recorded none). A process counts as a watch only when its argv[0] is a python and its
+  arguments hold `adw-orchestrate.py` then `watch`; a shell wrapper never counts.
+- **F4, F5, F9, contract lines.** The Draft agent paragraph goes (the scripts make its checks); the decide-pass
+  message is the only one about `decide.txt`; one subscription per report; an idle notice with nothing new ends
+  the turn with the text `—`.
+- **F8 dropped.** The second `dispatched` row was `seen`'s; F6 removes it.

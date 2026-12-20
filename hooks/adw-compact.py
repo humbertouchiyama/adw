@@ -81,7 +81,7 @@ def plugin_root():
     return os.environ.get("CLAUDE_PLUGIN_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def role_notes():
+def role_notes(sid=None):
     """The orchestrator-mode lines for this session. A hook never fails a session, so any error is silence."""
     try:
         path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts",
@@ -93,7 +93,7 @@ def role_notes():
         if not me:
             return []
         rows, notes = orch.children(), []
-        if orch.mode_on(me):
+        if orch.mode_on(me, sid):  # the hook input names the session; the env may not
             kids = sorted(n for n, r in rows.items() if r.get("orchestrator") == me)
             notes.append("ADW: this session is an orchestrator (address %s), children: %s. Read `%s` again "
                          "before you act on a child." % (me, ", ".join(kids) or "none",
@@ -119,7 +119,7 @@ def main():
         state = run_state(event.get("cwd") or os.getcwd())
     except OSError:
         state = None
-    notes = role_notes()
+    notes = role_notes(str(event.get("session_id") or "") or None)
     if state and (state[0] or state[1]):
         notes.insert(0, context(*state))
     if not notes:

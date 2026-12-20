@@ -52,8 +52,9 @@ Run `python3 "$DISPATCH" status`, print its output verbatim, and stop. One line 
 of the last 7 days: `name@repo  status  age  ref`. `dispatched:<state>` is a pane that is still
 open, with its live state: `blocked`, `idle` or `done` means it waits for someone, and `unknown` means
 the pane is open but no agent runs in it (the child session exited without `finish`). `lost`
-means the row says `dispatched` and no pane has that name any more; the ref is then the brief
-path, so the work can be dispatched again.
+means the row says `dispatched` or `answered` and no pane has that name any more; the ref is then the brief
+path, so the work can be dispatched again. An orchestrator's rows add `answered:<state>` (it answered the
+child's surface, and the pane is open) and `closed` (it closed the finished child's pane).
 
 ## 3. Read the intent
 
@@ -196,6 +197,8 @@ owner. A pane with no agent in it after 60 seconds is closed, and so is a child 
 for `<name>` in it. Listed: the child is reachable by SendMessage, and §7 and the brief's reply rule use it.
 Not listed, or `ListAgents` is not available (it needs Claude Code 2.1.224 or later): messaging is the
 keystroke fallback for this dispatch, and the report (§8) says so. Do not stop for it.
+A launch with `--orchestrator` skips this check: the script records the child's address, and its `ready`
+report proves the route.
 
 For N dispatches from one command, launch the first as above and each later one with
 `--beside <previous child's pane id> --direction down`, so your pane is halved once.
@@ -232,7 +235,8 @@ the approval surface, and send nothing it refuses. The harness labels the messag
 never the owner's, and it queues until the child reads it. **Keystroke fallback:** when SendMessage is
 not available, or answers that no session has that name, use
 `python3 "$DISPATCH" prompt "<child pane id>" "<the line>"` with the pane id `launch` printed (§6, the
-report says so). It types the line and submits it in one step, and it refuses the same lines: a gate verb in the
+report says so). It types the line and submits it in one step, and it refuses the same lines: a line that starts with
+`/adw:orchestrate` (only the owner turns that mode on, in the owner's own session), a gate verb in the
 form the surface takes it (`approve`, `specs only`, `re-cut "…"`, `depth u2 D3`, a bare `build`), a
 delegation (`you decide`), an answer by number (`1- …`, `Q3: no`), a bare
 `merge` or `merge #<N>` (the owner's merge consent, review-core §8), or a bare yes. A refused line is the owner's

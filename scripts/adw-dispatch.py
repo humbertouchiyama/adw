@@ -7,11 +7,12 @@ keep the ledger.
 
 Exit codes: 0 ok · 1 not inside herdr, or a bad path or name · 2 bad flag or value (argparse) ·
 3 the launch failed (the `failed` ledger row and the message say why) · 4 `prompt` refused a line that
-could answer the child's approval surface, or `check` found a line that could · 5 `prompt` was not delivered (herdr's message says why) ·
-6 `launch --orchestrator` found the `runs` tab full: nothing was launched.
+could answer the child's approval surface, or `check` found a line that could · 5 `prompt` was not delivered (herdr's message says why).
+An orchestrator's child opens in a `runs` tab; a full tab opens the next one (`runs 2`, …), never a refusal.
 """
 import argparse
 import datetime
+import fcntl
 import json
 import os
 import re
@@ -25,6 +26,8 @@ HOME = os.environ.get("ADW_DISPATCH_HOME") or os.path.expanduser("~/.claude/adw-
 LEDGER = os.path.join(HOME, "ledger.jsonl")
 STABLE = os.path.join(HOME, "adw-dispatch.py")  # the path every brief names
 STATUSES = ("dispatched", "done", "blocked", "failed")
+SOCKS = os.environ.get("ADW_SOCKS_DIR") or "/tmp/cc-socks"  # a Claude session's messaging socket: <pid>.sock
+ADDRESS_WAIT = 10  # seconds a launch looks for the child's socket
 MAX_AGE_DAYS = 7
 
 
@@ -65,17 +68,41 @@ def now():
     return datetime.datetime.now(datetime.timezone.utc)
 
 
-def append_row(row):
+def _open_locked():
+    """The ledger itself, open for append, under an exclusive lock that is released when it is closed."""
     os.makedirs(os.path.join(HOME, "briefs"), exist_ok=True)
-    line = json.dumps(row, ensure_ascii=False) + "\n"
-    # One O_APPEND write per row, so two panes cannot interleave a line.
     fd = os.open(LEDGER, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o644)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    return fd
+
+
+def _write_row(fd, row):
+    line = json.dumps(row, ensure_ascii=False) + "\n"
+    # A torn tail with no newline would swallow this row too. Start a fresh line.
+    size = os.fstat(fd).st_size
+    if size and os.pread(fd, 1, size - 1) != b"\n":
+        line = "\n" + line
+    os.write(fd, line.encode())  # one O_APPEND write per row, so two panes cannot interleave a line
+
+
+def append_row(row):
+    fd = _open_locked()
     try:
-        # A torn tail with no newline would swallow this row too. Start a fresh line.
-        size = os.fstat(fd).st_size
-        if size and os.pread(fd, 1, size - 1) != b"\n":
-            line = "\n" + line
-        os.write(fd, line.encode())
+        _write_row(fd, row)
+    finally:
+        os.close(fd)
+
+
+def update_rows(change):
+    """Read every name's last row and append what `change(last_by_name)` returns, under one lock on the
+    ledger: a child's `finish` and an orchestrator's adopt, answer or close cannot drop each other's
+    fields by copying a row the other has just replaced. `change` may refuse by exiting; nothing is written."""
+    fd = _open_locked()
+    try:
+        rows = change({r["name"]: r for r in read_rows()}) or []
+        for row in rows:
+            _write_row(fd, row)
+        return rows
     finally:
         os.close(fd)
 
@@ -130,9 +157,14 @@ def cmd_name(a):
     print(name)
 
 
+RUNS_LABEL = re.compile(r"^runs(?: (\d+))?$")
+RUNS_PER_TAB = 4  # a 2x2 grid keeps each pane readable; a full tab opens the next `runs N` tab
+
+
 def runs_slot(caller, repo_path):
-    """Where an orchestrator's next child goes, in the `runs` tab of the caller's workspace.
-    (pane to split, direction), or (None, new pane id) when the tab had to be created."""
+    """Where an orchestrator's next child goes, in the first `runs` tab of the caller's workspace with a
+    free place (`runs`, `runs 2`, `runs 3`, …). A full tab never stops a launch: it opens the next tab.
+    (pane to split, direction), or (None, new pane id) when a tab had to be created."""
     ok, data, raw = herdr("pane", "get", caller)
     space = dig(data, "result", "pane", "workspace_id")
     if not ok or not isinstance(space, str):
@@ -141,24 +173,52 @@ def runs_slot(caller, repo_path):
     tabs = dig(data, "result", "tabs")
     if not ok or not isinstance(tabs, list):
         die(f"cannot list the tabs of {space}: {raw[:200]}")
-    runs = next((t.get("tab_id") for t in tabs if isinstance(t, dict) and t.get("label") == "runs"), None)
-    if runs is None:
-        ok, data, raw = herdr("tab", "create", "--workspace", space, "--label", "runs", "--no-focus",
-                              "--cwd", repo_path, "--env", "PATH=" + os.environ.get("PATH", ""))
-        pane = dig(data, "result", "root_pane", "pane_id")
-        if not ok or not isinstance(pane, str):
-            die(f"cannot create the runs tab: {raw[:200]}")
-        return None, pane
-    ok, data, raw = herdr("pane", "list", "--workspace", space)
-    listed = dig(data, "result", "panes")
-    if not ok or not isinstance(listed, list):
-        die(f"cannot list the panes of {space}: {raw[:200]}")
-    panes = [p["pane_id"] for p in listed if isinstance(p, dict) and p.get("tab_id") == runs]
-    if len(panes) >= 4:
-        die("the runs tab is full (4 children): close a finished one, or wait", code=6)
-    if not panes:
-        die(f"the runs tab {runs} has no pane")
-    return panes[0 if len(panes) < 3 else 1], "right" if len(panes) == 1 else "down"
+    runs = sorted((int(m.group(1) or 1), t.get("tab_id")) for t in tabs if isinstance(t, dict)
+                  for m in [RUNS_LABEL.match(str(t.get("label") or ""))] if m)
+    if runs:
+        ok, data, raw = herdr("pane", "list", "--workspace", space)
+        listed = dig(data, "result", "panes")
+        if not ok or not isinstance(listed, list):
+            die(f"cannot list the panes of {space}: {raw[:200]}")
+        for _, tab in runs:
+            panes = [p["pane_id"] for p in listed if isinstance(p, dict) and p.get("tab_id") == tab]
+            if not panes or len(panes) >= RUNS_PER_TAB:
+                continue  # a tab with no pane, or a full one: the next tab takes the child
+            return panes[0 if len(panes) < 3 else 1], "right" if len(panes) == 1 else "down"
+    used = {n for n, _ in runs}
+    n = next(i for i in range(1, len(used) + 2) if i not in used)
+    label = "runs" if n == 1 else f"runs {n}"
+    ok, data, raw = herdr("tab", "create", "--workspace", space, "--label", label, "--no-focus",
+                          "--cwd", repo_path, "--env", "PATH=" + os.environ.get("PATH", ""))
+    pane = dig(data, "result", "root_pane", "pane_id")
+    if not ok or not isinstance(pane, str):
+        die(f"cannot create the {label} tab: {raw[:200]}")
+    return None, pane
+
+
+def child_address(shell_pid):
+    """The messaging address of the first process under the pane's shell (the shell excluded, breadth
+    first) that has a socket, or None. One `ps` call per try: the child may not have opened it yet."""
+    try:
+        p = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True)
+    except OSError:
+        return None
+    kids = {}
+    for line in p.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+            kids.setdefault(int(parts[1]), []).append(int(parts[0]))
+    queue, seen = list(kids.get(shell_pid, [])), {shell_pid}
+    while queue:
+        pid = queue.pop(0)
+        if pid in seen:
+            continue
+        seen.add(pid)
+        path = os.path.join(SOCKS, "%d.sock" % pid)
+        if os.path.exists(path):
+            return "uds:" + path
+        queue.extend(kids.get(pid, []))
+    return None
 
 
 def cmd_launch(a):
@@ -264,6 +324,19 @@ def cmd_launch(a):
         _, _, tail = herdr("pane", "read", pane, "--lines", "15")
         fail(f"the child in {pane} is `{status}`, not `working`. The pane is left open: "
              f"answer its prompt there, or close it. Last lines:\n{tail}")
+    if a.orchestrator:  # the child's address, so its first report needs no extra ledger row (`seen` only checks it)
+        deadline, found = time.time() + ADDRESS_WAIT, None
+        while True:
+            if isinstance(shell, bool) or not isinstance(shell, int):
+                ok, data, _ = herdr("pane", "process-info", "--pane", pane)
+                shell = dig(data, "result", "process_info", "shell_pid") if ok else None
+            if isinstance(shell, int) and not isinstance(shell, bool):
+                found = child_address(shell)
+            if found or time.time() >= deadline:
+                break
+            time.sleep(0.5)
+        if found:
+            row["child_address"] = found
     append_row(row)
     print(pane)
 
@@ -301,7 +374,8 @@ SURFACE_ANSWER = re.compile(
     r"|^merge(?:\s+(?:pr\s*)?#?\d+)?\W*$"
     r"|^regroup\s+u\d|^depth\s+u\d|^shape\s+[\"'“]?u\d|^reopen\s+q?\d"
     r"|^q?\d{1,2}\s*(?:$|[-:=,]|\)\s)"
-    r"|^q\d+\b",
+    r"|^q\d+\b"
+    r"|^/(?:adw:)?orchestrate\b",  # a typed /adw:orchestrate turns the mode on (hooks/adw-orchestrate-mode.py)
     re.I)
 
 
@@ -342,13 +416,14 @@ def cmd_check(a):
 
 
 def cmd_finish(a):
-    last = None
-    for r in read_rows():
-        if r.get("name") == a.name:
-            last = r
-    if last is None:
-        die(f"no ledger row for {a.name}")
-    append_row(dict(last, ts=now().strftime("%Y-%m-%dT%H:%MZ"), status=a.status, ref=a.ref))
+    def change(last):
+        if a.name not in last:
+            die(f"no ledger row for {a.name}")
+        # `finished` marks the row as the child's own end: an orchestrator's later row drops it, and only
+        # while it stands may `adw-orchestrate.py watch` close the pane.
+        return [dict(last[a.name], ts=now().strftime("%Y-%m-%dT%H:%MZ"), status=a.status, ref=a.ref,
+                     finished=time.time())]
+    update_rows(change)
     print(f"{a.name} {a.status}")
 
 
@@ -370,11 +445,11 @@ def cmd_status(a):
             continue
         status = r.get("status", "?")
         ref = r.get("ref", "")
-        if status == "dispatched" and live is not None:
+        if status in ("dispatched", "answered") and live is not None:
             if name not in live:
                 status, ref = "lost", r.get("brief", "")
             else:  # the pane is there: say whether it is working or waiting for someone
-                status = f"dispatched:{live[name].get('agent_status', 'unknown')}"
+                status = f"{status}:{live[name].get('agent_status', 'unknown')}"
         hours = int(age.total_seconds() // 3600)
         print(f"{name}@{r.get('repo', '?')}  {status}  {hours}h  {ref}".rstrip())
         shown += 1
