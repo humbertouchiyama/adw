@@ -82,7 +82,7 @@ this walk runs`, recorded as below.
 run folders, which `adw-reader` forbids), and never two smokes at once: a runner owns its devices. Its
 brief carries the PR number `<N>`, `$VSHA` written out in full, the walk's devices from the check
 above, `repo-profile §21` pasted whole,
-steps 1 to 5 below pasted, and `review-core.md` §11's brief floor. The relay and its runner edit no
+steps 1 to 6 below pasted (`<plugin>` written out), and `review-core.md` §11's brief floor. The relay and its runner edit no
 code, commit nothing, push nothing and post nothing on the PR. The relay:
 
 1. Checks the head: `gh pr view <N> --json headRefOid --jq .headRefOid` must print `$VSHA`. If it
@@ -148,6 +148,14 @@ code, commit nothing, push nothing and post nothing on the PR. The relay:
    step 2's check printed; and the minutes from `<start>` to `done`. When §21's Result row says the
    file shows the driver lost mid-walk, the first line of the return is `smoke not runnable: <what
    the file says>`, and the rest follows it.
+6. Closes the sweep's pane before every return that follows a Launch (a result, `DEADLINE`, a failed
+   probe, a failed wait), in one Bash call:
+   ```bash
+   python3 "<plugin>/scripts/adw-e2e-pane.py" close --agent "e2e-<slug>"
+   ```
+   `<slug>` is the slug of the sweep this launch started, as §21's Launch names its agent. Not when the
+   launch never got the lock (`adw-lock: held by`): an agent of that name may then be the run that holds
+   it. The evidence is on disk. The line the command prints never changes the return.
 
 **Then the screenshot relay posts the images**, after the smoke relay returns and before the record
 below is written. It runs when the walk ran (a Result exists), the return names a `screens/`
@@ -333,5 +341,5 @@ layout (§3.4, §3.5): the reason line and its default first, `## Smoke result` 
 the per-gate table and evidence block inside the `<details>` fold.
 
 
-**Back to the loop.** When the last walk of the PR is recorded, go on with §3.7 (`adw-build-loop.md`):
-the merge gate, or the PR stays open.
+**Back to the loop.** When the last walk of the PR is recorded, go on with §3.9 (`adw-build-hunt.md`)
+where it applies, then §3.7 (`adw-build-loop.md`): the merge gate, or the PR stays open.

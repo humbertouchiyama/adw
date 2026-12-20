@@ -8,7 +8,7 @@ description: "Shared ADW contract — spec headers, naming, depth ladder, packag
 every command, path, branch and gate it needs is declared per-repo in the consuming repo's
 `<profile>`, cited throughout as `repo-profile §N` against frozen anchors §1–§18,
 plus seven optional ones a profile may omit: §25 (own review, `pr-ready.md` §2), §19 (code-review lanes), §20 (visual port loop, §3),
-§21 (app smoke, adw-build §3.8), §22 (card tracker, §10), §23 (visual verify, adw-build §3.2a) and
+§21 (app smoke and bug hunt, adw-build §3.8 and §3.9), §22 (card tracker, §10), §23 (visual verify, adw-build §3.2a) and
 §24 (registry files, §4.1).
 Both `/adw:init` and `/adw:build` read that file at their Phase 0 alongside this one — it is not
 auto-included.
@@ -162,7 +162,8 @@ Rules:
   triage proposes it (its item 9); the owner overrides it with `--hold` or at the approval gate
   (§7), and the spec header carries the value the gate printed.
 - **`e2e:` is optional, intent-wide like `merge:`, and `walk` or `hunt` are its only values.** A
-  walk runs the PR's own cases (adw-build §3.8); a hunt adds one full sweep of the app for bugs. Three
+  walk runs the PR's own cases (adw-build §3.8); a hunt adds one full sweep of the app for bugs (§3.9 of
+  adw-build). Three
   states. **Missing** (nobody wrote one, or triage proposed a walk) → `walk`, raised to `hunt` for any
   PR whose diff matches `repo-profile §21`'s `Hunt paths`. **`hunt`** (triage, `/adw:init --e2e`, or
   `e2e hunt` at the approval gate) → every independent or final PR of the intent owes a hunt.
@@ -783,7 +784,9 @@ of cases (adw-build §3.5); an independent or final PR in a repo whose profile h
 `· smoke clean` after `review clean` (a `blocked` line has none: after its default), or one `· ⚠ smoke …` flag, plus `· ⚠ screens not posted — <reason>` when the screenshot relay failed, either one ending `· fixed <f>`
 (and `, <u> unconfirmed`) when smoke fix cycles fixed rows (adw-build §3.8): a smoke defect that its
 refuter confirms is fixed, and one no smoke fix cycle fixed puts the PR on the `blocked` row; a PR
-whose body says `Smoke: none — <why>` adds neither; the `note` row carries
+whose body says `Smoke: none — <why>` adds neither; a PR that owed a bug hunt (adw-build §3.9) adds,
+after that, `· hunt clean`, `· hunt fixed <n>` or `· ⚠ hunt not run — <why>`, on the `merged` row too,
+and each defect the hunt found that was there before the PR prints as a `note` line; the `note` row carries
 run-level caveats (non-default `base:`, extend-mode's prior-unit summary, a
 `· ⚠ mutation per-file <covered>/<total>` ratio). The first `note` line is
 unconditional: `note  contract <short-sha> · adw plugin <version>` — the commit the loaded contract came from:
@@ -1003,10 +1006,10 @@ important the unit is:
 | The agent's job | Tier |
 |---|---|
 | **Find** — refute, review, audit, scan, check against a doc, run a fixed checklist | `sonnet`. Two kinds of review lane take `repo-profile §15`'s `Lane tier` when it names one: `/adw:code-review`'s lanes (`code-review.md` 4a, 4a-panel) and adw-build §3.7's overlap review |
-| **Clear a `Blocking`** — grade whether an earlier finding still holds at the head (`pr-ready.md` §5), the refutation step of `review-core.md` §9, the check of the app smoke's defect rows (adw-build §3.8) | `opus` — takes precedence over the Find row |
-| **Re-execute and relay** — run gates, report exit codes and output tails, verify, relay the app smoke and its screenshots (adw-build §3.8) | `sonnet`. Where `repo-profile §5` names a gate script, the agent runs that script and relays its table (`review-core.md` §4): the script runs the gates, the agent drives it |
+| **Clear a `Blocking`** — grade whether an earlier finding still holds at the head (`pr-ready.md` §5), the refutation step of `review-core.md` §9, the check of the app smoke's and the bug hunt's defect rows (adw-build §3.8, §3.9) | `opus` — takes precedence over the Find row |
+| **Re-execute and relay** — run gates, report exit codes and output tails, verify, relay the app smoke and its screenshots and the bug hunt (adw-build §3.8, §3.9) | `sonnet`. Where `repo-profile §5` names a gate script, the agent runs that script and relays its table (`review-core.md` §4): the script runs the gates, the agent drives it |
 | **Look up** — read a file or a history and answer a bounded question | `haiku` |
-| **Apply a diagnosed finding** — a *separately dispatched* remediation agent, handed findings that already name the defect and the file; the app smoke's fix agent (adw-build §3.8) is one | `sonnet` |
+| **Apply a diagnosed finding** — a *separately dispatched* remediation agent, handed findings that already name the defect and the file; the fix agent of the app smoke and the bug hunt (adw-build §3.8, §3.9) is one | `sonnet` |
 | **Author** — write a spec, a plan, or production code | **keyed on the unit's `depth:`** — `opus` at D3, `sonnet` at D0–D2 |
 | **Decide** — settle each gate question or hand it to the owner (`adw-init.md` Phase 2) | `opus`; `sonnet` when every unit is D0–D1. A wrong `decided` builds unseen |
 | **Drive** — run `/adw:pr-ready <N> apply` end to end for one PR (tier, review cycles — in a `repo-profile §25` repo the caller ran them, `pr-ready.md` §2 —, the post-review re-pass or its reuse on an unchanged head, evidence, verdict, cleanup) and return its machine line; or run `/adw:pr-ready` §4 and §8 alone (with §5 once the PR exists) for adw-build §3.4's verify pass and return its block | `sonnet` |

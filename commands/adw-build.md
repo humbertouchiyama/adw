@@ -31,8 +31,8 @@ argument-hint: "[<intent-slug>]"
 > stranded commits). Implementers, the §3.4 verify driver and the §3.6 review driver are
 > subagents; the session runs `sonnet` (adw-core §8).
 
-**This contract is six files. Read each one when its phase starts, not before.** This file is the
-entry: read it whole first. It holds the rules for every phase and the map below. The other five
+**This contract is seven files. Read each one when its phase starts, not before.** This file is the
+entry: read it whole first. It holds the rules for every phase and the map below. The other six
 are in the same folder (`<plugin>/commands/`, §9 of adw-core). At each step the last column names, read
 that file in full, unless this session read it already and has not been compacted since. A
 citation of `adw-build §<n>` or `adw-build Phase <n>`, here or in any other contract file, means
@@ -41,9 +41,10 @@ the section the list below places.
 | Sections | File | Read it |
 |---|---|---|
 | Phase 0, Phase 1, Phase 2 | `adw-build-start.md` | after this file, before Phase 0 step 1 |
-| Phase 3: §3 and §3.1 to §3.7 (all but §3.2a and §3.8) | `adw-build-loop.md` | at Phase 0 step 7 when an open PR of the intent goes through §3.7; else at the end of Phase 2, before the first implementer dispatch |
+| Phase 3: §3 and §3.1 to §3.7 (all but §3.2a, §3.8 and §3.9) | `adw-build-loop.md` | at Phase 0 step 7 when an open PR of the intent goes through §3.7; else at the end of Phase 2, before the first implementer dispatch |
 | §3.2a (visual verify, the design sign-off pack) | `adw-build-visual.md` | before the brief of a unit whose spec has a `## Visual scope` table, and before Phase 5 builds the pack; only where `repo-profile §23` exists |
 | §3.8 (app smoke) | `adw-build-smoke.md` | before §3.8 runs on a PR; only where `repo-profile §21` exists |
+| §3.9 (bug hunt) | `adw-build-hunt.md` | before §3.9 runs on a PR; only where `repo-profile §21` has a `Hunt` row or a spec says `e2e: hunt` |
 | Phase 4, Phase 5 | `adw-build-close.md` | when every unit has reached a §3.7 state: at Phase 4 for a chain, else at Phase 5 |
 
 Each part file says at its end which file comes next. A run that never meets a condition in the
@@ -76,6 +77,8 @@ Where each section is, by the id other files cite it with:
 **§3.7 Terminal states** · `adw-build-loop.md`
 
 **§3.8 App smoke** · `adw-build-smoke.md`
+
+**§3.9 Bug hunt** · `adw-build-hunt.md`
 
 **Phase 4 — chain close** · `adw-build-close.md`
 
@@ -137,8 +140,8 @@ and §3.6 would reuse a pass for a commit that pass never checked.
 
 **After a compaction, re-read before the next action**, as adw-init's hard rule says, from
 `<plugin>/commands/`: this file, the part file of the phase you are in (the map above), the sections it
-cites, and adw-core §7. In Phase 3 that is `adw-build-loop.md` whole, plus `adw-build-visual.md` or
-`adw-build-smoke.md` when a PR in flight is at a step they hold. A summary keeps what the run did
+cites, and adw-core §7. In Phase 3 that is `adw-build-loop.md` whole, plus `adw-build-visual.md`,
+`adw-build-smoke.md` or `adw-build-hunt.md` when a PR in flight is at a step they hold. A summary keeps what the run did
 and drops what the contract told it to do next. Of the PRs opened after a compaction, 15 of 45 had
 no evidence block (§3.4); before one, 6 of 160. Four of the seven runs that compacted mid-run never
 read the contract again (2026-09-20 to 10-01). Run state is in the PR bodies (Phase 0 step 7),
