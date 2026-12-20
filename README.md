@@ -15,7 +15,7 @@ to no product. Repositories that run ADW enable it as a Claude Code plugin; they
 | `commands/adw-core.md` | The shared contract. Spec headers, naming, the depth ladder, packaging, the approval and handoff surfaces. Read at Phase 0 by both commands below. |
 | `commands/adw-init.md` | Intent → triage → human-approved unit cut → per-unit specs. |
 | `commands/adw-build.md` | Specs → worktrees → gates → independent verification → PRs → review loop. The entry file: its section map says when to read each part file. |
-| `commands/adw-build-*.md` | The parts of `/adw:build`, read when their phase starts: `start` (Phase 0 to 2), `loop` (Phase 3), `visual` (§3.2a), `smoke` (§3.8), `close` (Phase 4 and 5). |
+| `commands/adw-build-*.md` | The parts of `/adw:build`, read when their phase starts: `start` (Phase 0 to 2), `loop` (Phase 3), `visual` (§3.2a), `smoke` (§3.8), `hunt` (§3.9), `close` (Phase 4 and 5). |
 | `commands/pr-ready.md` | Independently verify an open PR is actually mergeable. |
 | `commands/review-core.md` | Shared machinery for the two review skills. |
 | `commands/code-review.md` | Review a PR against the consuming repo's conventions. |
@@ -27,7 +27,8 @@ to no product. Repositories that run ADW enable it as a Claude Code plugin; they
 | `scripts/adw-state.py` | `/adw:build`'s per-PR state, by code: `boundary` evaluates §3's six progress conditions on a row log in `<git-common-dir>/adw-runs/<slug>/`, `evidence` writes one evidence-block row and checks the body it reads back, `label` adds a label and reads it back. Each prints one line the orchestrator acts on. |
 | `scripts/adw-cleanup.py` | `/adw:cleanup`'s worktree and branch buckets (its Phase 2 table) and their removal. It prints the plan and saves it, and `--execute` deletes only what that saved plan showed, after classifying again. §18's disposable state stays in `/adw:cleanup`'s prose: its commands are repo-specific. |
 | `scripts/adw-run-clean.py` | Removes what one `/adw:build` run left on disk (its worktrees, and the Xcode DerivedData they left) and nothing else. Run from `<plugin>/scripts/` at `adw-build` Phase 5. |
-| `scripts/adw-merge-gate.py` | The auto-merge gate: `check` reads every merge condition fresh from GitHub and the profile and prints `pass` or `hold <n> <reason>`; `trial` merges a moved base into the head in a throwaway worktree; `discard` removes it; `merge` is the only way a run merges: it runs `check` again (or, with `--sub` and `--owner`, the sub-PR's and the owner's checks; `--owner` refuses a session that was ever an orchestrator unless the owner typed `merge <PR>` there for that one PR, which `hooks/adw-orchestrate-mode.py` records), and then merges. Only `--owner` merges into the production branch. Run from `<plugin>/scripts/` at `adw-build` §3.7 and `code-review` 7a. |
+| `scripts/adw-merge-gate.py` | The auto-merge gate: `check` reads every merge condition fresh from GitHub and the profile and prints `pass` or `hold <n> <reason>`; `owes` says whether a PR owes a bug hunt, the answer `check` also enforces; `trial` merges a moved base into the head in a throwaway worktree; `discard` removes it; `merge` is the only way a run merges: it runs `check` again (or, with `--sub` and `--owner`, the sub-PR's and the owner's checks; `--owner` refuses a session that was ever an orchestrator unless the owner typed `merge <PR>` there for that one PR, which `hooks/adw-orchestrate-mode.py` records), and then merges. Only `--owner` merges into the production branch. Run from `<plugin>/scripts/` at `adw-build` §3.7 and `code-review` 7a. |
+| `scripts/adw-e2e-pane.py` | `close`: closes the herdr pane of one finished e2e sweep, found by its exact agent name `e2e-<slug>`. A pane it cannot close never changes a result. Run from `<plugin>/scripts/` at `adw-build` §3.8 and §3.9. |
 | `scripts/adw-gate.py` | `skip`: adw-init Phase 2's skip test. It reads the decide pass's reply, the approval surface and the profile, and prints `skip` or `wait <n> <reason>`, so the run does not judge the four conditions of the one human gate itself. Run from `<plugin>/scripts/`. |
 | `scripts/adw-visual-pack.py` | Builds the design sign-off pack: one HTML page with before, after and goal images for every visual row of a run. Run from `<plugin>/scripts/` at `adw-build` Phase 5. |
 | `scripts/adw-screens.py` | Pushes a walk's screen images to the app repo's `refs/adw-screens` and posts one PR comment with them. Run from `<plugin>/scripts/` at `adw-build` §3.8. |
@@ -152,9 +153,21 @@ Then write the profile. Start from `docs/repo-profile-EXAMPLE.md`: `python3 <plu
 docs/repo-profile-EXAMPLE.md --to .` cuts it into the layout below, and you replace every value. The section numbers
 are anchors and must not be renumbered. A contract file that cites a section your profile does not answer will stop
 the run, which is the intended failure. The optional §19, §20, §21, §22, §23, §24 and §25 are the exception: a profile may
-omit them, and `code-review.md` (§19), `adw-core.md` §2 (§20), `adw-build-smoke.md` §3.8 (§21), `adw-core.md` §10
+omit them, and `code-review.md` (§19), `adw-core.md` §2 (§20), `adw-build-smoke.md` §3.8 and `adw-build-hunt.md` §3.9 (§21), `adw-core.md` §10
 (§22), `adw-build-visual.md` §3.2a (§23), `adw-core.md` §4.1 (§24) and `pr-ready.md` §2 (§25) say what the absence does. This repo's own
 profile is in `.claude/adw/profile/`: its review is `reviewing-contract-prs`, and nothing auto-merges.
+
+### The e2e level: a walk or a bug hunt
+
+In a repo whose profile has a §21, ADW walks the cases it wrote for each PR. A **hunt** adds one full sweep of the app,
+once per PR, and fixes what the PR broke before it can merge.
+
+- ADW picks the level from the work, and the approval surface prints it on an `e2e` line.
+- Force it with `/adw:init --e2e <intent>` or `/adw:dispatch --e2e <intent>`.
+- At the approval surface, `e2e hunt` and `e2e walk` change it. An orchestrator does not send these two
+  words: type them in the run's pane.
+- To turn the hunt on in a repo, add a `Hunt` row, a `Hunt max minutes` row and, if you want, a `Hunt paths`
+  row to its §21 (`docs/repo-profile-EXAMPLE.md` describes each). Without a `Hunt` row nothing changes.
 
 ### The profile layout
 
