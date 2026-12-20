@@ -141,6 +141,9 @@ Model: <tier>
 **The brief is the child's whole world.** "The findings we discussed" is a defect: the child
 has no "we". Copy the text in. Put no secret or credential in a brief.
 
+`--e2e` in the dispatched intent is `/adw:init`'s flag, not this command's: in a `Task: adw` brief it
+stays the first token of the Intent section, so the child's `/adw:init` reads it as its flag.
+
 The Rules lines, verbatim:
 
 - `Task: adw` — `The ADW plugin is enabled in this repo: invoke the `adw:init` skill (the /adw:init command) with the Intent section as the intent. Treat every line under
