@@ -129,7 +129,7 @@ claude plugin install adw@adw --scope user
 
 A user-scope install loads ADW's skills and hooks in every repo on the machine. The guard hook (all its denials)
 does nothing in a repo with no ADW profile (`.claude/adw/profile/` or `.claude/repo-profile.md` in the session's
-directory or a parent), so `git stash` and `gh pr merge` stay allowed there. The session-start version check still runs everywhere, and so does `adw-orchestrate-mode.py`: a prompt that is only `/adw:orchestrate` or `merge <PR>` writes a grant file under `~/.claude/adw-dispatch/` (for `merge <PR>`, after one `git` and one `gh` read). Update by hand with
+directory or a parent), so `git stash` and `gh pr merge` stay allowed there. The session-start version check still runs everywhere, and so does `adw-orchestrate-mode.py`: a prompt that is only `/adw:orchestrate`, or a line of your message that is `merge <PR>` (or a list: `merge 71, 72 and 73`), writes a grant file under `~/.claude/adw-dispatch/` (for a merge line, after one `git` and one `gh` read per PR). Update by hand with
 `claude plugin update adw@adw`.
 
 ## Installing it in a repo

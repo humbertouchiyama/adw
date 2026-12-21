@@ -5,9 +5,11 @@
   with no argument or with `adopt …`, it writes a grant for this session id. `adw-orchestrate.py on` spends
   the grant, once, within 30 minutes. A model that calls the skill itself submits no prompt, so it gets no
   grant and `on` refuses (commands/adw-orchestrate.md, "Only a line the owner typed").
-- UserPromptSubmit: when the whole prompt is `merge <PR>` (`merge 72`, `merge #72`, `merge owner/repo#72` or
-  `merge https://github.com/owner/repo/pull/72`), it writes a merge grant for this session id: the repo (a
-  bare number takes the GitHub repo of the session's folder), the PR, and its head read from GitHub now.
+- UserPromptSubmit: for each line of the prompt that is `merge <PR>` (`merge 72`, `merge #72`, `merge owner/repo#72` or
+  `merge https://github.com/owner/repo/pull/72`), or a list of them (`merge 72, 73 and 74`), it writes a merge
+  grant for this session id and each PR: the repo (a bare number takes the GitHub repo of the session's folder),
+  the PR, and its head read from GitHub now. Other lines of the message are ignored. A prompt that starts with
+  `<` or `[` is another session's wrapped message, and writes none.
   `adw-merge-gate.py merge --owner` in an orchestrator session needs it, spends it once, within 30 minutes,
   for that repo, PR and head only (commands/adw-orchestrate.md §8). A grant it cannot fill (no repo, gh
   fails or times out) is written without a head, and the gate refuses it, saying so.
@@ -28,8 +30,14 @@ HOME = os.environ.get("ADW_DISPATCH_HOME") or os.path.expanduser("~/.claude/adw-
 ORCH = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "scripts", "adw-orchestrate.py")
 TYPED = re.compile(r"^/(?:adw:)?orchestrate(?:\s+adopt\b.*|\s*)$", re.S)
 SESSION_ID = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
-MERGE_WORD = re.compile(r"^merge[ \t]+(?:#?(\d+)|([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#(\d+)"
-                        r"|https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/(\d+)/?)$", re.I)
+_NUM = r"[A-Za-z0-9_.-]+"
+REF = (r"(?:#?\d+|" + _NUM + "/" + _NUM + r"#\d+|https://github\.com/" + _NUM + "/" + _NUM + r"/pull/\d+/?)")
+SEP = r"(?:[ \t]*[,;&][ \t]*|[ \t]+and[ \t]+|[ \t]+)(?:merge[ \t]+)?"
+# One line of the owner's message: `merge`, then 1 to 12 PR references split by commas, `and`, `&` or spaces
+# (each may repeat `merge`). Other text on the same line, or "merge them all", matches nothing.
+MERGE_LINE = re.compile(r"^merge[ \t]+" + REF + "(?:" + SEP + REF + r"){0,11}\.?$", re.I)
+REF_ONE = re.compile(r"(?:#?(\d+)|(" + _NUM + "/" + _NUM + r")#(\d+)|https://github\.com/(" + _NUM + "/" + _NUM
+                     + r")/pull/(\d+)/?)", re.I)
 REMOTE = re.compile(r"github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$")
 
 
@@ -46,7 +54,7 @@ def folder_repo(cwd):
     return m.group(1) if m else None
 
 
-def merge_grant(sid, m, cwd):
+def merge_grant(sid, m, cwd, line=""):
     """The owner typed `merge <PR>`: record which PR of which repo, and its head now."""
     number = int(m.group(1) or m.group(3) or m.group(5))
     repo = m.group(2) or m.group(4) or folder_repo(cwd)
@@ -64,7 +72,20 @@ def merge_grant(sid, m, cwd):
     name = "%s#%d" % ((repo or "unknown").lower().replace("/", "~"), number)
     with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
         json.dump({"repo": repo, "pr": number, "head": head, "session": sid, "at": time.time(),
-                   "line": m.group(0)[:200]}, f)
+                   "line": (line or m.group(0))[:200]}, f)
+
+
+def merge_lines(sid, prompt, cwd):
+    """A line of the owner's message that is `merge <PR>[, <PR>…]` writes one grant per PR it names. A prompt
+    that starts with `<` or `[` is a wrapped message (another session's, a child's report), never the owner's
+    own words: its lines write none."""
+    if prompt[:1] in ("<", "["):
+        return
+    for raw in prompt.splitlines():
+        line = raw.strip()
+        if MERGE_LINE.match(line):
+            for m in REF_ONE.finditer(line[len("merge"):]):
+                merge_grant(sid, m, cwd, line)
 
 
 def main():
@@ -85,9 +106,7 @@ def main():
             os.makedirs(folder, exist_ok=True)
             with open(os.path.join(folder, sid), "w", encoding="utf-8") as f:
                 f.write(prompt.splitlines()[0][:200] + "\n")
-        m = MERGE_WORD.match(prompt)
-        if m:
-            merge_grant(sid, m, str(event.get("cwd") or ""))
+        merge_lines(sid, prompt, str(event.get("cwd") or ""))
     elif kind == "SessionEnd":
         subprocess.run([sys.executable, ORCH, "ended", "--session", sid], capture_output=True, timeout=20)
 

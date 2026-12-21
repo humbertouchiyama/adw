@@ -2571,7 +2571,7 @@ runner prints an `e2e-<slug>` agent name.
   already thought of. `hunt` adds one full sweep, every lane, no cases (§3.9, `adw-build-hunt.md`). The
   spec header's `e2e:` decides; with none, `repo-profile §21` `Hunt paths` raise a PR whose diff matches.
   Only the owner writes `walk`, so a proposed walk never silences `Hunt paths`.
-- **Once per PR.** A full web sweep has cost $14 to $33 and over an hour. Code that lands after the hunt
+- **Once per PR.** A full web sweep takes over an hour and costs far more than a walk. Code that lands after the hunt
   gets cases for what changed and a walk of them.
 - **A second launch, not wider lanes in the walk.** The hunt reads the code that will merge, and the
   walk, its audit and gate condition 7 stay as they were. A sweep after the merge would find the bug on
@@ -2598,3 +2598,16 @@ change of the review: review cost per fix commit did not move, and a few large i
 review lane's `§15` weight list and Blocking classes now also go into the implementer's brief (adw-build §3.1),
 with one instruction: read your own diff against them before the first gate run. No gate, no dispatch. It is an
 experiment with a `predicts` line; if `outcome.review_fix_commits_per_pr.v1` does not fall, delete it.
+
+### 2026-12-21 — a typed merge may sit in a longer message, and a finish carries its evidence (plugin version 2.12.3)
+
+A new entry; nothing above is rewritten. The 2026-12-18 rule took `merge <PR>` only when it was the whole
+prompt, so a merge word inside a bigger message, or a list of PRs, wrote no grant and the owner had to type
+`! gh pr merge` by hand after each stop. The hook now reads each line of the owner's message: a line that is
+only `merge <PR>`, or a list of up to 12 (`merge 71, 72 and 73`), writes one grant per PR, with the same repo,
+head, session and 30 minute rules. A sentence with the word in it, `merge them all`, and any prompt that
+starts with `<` or `[` (another session's wrapped message, a child's report) still write none. The
+orchestrator also adds one `evidence:` line to each `needs you:` for a PR and to each finish: the PR URL, the
+PR's screenshot comment (the relay of adw-build §3.8 already posts it) and the Result path. It is read by the
+owner only; no gate reads it. Separately, the 2.12.0 entry's cost figure for a sweep was removed: it came from a
+private report.
