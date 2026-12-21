@@ -132,7 +132,11 @@ on items 1 to 7 or 9 above. It never answers a question marked `ask`, `ask owner
 an item 9 `approve`, or an owner verb: the script refuses those. "Decide and escalate what you can't" still sends you the owner's
 items (§5).
 Verbs: `approve`, `specs only`, `re-cut "…"`, `merge hold`; and only with the owner's words: `merge auto`,
-`ok` and `note "…"` (the design sign-off), and `merge <PR>` (the owner's merge word, sent only as §5 says:
+`e2e hunt` and `e2e walk` (the run's e2e level: a hunt costs a sweep, and only the owner writes a walk; quote the
+owner's words naming the level, bound to the `approve` escalation: when you show the owner a surface that prints
+an `e2e` line, run `signal <name> --text "<name> approve"` with it, so the owner's reply "walk" or "hunt" is an
+answer and not older context; the child re-renders its surface, so answer that one next), `ok`
+and `note "…"` (the design sign-off), and `merge <PR>` (the owner's merge word, sent only as §5 says:
 it needs `--base`, `--profile` and `--repo`).
 
 **Check and send:**
