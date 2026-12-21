@@ -2590,3 +2590,11 @@ which the first runs of 2.12.0 showed the owner doing by hand. They are now owne
 `adw-orchestrate.py`: the answers file takes them only with the owner's quoted words, bound to the `approve`
 escalation, like `merge auto`. A delegation or `default` does not send one: a hunt spends a full sweep,
 and only the owner writes a walk (adw-core §2). Both together are refused.
+
+### 2026-12-21 — the reviewer's list reaches the implementer (plugin version 2.12.2)
+
+A new entry; nothing above is rewritten. The latest run analysis found review cost following the work mix, not a
+change of the review: review cost per fix commit did not move, and a few large intents held most of both. The
+review lane's `§15` weight list and Blocking classes now also go into the implementer's brief (adw-build §3.1),
+with one instruction: read your own diff against them before the first gate run. No gate, no dispatch. It is an
+experiment with a `predicts` line; if `outcome.review_fix_commits_per_pr.v1` does not fall, delete it.
