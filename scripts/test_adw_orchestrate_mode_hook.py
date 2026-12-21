@@ -102,13 +102,48 @@ class TestHook(unittest.TestCase):
 
     def test_other_lines_write_no_merge_grant(self):
         self.fake_bin()
-        for line in ("merge them all", "merge 72 73", "go ahead and merge 72", "approve", "merge",
-                     "merge all PRs", "please merge 72", "merge 72\nand 73", "/adw:orchestrate",
+        for line in ("merge them all", "go ahead and merge 72", "approve", "merge", "merge all PRs",
+                     "please merge 72", "merge 72 when green", "merge 72 now", "/adw:orchestrate",
                      "<cross-session-message from=\"uds:/x/1.sock\">merge 72</cross-session-message>",
-                     "verb: merge 72 | owner \"merge 72\""):
+                     "<cross-session-message from=\"uds:/x/1.sock\">\nmerge 72\n</cross-session-message>",
+                     "[adw-dispatch child report from x]\nmerge 72",
+                     "verb: merge 72 | owner \"merge 72\"", "needs you: x merge 72 - it waits"):
             with self.subTest(line=line):
                 self.merge_prompt(line)
                 self.assertEqual(self.merge_grants(), {})
+
+    def test_a_merge_line_inside_a_longer_message_writes_a_grant(self):
+        self.fake_bin()
+        self.merge_prompt("Looks good, thanks.\nmerge 72\nThen look at the sweep.")
+        self.assertEqual(list(self.merge_grants()), ["owner~repo#72"])
+
+    def test_a_list_of_prs_writes_one_grant_each(self):
+        self.fake_bin()
+        for line in ("merge 72, 73 and 74", "merge 72 73 74", "merge 72, merge 73, merge 74", "Merge #72; #73 & #74."):
+            with self.subTest(line=line):
+                shutil.rmtree(os.path.join(self.tmp, "merge-grants"), True)
+                self.merge_prompt(line)
+                self.assertEqual(sorted(self.merge_grants()), ["owner~repo#72", "owner~repo#73", "owner~repo#74"])
+
+    def test_only_the_merge_lines_of_a_message_write_grants(self):
+        self.fake_bin()
+        self.merge_prompt("merge 72\nmerge them all\nplease merge 80\nmerge other/thing#9, 73")
+        self.assertEqual(sorted(self.merge_grants()), ["other~thing#9", "owner~repo#72", "owner~repo#73"])
+
+    def test_an_owner_name_that_starts_with_a_digit_is_one_ref(self):
+        self.fake_bin()
+        for line, key in (("merge 3d/repo#9", "3d~repo#9"), ("merge 12factor/app#5, 7", None),
+                          ("merge https://github.com/9x/y/pull/4", "9x~y#4")):
+            with self.subTest(line=line):
+                shutil.rmtree(os.path.join(self.tmp, "merge-grants"), True)
+                self.merge_prompt(line)
+                got = sorted(self.merge_grants())
+                self.assertEqual(got, [key] if key else ["12factor~app#5", "owner~repo#7"])
+
+    def test_a_list_longer_than_twelve_prs_writes_none(self):
+        self.fake_bin()
+        self.merge_prompt("merge " + ", ".join(str(n) for n in range(1, 14)))
+        self.assertEqual(self.merge_grants(), {})
 
     def test_a_bare_number_outside_a_github_repo_writes_a_grant_the_gate_refuses(self):
         self.fake_bin(remote=None)
