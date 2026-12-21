@@ -78,6 +78,15 @@ skips the refuter like a `NEW` anchor line). Exit 2 means it could not run: Cove
 `OLD` lines were already broken at the merge-base. `OPT` lines are old citations of an `OPTIONAL`
 anchor. Neither is a finding. Print both under Coverage.
 
+**Size the review.** Choose it once, after step 1's commands, from the diff, and print the choice in the
+report header (`full` or `small`). **Small** means all of: at most 40 changed lines, counted from
+`git diff --shortstat origin/<base>...pr/<N>` without the lines of `docs/00-design.md` and
+`.claude-plugin/plugin.json`; no file under `hooks/`, `agents/` or `.claude-plugin/`; no
+`scripts/*.py` that is not a `test_*.py` (the merge gate, the guard and the hooks live there). Anything
+else is **full**. The user's word `full` or `small` in the argument wins, except that `small` is refused
+for a PR that fails the paths test. A small review runs ONE lane (step 2) and a refuter only when that lane
+returns a `Blocking`. Steps 1 and 4 and the delta rule below are the same for both.
+
 **Cost rule.** A full review (three lanes, refuter) runs once per PR: 4 to 6 agents. Every later
 review of the same PR is a **delta review**, and it needs a base. The base is the `reviewed <sha>`
 in the header of the newest report on the PR (`gh pr view <N> --comments`), the report file an
@@ -100,6 +109,12 @@ Warning. Before your `VERDICT:` line write `PRS CHECKED: <the #M whose merge-tre
 Read only the changed files whole, and grep the rest. Step 3 hands over that lane's `POSITIVE`
 claims and every `open` line as a `POSITIVE`, and skips `NEGATIVE` ones. A delta review with no
 claim and no `open` line skips step 3.
+
+**2. Small review: one lane.** Dispatch ONE agent (`general-purpose`, `model: sonnet`, label `S`) with the
+brief below and the three questions of the table pasted in one after another (A, then B, then C), at most 40
+tool calls. It returns one claim list and one `VERDICT:`, plus C's `PRS CHECKED:` and `UNVERIFIED:` lines. Step 3
+then refutes only its `Blocking` claims, with the same refuter, and nothing else. A lane that fails is retried
+once, as below. Skip the rest of this step.
 
 **2. Three lanes, in parallel, in ONE message** (`general-purpose`, `model: sonnet`; a retry keeps
 the pin). **Never put your own suspicions in a brief.** A lane told what to find returns it, and
@@ -133,7 +148,8 @@ line added at the end that names what was wrong: `Your last return <had no VERDI
 PRS CHECKED: line | said VERDICT: does not hold with no claim line | ended in an error: <the
 error>>. End your report as the brief says.` If it fails again, Coverage says `failed` for it.
 
-**3. Refute.** After all lanes and the test run have reported, number every claim: `P1`, `P2`, … for defects and
+**3. Refute.** (A small review with no `Blocking` claim skips this step: Coverage says `refuter skipped
+(small, no Blocking)`.) After all lanes and the test run have reported, number every claim: `P1`, `P2`, … for defects and
 `N1`, … for assurances. Merge duplicates across lanes first. **Never hand over the lane's
 reasoning.** Hand over as `POSITIVE | P<n> | file:line | consequence`: every lane claim, `Warning`s
 included, and every `stale` or `missing` row of lane A's table. Hand over as `NEGATIVE | N<n> |
@@ -166,7 +182,7 @@ so the table above is the whole rule.
 **4. Report.** Print this, and nothing else:
 
 ```
-PR #<N> — <merge | fix first | do not merge | incomplete>   (<one clause: why>) · reviewed <short sha of pr/<N>> · <full | delta>
+PR #<N> — <merge | fix first | do not merge | incomplete>   (<one clause: why>) · reviewed <short sha of pr/<N>> · <full | small | delta>
 
 Blocking
 - file:line — defect — the run that breaks — fix
@@ -175,7 +191,7 @@ Warning
 Refuted (<n>)
 - file:line — claim — the line that breaks it
 Coverage
-- anchors: <n> NEW, <n> OLD, <n> OPT (output lines of check-anchors.py), or `failed` · lanes: A <ran|failed> B <ran|failed> C <ran|failed> (a delta prints `delta <ran|failed>`, and B, C `skipped (delta)`) · version bump <ok|missing|failed> · tests <<n> OK[, <k> skipped] | <n> run, <f> failed | did not run> · refuter <ran|failed> · open PRs checked: <lane C's or the delta lane's PRS CHECKED line, or `none: failed`>
+- anchors: <n> NEW, <n> OLD, <n> OPT (output lines of check-anchors.py), or `failed` · lanes: A <ran|failed> B <ran|failed> C <ran|failed> (a small review prints `S <ran|failed>` and `A, B, C merged into S`; a delta prints `delta <ran|failed>`, and B, C `skipped (delta)`) · version bump <ok|missing|failed> · tests <<n> OK[, <k> skipped] | <n> run, <f> failed | did not run> · refuter <ran|failed> · open PRs checked: <lane C's or the delta lane's PRS CHECKED line, or `none: failed`>
 - OLD and OPT lines: <the lines from check-anchors.py, verbatim, or none>
 - unverified claims in the PR body: <lane C's UNVERIFIED line, or `none: C failed`; `not checked (delta)` on a delta>
 ```
@@ -184,7 +200,7 @@ Coverage
 `Blocking` survived and an edit to this PR fixes it. `do not merge` means a `Blocking` survived
 that no edit to this PR fixes: it needs another PR to land first, or the approach is wrong.
 `incomplete` means the anchor check, a lane or the refuter `failed`, or the tests did not run, and no `Blocking` survived:
-re-run before merging. A `failed` component never allows `merge`; `skipped (delta)` is not `failed`. On a delta, an `open` earlier Blocking is a surviving `Blocking`. A PR with zero surviving
+re-run before merging. A `failed` component never allows `merge`; `skipped (delta)` and `skipped (small, no Blocking)` are not `failed`. On a delta, an `open` earlier Blocking is a surviving `Blocking`. A PR with zero surviving
 findings still prints Coverage. **Do not post to the PR, push or edit the branch** unless the user
 asks or the argument says `apply` (step 5) or `post`. When they ask to post, post this report as one `gh pr comment`.
 
