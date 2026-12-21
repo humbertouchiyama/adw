@@ -2619,7 +2619,7 @@ difference.
 A new entry; nothing above is rewritten. `reviewing-contract-prs` ran three lanes and a refuter, then a delta lane
 after each fix, on every PR, so a one-paragraph change cost as many agents as a change to the merge gate. The review
 now chooses once: **small** (at most 40 changed lines without the version and design entries, and no hook, agent,
-plugin file or non-test script) runs one lane that answers the ripple, literal-execution and claims questions
+gate or other script) runs one lane that answers the ripple, literal-execution and claims questions
 together, and a refuter only when that lane returns a Blocking; everything else is **full**, as before. The owner can
 write `full` or `small` in the argument, and `small` is refused where the paths test fails. Small is an allow-list: only
 `README.md`, `commands/`, `docs/`, `.claude/skills/` (not the anchor checker), tests and `plugin.json`; a hook, an

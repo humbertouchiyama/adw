@@ -112,7 +112,7 @@ claims and every `open` line as a `POSITIVE`, and skips `NEGATIVE` ones. A delta
 claim and no `open` line skips step 3.
 
 **2S. Small review: one lane. Only when the review is small; a full review skips this step.** Dispatch ONE agent (`general-purpose`, `model: sonnet`, label `S`) with the
-brief below and the three questions of the table pasted in one after another (A, then B, then C), at most 40
+brief in step 2 and the three questions of its table pasted in one after another (A, then B, then C), at most 40
 tool calls (60 on a retry; this replaces the brief's own cap). It returns one claim list and one `VERDICT:`, plus C's `PRS CHECKED:` and `UNVERIFIED:` lines. Step 3
 then refutes only its `Blocking` claims, with the same refuter, and nothing else. A lane that fails is retried
 once, as below. Skip step 2.
@@ -151,7 +151,9 @@ error>>. End your report as the brief says.` If it fails again, Coverage says `f
 
 **3. Refute.** A small review hands over only its `Blocking` claims, as `POSITIVE`, and no `NEGATIVE` ones; its
 `Warning`s are printed under Warning marked `(unrefuted)`. With no `Blocking` it skips this step: Coverage says
-`refuter skipped (small, no Blocking)`. After all lanes and the test run have reported, number every claim: `P1`, `P2`, … for defects and
+`refuter skipped (small, no Blocking)`; a `Blocking` from a gate (an anchor line, a failed test, a missing
+version bump) is not a lane claim and does not start the refuter. In a small review, a `stale` or `missing` row
+of the lane's table is printed as a `Warning (unrefuted)`. From here the rules are the full review's. After all lanes and the test run have reported, number every claim: `P1`, `P2`, … for defects and
 `N1`, … for assurances. Merge duplicates across lanes first. **Never hand over the lane's
 reasoning.** Hand over as `POSITIVE | P<n> | file:line | consequence`: every lane claim, `Warning`s
 included, and every `stale` or `missing` row of lane A's table. Hand over as `NEGATIVE | N<n> |
