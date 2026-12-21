@@ -1109,7 +1109,7 @@ citation `repo-profile §N` names the section whichever file holds it. Where eac
 | File | Sections |
 |---|---|
 | `shared.md` | the header, §1 identity and layout, §2 paths, §3 branches, §4 worktree provisioning, §8 blast-radius paths, §10 environment faults, §12 running a single test, §18 disposable state |
-| `build.md` | §5 gates, §6 layer map, §7 gate files, §9 CI coverage, §11 trap domains, §20 visual port loop, §21 app smoke, §22 card tracker, §23 visual verify, §24 registry files |
+| `build.md` | §5 gates, §6 layer map, §7 gate files, §9 CI coverage, §11 trap domains, §20 visual port loop, §21 app smoke and bug hunt, §22 card tracker, §23 visual verify, §24 registry files |
 | `review.md` | §13 review layers, §14 risk scoring, §15 review emphasis, §19 review angles, §25 own review |
 | `.claude/rules/adw-rules-project.md`, `adw-rules-conventions.md` | §16 project rule tables, §17 convention doc routing |
 

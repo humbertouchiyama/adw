@@ -11,7 +11,7 @@ description: "Part of /adw:build: §3.9, the bug hunt. Read when adw-build.md sa
 
 §3.8 walks the cases the run wrote itself, so it confirms what the run already thought of. A hunt is
 the app runner's full sweep, every lane, with no cases: adversarial input, roles, edge states. It costs
-more than a walk (a full web sweep has cost $14 to $33 and over an hour), so only a PR that owes one
+more than a walk (one app measured $14 to $33 and over an hour for a full web sweep), so only a PR that owes one
 pays it, **once**.
 
 **Who owes one is not this session's call.** `scripts/adw-merge-gate.py` decides, and §3.7's merge gate
@@ -60,7 +60,7 @@ relay and its runner edit no code, commit nothing, push nothing and post nothing
   row verbatim, the `Lanes:` line, the Audit's exit code and failing lines, and the minutes.
 
 Driver probe, Wait test, Audit, Abandon, Build floor, Lock and the scratch-database rule are §21's as
-they are. The sweep uses the AI stub.
+they are.
 
 **Not a pass.** An Audit exit other than `0`, no `Lanes:` line, or a `Lanes:` line whose failed-lane
 count is not `0` → the result is `hunt not run — <reason>`. A sweep with a failed lane and no defect
@@ -106,9 +106,10 @@ its red commits go to `hunt-red/<head branch>-<sha7>-<c>`.
 
 - **A row a user can reach by steps on a screen** is appended to `## Smoke` as the next `### AC-<n>`
   case (§3.5), with its `## Screens` line. A `Smoke: none` line is replaced by the two sections. The
-  fix line is `fixed: D<n> as AC-<k> in <sha7>, unconfirmed`, and the §3.8 walk that passes its audit
-  with no `valid` row drops `, unconfirmed`.
-- **A row no screen reaches** (backend agreement, offline, realtime, source-only lanes) goes to the
+  fix line is `fixed: D<n> as AC-<k> in <sha7>, unconfirmed`. When the §3.8 re-walk passes its audit with
+  no `valid` row, the orchestrator drops `, unconfirmed` from that line itself: §3.8's record step edits
+  only `## Smoke result`.
+- **A row no screen reaches** goes to the
   same fix agent with one more obligation: a regression test that fails before the fix and passes
   after it. Once §3.4's re-pass is green, its line is `fixed: D<n> by <test path> in <sha7>`. No such
   test possible → the row stays `valid`.

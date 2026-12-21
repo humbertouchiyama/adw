@@ -2563,8 +2563,9 @@ the decide reply marks `decided`, which before needed the owner's words or deleg
 ### 2026-12-19 — e2e levels: a bug hunt in the pipeline (plugin version 2.12.0)
 
 A new entry; nothing above is rewritten. Built from `docs/specs/2026-12-16-adw-e2e-levels-design.md` and
-`docs/plans/2026-12-17-adw-e2e-levels.md`, PR 1 of 3. Inert until a profile's §21 has a `Hunt` row, except
-for a spec that says `e2e: hunt`.
+`docs/plans/2026-12-17-adw-e2e-levels.md`, PR 1 of 3. No hunt runs until a profile's §21 has a `Hunt` row (a
+spec that says `e2e: hunt` then holds the PR at condition 11). A §3.8 walk now also closes its pane, when its
+runner prints an `e2e-<slug>` agent name.
 
 - **Two levels.** `walk` is §3.8 as it was: the run walks the cases it wrote, so it confirms what it
   already thought of. `hunt` adds one full sweep, every lane, no cases (§3.9, `adw-build-hunt.md`). The

@@ -372,7 +372,7 @@ SURFACE_ANSWER = re.compile(
     r"|^(?:build|decide|detail|regroup|new\s+intent|go|go\s+ahead|y|yes|yep|ok|okay|proceed|continue|"
     r"lgtm|ship\s+it|sounds\s+good|yes\s+please|sure|do\s+it|go\s+for\s+it|ship|merge\s+it|build\s+it)\W*$"
     r"|^merge(?:\s+(?:pr\s*)?#?\d+)?\W*$"
-    r"|^regroup\s+u\d|^depth\s+u\d|^shape\s+[\"'“]?u\d|^reopen\s+q?\d"
+    r"|^regroup\s+u\d|^depth\s+u\d|^shape\s+[\"'“]?u\d|^reopen\s+q?\d|^e2e\s+(?:hunt|walk)\b"
     r"|^q?\d{1,2}\s*(?:$|[-:=,]|\)\s)"
     r"|^q\d+\b"
     r"|^/(?:adw:)?orchestrate\b",  # a typed /adw:orchestrate turns the mode on (hooks/adw-orchestrate-mode.py)

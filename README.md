@@ -167,7 +167,7 @@ once per PR, and fixes what the PR broke before it can merge.
 - At the approval surface, `e2e hunt` and `e2e walk` change it. An orchestrator does not send these two
   words: type them in the run's pane.
 - To turn the hunt on in a repo, add a `Hunt` row, a `Hunt max minutes` row and, if you want, a `Hunt paths`
-  row to its §21 (`docs/repo-profile-EXAMPLE.md` describes each). Without a `Hunt` row nothing changes.
+  row to its §21 (`docs/repo-profile-EXAMPLE.md` describes each). Without a `Hunt` row no hunt runs; a walk still closes its pane when its runner prints an `e2e-<slug>` agent name.
 
 ### The profile layout
 

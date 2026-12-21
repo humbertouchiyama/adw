@@ -239,7 +239,7 @@ description: "Part of /adw:build: Phase 0 to 2. Read when adw-build.md says; not
   one implementer at a time (SendMessage: `run the gates now`), and it does not dispatch a 3.4
   verify driver or a 3.6 driver while another unit's implementer, verifier or driver is still running
   gates. A §3.8 smoke relay counts as a gate-running agent here:
-  its runner builds the app. So does a §3.8 smoke fix agent: it runs the gates. Where §10 says the gates isolate themselves per
+  its runner builds the app. So does a §3.9 hunt relay, and so does a §3.8 smoke fix agent or a §3.9 hunt fix agent: each runs the gates. Where §10 says the gates isolate themselves per
   worktree, nothing is serialised.
 
   **Who gets the slot next.** First a unit that another unit's `after:` names and that has not

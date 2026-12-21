@@ -110,7 +110,7 @@ commit needs the 3.4 verify alone (its driver runs `/adw:pr-ready` §4 and §5) 
 reason on its body and the owner decides; the carried lines stay. Then
 `gh pr edit <n> --remove-label adw:blocked` on that sub-PR; the final PR leaves `blocked` when
 the list is empty, its own loop, at the current head, is `ready`, and §3.8 left no `valid` row
-unfixed. The escalation rate
+unfixed and §3.9 left no bound block (`hunt: <v> valid defects`). The escalation rate
 (design §5.1) counts `carried #<n>` lines on final PRs, not labels still on. Of 13 owner stops
 for a sub-PR merge, 8 were a `blocked` sub-PR and the owner answered every one "merge"
 (adw-core §6).
