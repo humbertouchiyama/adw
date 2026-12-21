@@ -104,16 +104,30 @@ def questions(arg: str) -> list[str]:
 TAG = r"(?:\s*\([^()]*\))?"  # `(u4)`, `(procedures)`: a tag in brackets after a question's id
 
 
-def decided(reply: str) -> tuple[set[str], set[str]]:
-    """The ids the reply settles, and the ids it sends to the owner (`ask`, `ask owner`, `ask knowledge`).
-    A line may tag its id: `Q1 (u4) | decided: …`. Anything else is unparseable."""
-    done, ask = set(), set()
+KINDS = ("money", "data", "production", "outside", "cost", "conflict", "base", "knowledge")
+
+
+def decide_lines(reply: str):
+    """(id, verdict, kind) of every line of the reply that reads. `kind` is None unless an ask names one."""
     for line in surface_lines(reply):
-        m = re.match(r"^\W*(Q\d+)" + TAG + r"\W*\|\s*(decided:\s*\S.*|ask(?:\s+(?:owner|knowledge))?)\s*$", line.strip().strip("`").strip())
-        if not m:
-            continue
-        (ask if m.group(2).startswith("ask") else done).add(m.group(1))
+        m = re.match(r"^\W*(Q\d+)" + TAG + r"\W*\|\s*(?:(decided):\s*\S.*|(ask)(?:\s+(?:owner|knowledge))?"
+                     r"(?:\s+([a-z]+))?(?:\s*:\s*\S.*)?)\s*$", line.strip().strip("`").strip())
+        if m:
+            yield m.group(1), m.group(2) or m.group(3), m.group(4)
+
+
+def decided(reply: str) -> tuple[set[str], set[str]]:
+    """The ids the reply settles, and the ids it sends to the owner (`ask`, `ask owner`, `ask knowledge`, with
+    or without a kind and a reason). A line may tag its id: `Q1 (u4) | decided: …`. Anything else is unparseable."""
+    done, ask = set(), set()
+    for q, verdict, _ in decide_lines(reply):
+        (ask if verdict == "ask" else done).add(q)
     return done - ask, ask
+
+
+def ask_kinds(reply: str) -> dict[str, str]:
+    """{id: kind} of every asked id. An ask that names no known kind is `knowledge`."""
+    return {q: kind if kind in KINDS else "knowledge" for q, verdict, kind in decide_lines(reply) if verdict == "ask"}
 
 
 def skip(a) -> None:

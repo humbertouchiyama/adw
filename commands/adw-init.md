@@ -348,9 +348,10 @@ The orchestrator composes the pass's prompt from this text:
 
 > Read-only: do not write (you are dispatched as `subagent_type: Explore`). Intent `<slug>`. First read the proposal, the D0 draft spec if any, and
 > the profile files (`<profile>`: the paths listed here, written out from the `profile` lines you were given). For each question below return one line: `Q<N> | decided: <answer>`,
-> `Q<N> | ask owner` or `Q<N> | ask knowledge`. It is an ask only when <Phase 0.7's ask rule and its three worked pairs, pasted>; a question you cannot judge is `ask owner`.
+> `Q<N> | ask owner <kind>: <reason>` or `Q<N> | ask knowledge`. It is an ask only when <Phase 0.7's ask rule and its three worked pairs, pasted>; a question you cannot judge is `ask owner`.
 > It is `ask owner` when the answer changes money, data or a public contract, is hard to reverse, is the `base:` branch, reaches production,
-> sends anything to people or systems beyond the owner's repos and CI, or spends over $10 or an unknown amount; any other ask is `ask knowledge`.
+> sends anything to people or systems beyond the owner's repos and CI, or spends over $10 or an unknown amount; any other ask is `ask knowledge`. `<kind>` is one of `money`, `data`, `production`, `outside`, `cost`,
+> `conflict` (it goes against the owner's earlier words) or `base`.
 > `<Q<N> — question — triage's default>`, one per line
 
 **Owner risks.** The two ask kinds are both the owner's (`adw-orchestrate.md`). A paid step's question
