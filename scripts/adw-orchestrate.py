@@ -360,6 +360,8 @@ def parse_answers(text):
                     die(f"refused: `{value}` needs the owner's words", 4)
                 if MERGE_WORD.match(value) and "merge" not in source.lower():
                     die(f"refused: `{value}` must quote the owner's word merge, not `{source[:40]}`", 4)
+                if value.startswith("e2e ") and value[4:] not in source.lower():
+                    die(f"refused: `{value}` must quote the owner's word {value[4:]}, not `{source[:40]}`", 4)
             elif not OPEN_VERBS.match(value):
                 die(f"refused: `{value}` is not a verb an orchestrator sends", 4)
             verbs[value] = source
