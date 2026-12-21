@@ -81,7 +81,7 @@ sys.stderr.write("fake gh: unhandled %r\n" % args); sys.exit(1)
 '''
 
 
-def profile(auto: str | None = "on", ui: str | None = "`src/**`") -> str:
+def profile(auto: str | None = "on", ui: str | None = "`src/**`", hunt: bool = False) -> str:
     rows = ["| **default base** | `develop` |", "| **production branch** | `main` |",
             "| **merge convention** | squash |"]
     if auto is not None:
@@ -89,20 +89,26 @@ def profile(auto: str | None = "on", ui: str | None = "`src/**`") -> str:
     rows.append("| **merge-protected paths** | `.claude/**` `.github/workflows/**` `firebase.json` |")
     if ui is not None:
         rows.append("| **UI paths** | %s |" % ui)
+    s21 = ["## §21 — App smoke", "", "| | |", "|---|---|",
+           "| **Hunt** | invoke the sweep with `--hunt` |",
+           "| **Hunt paths** | `src/auth/**` `api/migrations/**` |", ""] if hunt else []
     return "\n".join([
         "# Repo profile", "", "## §2 — Layout", "", "| | |", "|---|---|",
         "| **artifact exclusion pathspec** | `':!docs/adw/**' ':!docs/superpowers/**'` — excludes specs+plans |",
         "", "## §3 — Branches", "", "| Role | Value |", "|---|---|", *rows,
         "", "## §11 — Trap domains", "", "| Domain | Match |", "|---|---|",
-        "| migrations | path prefix `api/drizzle/` |", "| money | `formatMoney\\|money\\.ts\\|cents` |", "",
+        "| migrations | path prefix `api/drizzle/` |", "| money | `formatMoney\\|money\\.ts\\|cents` |", "", *s21,
     ])
 
 
-def spec(merge: str | None = "auto", base: str = "develop") -> str:
+def spec(merge: str | None = "auto", base: str = "develop", e2e: str | None = None) -> str:
     lines = ["# u1 — a unit", "", "depth: D1"]
     if merge is not None:
         lines.append("merge: %s   # OPTIONAL — omitted = hold" % merge)
-    lines += ["base: %s" % base, "", "## Acceptance", "1. It works."]
+    lines.append("base: %s" % base)
+    if e2e is not None:
+        lines.append("e2e: %s" % e2e)
+    lines += ["", "## Acceptance", "1. It works."]
     return "\n".join(lines) + "\n"
 
 
@@ -826,6 +832,147 @@ class TestErrors(Gate):
     def test_bad_flag_exits_2(self):
         p = subprocess.run([sys.executable, SCRIPT, "check", "--repo", "o/r"], env=self.env, capture_output=True, text=True)
         self.assertEqual(p.returncode, 2)
+
+
+class TestOwes(Gate):
+    def owes(self, hunt=True, e2e=None, diff=DIFF, specs=(SPEC,)):
+        self.local = profile(hunt=hunt)
+        self.fx["contents"][".claude/repo-profile.md?ref=develop"] = profile(hunt=hunt)
+        self.fx["contents"][SPEC + "?ref=" + HEAD] = spec(e2e=e2e)
+        self.fx["diff"] = diff
+        with open(self.env["FAKE_GH_FIXTURE"], "w") as f:
+            json.dump(self.fx, f)
+        with open(self.local_profile, "w") as f:
+            f.write(self.local)
+        args = [sys.executable, SCRIPT, "owes", "--repo", "o/r", "--pr", "7", "--profile", self.local_profile]
+        for s in specs:
+            args += ["--spec-path", s]
+        p = subprocess.run(args, env=self.env, capture_output=True, text=True)
+        return p.returncode, p.stdout.strip()
+
+    def test_header_hunt(self):
+        self.assertEqual(self.owes(e2e="hunt"), (0, "hunt the spec says e2e: hunt"))
+
+    def test_header_hunt_without_a_hunt_row(self):
+        self.assertEqual(self.owes(hunt=False, e2e="hunt"), (0, "hunt the spec says e2e: hunt"))
+
+    def test_header_walk_beats_hunt_paths(self):
+        self.assertEqual(self.owes(e2e="walk", diff=diff_file("src/auth/login.ts")), (0, "walk"))
+
+    def test_missing_header_matching_diff(self):
+        self.assertEqual(self.owes(diff=diff_file("src/auth/login.ts")),
+                         (0, "hunt src/auth/login.ts matches Hunt paths"))
+
+    def test_missing_header_other_diff(self):
+        self.assertEqual(self.owes(), (0, "walk"))
+
+    def test_missing_header_no_hunt_row(self):
+        self.assertEqual(self.owes(hunt=False, diff=diff_file("src/auth/login.ts")), (0, "walk"))
+
+    def test_template_value_is_not_read_as_a_level(self):
+        rc, out = self.owes(e2e="walk | hunt")
+        self.assertEqual(rc, 1)
+        self.assertTrue(out.startswith("hold 11 "), out)
+
+    def test_specs_with_and_without_the_header_hold(self):
+        other = "docs/adw/specs/x/u2.md"
+        self.fx["contents"][other + "?ref=" + HEAD] = spec()
+        rc, out = self.owes(e2e="hunt", specs=(SPEC, other))
+        self.assertEqual(rc, 1)
+        self.assertTrue(out.startswith("hold 11 the specs disagree on e2e:"), out)
+
+    def test_gate_error_prints_error(self):
+        self.fx["fail_all"] = True
+        rc, out = self.owes()
+        self.assertEqual(rc, 2)
+        self.assertTrue(out.startswith("error: "), out)
+
+
+HUNT = """## Bug hunt
+CLEAN · hunt at 0123456 · audit 0 · lanes L1,L3 · 48m
+evidence: /tmp/sweep/SUMMARY.md, on the machine that ran the build
+"""
+
+
+class TestHunt(Gate):
+    def setUp(self):
+        super().setUp()
+        self.local = profile(hunt=True)
+        self.fx["contents"][".claude/repo-profile.md?ref=develop"] = profile(hunt=True)
+        self.fx["contents"][SPEC + "?ref=" + HEAD] = spec(e2e="hunt")
+
+    def with_hunt(self, text):
+        self.set_body(extra=text + "\n")
+
+    def test_owed_and_clean_passes(self):
+        self.with_hunt(HUNT)
+        self.assertPass()
+
+    def test_owed_and_no_section_holds(self):
+        self.assertHold(11)
+
+    def test_not_run_holds(self):
+        self.with_hunt("## Bug hunt\nhunt not run — L3 failed\n")
+        self.assertIn("did not run", self.assertHold(11))
+
+    def test_section_without_a_hunt_line_holds(self):
+        self.with_hunt("## Bug hunt\nlooked fine\n")
+        self.assertIn("no hunt line", self.assertHold(11))
+
+    def test_audit_failure_holds(self):
+        self.with_hunt(HUNT.replace("audit 0", "audit 1"))
+        self.assertHold(11)
+
+    def test_valid_row_holds(self):
+        self.with_hunt(HUNT + "valid: D1 — saves twice\n")
+        self.assertHold(11)
+
+    def test_unchecked_row_holds(self):
+        self.with_hunt(HUNT + "unchecked: D1\n")
+        self.assertHold(11)
+
+    def test_unconfirmed_fix_holds(self):
+        self.with_hunt(HUNT + "fixed: D1 as AC-5 in abc1234, unconfirmed\n")
+        self.assertHold(11)
+
+    def test_defect_row_with_no_check_line_holds(self):
+        self.with_hunt(HUNT + "| D1 | polish | chip clips | code | decide |\n")
+        self.assertIn("D1", self.assertHold(11))
+
+    def test_every_clearing_verb_passes(self):
+        for line in ("fixed: D1 as AC-5 in abc1234", "old: D1 — was on develop",
+                     "refuted: D1 — no evidence", "polish: D1 — overstated"):
+            with self.subTest(line=line):
+                self.with_hunt(HUNT + "| D1 | blocking | x | code | fix |\n" + line + "\n")
+                self.assertPass()
+
+    def test_hunt_at_an_older_head_passes(self):
+        self.with_hunt(HUNT.replace("hunt at 0123456", "hunt at fffffff"))
+        self.assertPass()
+
+    def test_header_hunt_in_a_repo_that_cannot_hunt_holds(self):
+        self.local = profile()
+        self.fx["contents"][".claude/repo-profile.md?ref=develop"] = profile()
+        self.assertIn("cannot hunt", self.assertHold(11))
+
+    def test_no_hunt_row_no_header_passes(self):
+        self.local = profile()
+        self.fx["contents"][".claude/repo-profile.md?ref=develop"] = profile()
+        self.fx["contents"][SPEC + "?ref=" + HEAD] = spec()
+        self.assertPass()
+
+    def test_present_section_is_judged_even_when_not_owed(self):
+        self.fx["contents"][SPEC + "?ref=" + HEAD] = spec()
+        self.with_hunt(HUNT + "valid: D1 — saves twice\n")
+        self.assertHold(11)
+
+    def test_orchestrator_cannot_release_11(self):
+        with open(self.env["FAKE_GH_FIXTURE"], "w") as f:
+            json.dump(self.fx, f)
+        p = subprocess.run([sys.executable, SCRIPT, "merge", "--orchestrator", "--release", "11", "--cause", "x",
+                            "--repo", "o/r", "--pr", "7", "--head", HEAD], env=self.env, capture_output=True, text=True)
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("--release takes only 7, 8, 9", p.stdout)
 
 
 if __name__ == "__main__":

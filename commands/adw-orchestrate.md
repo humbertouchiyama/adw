@@ -290,7 +290,7 @@ python3 "<plugin>/scripts/adw-merge-gate.py" merge --orchestrator --release <7|8
 covers database changes only when the target repo's profile lists its database folders under
 merge-protected paths; when it does not, a PR that changes a schema or a migration is the owner's, and you
 release no hold on it), the merge flag and `adw:hold` (1), checks (5), the base trial (6), the design
-sign-off (10). `--orchestrator` never merges into the production branch. If the call is denied, escalate it.
+sign-off (10), the bug hunt (11). `--orchestrator` never merges into the production branch. If the call is denied, escalate it.
 
 **The owner's typed merge.** You run `--owner`, into any base, the production branch included, only for a
 PR the owner typed `merge <PR>` for in this pane, as the whole line: `merge 12` (PR 12 of the repo this

@@ -4,12 +4,21 @@
   python3 adw-merge-gate.py check --repo <owner/repo> --pr <N> --profile <profile folder or file>
       --spec-path <repo path> [--spec-path ...]
 
+  python3 adw-merge-gate.py owes --repo <owner/repo> --pr <N> --profile <profile folder or file>
+      --spec-path <repo path> [--spec-path ...]
+
+`owes` says which e2e level the PR gets (adw-build §3.9): `hunt <reason>` or `walk` (exit 0), `hold 11 <reason>`
+(exit 1) for an `e2e:` header it cannot read, `error: <message>` (exit 2). An `e2e:` line in the specs'
+header decides; with none, the PR owes a hunt when a changed path matches §21 `Hunt paths` of a profile and a
+profile has a `Hunt` row.
+
 Every condition is read fresh from GitHub or the profile, never from the run's memory. It prints one line:
 `pass` (exit 0), or `hold <n> <reason>` (exit 1) for the first condition that fails, in this order:
 1 flag (the specs' `merge: auto`, both profiles' `auto-merge default`, no `adw:hold`), 2 base, 3 verified head,
 10 the design sign-off (the evidence block's `visual` row still reads `sign-off pending`, adw-build §3.2a),
 4 paths (merge-protected, money lines outside the test sources), 5 GitHub (mergeable, checks), 7 the walk, 8 the screenshots,
-9 `Smoke: none` / `Screens: none` against the UI paths. Every input fails closed: the merge-protected,
+9 `Smoke: none` / `Screens: none` against the UI paths,
+11 the bug hunt (a PR that owes one, see `owes`, or carries a `## Bug hunt`; adw-build §3.9). Every input fails closed: the merge-protected,
 UI and money rows are read from both the local profile and the base's copy, the stricter wins, and a
 missing merge-protected row holds; paths come from the full diff (both sides of a rename); `merge:` and
 `base:` are read from the spec header only; a walk `D` row that is not `polish` holds unless a `refuted:`
@@ -182,6 +191,9 @@ class Profile:
         self.convention = convention[0] if convention else None
         self.default_base = (ticks(s3.get("default base", "")) or [None])[0]
         self.excluded = [glob_re(g) for g in re.findall(r"':!([^']+)'", self.sections.get("2", {}).get("artifact exclusion pathspec", ""))]
+        s21 = self.sections.get("21", {})
+        self.hunt = bool(s21.get("hunt", "").strip())
+        self.hunt_paths = [glob_re(g) for g in ticks(s21.get("hunt paths", ""))]
         money = self.sections.get("11", {}).get("money", "")
         self.money_unreadable = "money" in self.sections.get("11", {}) and not ticks(money)
         self.money_prefix = ticks(money)[0] if "path prefix" in money and ticks(money) else None
@@ -533,6 +545,83 @@ def no_cases() -> None:
     raise Hold(9, "the body has neither ## Smoke cases nor a Smoke: none line")
 
 
+def hunt_owed(specs: dict[str, str | None], profiles: list[Profile], names: list[str]) -> str | None:
+    """11: why the PR owes a bug hunt, or None. The spec header decides; with no `e2e:` line, Hunt paths do."""
+    levels = {}
+    for path, text in specs.items():
+        if text is None:
+            raise Hold(11, "spec %s is not at the head" % path)
+        lines = re.findall(r"^e2e:(.*)$", header(text), re.M)
+        values = [re.match(r"[ \t]*(walk|hunt)[ \t]*(#.*)?$", line) for line in lines]
+        if len(lines) > 1 or not all(values):
+            raise Hold(11, "spec %s needs one e2e: line that reads walk or hunt" % path)
+        levels[path] = values[0].group(1) if values else None
+    if len(set(levels.values())) > 1:
+        raise Hold(11, "the specs disagree on e2e: (%s)"
+                   % ", ".join("%s %s" % (p, v or "none") for p, v in levels.items()))
+    level = next(iter(levels.values()), None)
+    if level:
+        return "the spec says e2e: hunt" if level == "hunt" else None
+    if not any(prof.hunt for prof in profiles):
+        return None
+    for name in sorted(names):
+        if any(matches(prof.hunt_paths, name) for prof in profiles):
+            return "%s matches Hunt paths" % name
+    return None
+
+
+def owes(a) -> int:
+    """The build asks here (adw-build §3.9), so it and the gate cannot disagree."""
+    pr = view(a, "baseRefName,headRefOid")
+    local = Profile(read_local_profile(a.profile))
+    specs = {p: contents(a.repo, p, pr["headRefOid"]) for p in a.spec_path}
+    basep = base_profile(a, pr)
+    try:
+        files = read_diff(a)
+    except Hold as h:
+        raise GateError(h.reason)
+    names = sorted({p for f in files for p in f["paths"]})
+    why = hunt_owed(specs, [p for p in (local, basep) if p is not None], names)
+    print("hunt %s" % why if why else "walk")
+    return 0
+
+
+def hunt(pr, owed: str | None, local: Profile) -> None:
+    """11: a PR that owes a hunt has one that ran and left nothing of its own open (adw-build §3.9).
+    A PR is hunted once, so the hunt's sha is never compared with the head."""
+    result = section(pr["body"], "Bug hunt")
+    if result is None and not owed:
+        return
+    if owed and not local.hunt:
+        raise Hold(11, "the PR owes a bug hunt (%s) and this repo cannot hunt yet" % owed)
+    if result is None:
+        raise Hold(11, "the PR owes a bug hunt (%s) and has no ## Bug hunt" % owed)
+    not_run = re.search(r"^\W*hunt not run\b.*$", result, re.M)
+    if not_run:
+        raise Hold(11, "the hunt did not run: %s" % not_run.group(0).strip()[:100])
+    first = next((l for l in result.splitlines() if l.strip()), "")
+    if not re.search(r"\bhunt at [0-9a-f]{7}\b", first):
+        raise Hold(11, "## Bug hunt has no hunt line")
+    audit = re.search(r"\baudit (\S+)", first)
+    if not audit or audit.group(1) != "0":
+        raise Hold(11, "the hunt's audit is %s" % (audit.group(1) if audit else "missing"))
+    cleared = set()
+    for line in result.splitlines():
+        m = re.match(r"^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(valid|unchecked|refuted|polish|fixed|old):[ \t]*(\S*)", line)
+        if not m:
+            continue
+        if m.group(1) in ("valid", "unchecked"):
+            raise Hold(11, "a hunt defect is not cleared: %s" % line.strip()[:80])
+        if m.group(1) == "fixed" and "unconfirmed" in line:
+            raise Hold(11, "a hunt fix is not confirmed: %s" % line.strip()[:80])
+        cleared.add(m.group(2).rstrip(",:"))
+    # Severity never matters here, unlike condition 7: an `old` blocking row passes.
+    for line in result.splitlines():
+        r = re.match(r"^\s*(?:[-*+]\s+)?\|?\s*(D\d+)\s*\|", line)
+        if r and r.group(1) not in cleared:
+            raise Hold(11, "hunt row %s has no check line that clears it" % r.group(1))
+
+
 RELEASABLE = (7, 8, 9)  # the walk, the screenshots, and `none` lines against the UI paths
 
 
@@ -570,6 +659,7 @@ def check(a) -> None:
         releasable(released, ui_test, profiles, names, "Smoke: none")
     else:
         no_cases()  # a body with no Smoke section at all is never released: there is nothing to judge
+    hunt(pr, hunt_owed(specs, profiles, names), local)  # never released
 
 
 FLAGS = {"squash": "--squash", "merge": "--merge", "rebase": "--rebase"}
@@ -824,11 +914,12 @@ class Parser(argparse.ArgumentParser):
 def main(argv: list[str]) -> int:
     p = Parser(prog="adw-merge-gate.py")
     sub = p.add_subparsers(dest="cmd", required=True, parser_class=Parser)
-    c = sub.add_parser("check")
-    c.add_argument("--repo", required=True)
-    c.add_argument("--pr", type=int, required=True)
-    c.add_argument("--profile", required=True)
-    c.add_argument("--spec-path", action="append", required=True)
+    for name in ("check", "owes"):
+        c = sub.add_parser(name)
+        c.add_argument("--repo", required=True)
+        c.add_argument("--pr", type=int, required=True)
+        c.add_argument("--profile", required=True)
+        c.add_argument("--spec-path", action="append", required=True)
     t = sub.add_parser("trial")
     t.add_argument("--checkout", required=True)
     t.add_argument("--pr", type=int, required=True)
@@ -862,12 +953,14 @@ def main(argv: list[str]) -> int:
             return trial(a)
         if a.cmd == "discard":
             return discard(a)
+        if a.cmd == "owes":
+            return owes(a)
         check(a)
     except Hold as h:
         print("hold %d %s" % (h.n, h.reason))
         return 1
     except (GateError, OSError, ValueError, KeyError) as e:
-        print("hold 0 gate error: %s" % e)
+        print("%s: %s" % ("error" if a.cmd == "owes" else "hold 0 gate error", e))
         return 2
     print("pass")
     return 0

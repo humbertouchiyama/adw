@@ -82,7 +82,7 @@ this walk runs`, recorded as below.
 run folders, which `adw-reader` forbids), and never two smokes at once: a runner owns its devices. Its
 brief carries the PR number `<N>`, `$VSHA` written out in full, the walk's devices from the check
 above, `repo-profile §21` pasted whole,
-steps 1 to 5 below pasted, and `review-core.md` §11's brief floor. The relay and its runner edit no
+steps 1 to 6 below pasted (`<plugin>` written out), and `review-core.md` §11's brief floor. The relay and its runner edit no
 code, commit nothing, push nothing and post nothing on the PR. The relay:
 
 1. Checks the head: `gh pr view <N> --json headRefOid --jq .headRefOid` must print `$VSHA`. If it
@@ -140,7 +140,7 @@ code, commit nothing, push nothing and post nothing on the PR. The relay:
    Phase 1's ban on lock files and wait-for-lock loops (locks a run writes to order its own agents)
    does not reach. Without that clause the wait ends before the runner lets go of its devices. On `DEADLINE`, it
    runs §21's Abandon and returns `smoke not run — exceeded <n> min`, with what Abandon printed.
-5. Runs §21's Audit, then returns this and nothing else: the Result file's path; the directory §21's Evidence row's
+5. Runs §21's Audit, then runs step 6, then returns this and nothing else: the Result file's path; the directory §21's Evidence row's
    image paths are relative to; the `screens/` directory that row names for the listed screens, as an
    absolute path, or `none`; `<D>`; the devices passed to Launch; its verdict line;
    every row of its table, verbatim; the Audit's exit code and its failing lines; the case count as
@@ -148,6 +148,16 @@ code, commit nothing, push nothing and post nothing on the PR. The relay:
    step 2's check printed; and the minutes from `<start>` to `done`. When §21's Result row says the
    file shows the driver lost mid-walk, the first line of the return is `smoke not runnable: <what
    the file says>`, and the rest follows it.
+6. Closes the sweep's pane. Every return of steps 3 to 5 that follows a Launch (a result, `DEADLINE`, a
+   failed probe, a failed wait) runs this first: after §21's Abandon when the return runs it, before the
+   return itself. One Bash call:
+   ```bash
+   python3 "<plugin>/scripts/adw-e2e-pane.py" close --agent "e2e-<slug>"
+   ```
+   `<slug>` is the slug of the sweep this launch started, which §21's Launch row says where it prints
+   (`e2e-<slug>` is the runner's herdr agent name). A launch that printed no agent name closes nothing. Not when the
+   launch never got the lock (`adw-lock: held by`): an agent of that name may then be the run that holds
+   it. The evidence is on disk. The line the command prints never changes the return.
 
 **Then the screenshot relay posts the images**, after the smoke relay returns and before the record
 below is written. It runs when the walk ran (a Result exists), the return names a `screens/`
@@ -333,5 +343,5 @@ layout (§3.4, §3.5): the reason line and its default first, `## Smoke result` 
 the per-gate table and evidence block inside the `<details>` fold.
 
 
-**Back to the loop.** When the last walk of the PR is recorded, go on with §3.7 (`adw-build-loop.md`):
-the merge gate, or the PR stays open.
+**Back to the loop.** When the last walk of the PR is recorded, go on with §3.9 (`adw-build-hunt.md`)
+where it applies, then §3.7 (`adw-build-loop.md`): the merge gate, or the PR stays open.

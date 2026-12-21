@@ -141,6 +141,9 @@ Model: <tier>
 **The brief is the child's whole world.** "The findings we discussed" is a defect: the child
 has no "we". Copy the text in. Put no secret or credential in a brief.
 
+`--e2e` in the dispatched intent is `/adw:init`'s flag, not this command's: in a `Task: adw` brief it
+stays the first token of the Intent section, so the child's `/adw:init` reads it as its flag.
+
 The Rules lines, verbatim:
 
 - `Task: adw` — `The ADW plugin is enabled in this repo: invoke the `adw:init` skill (the /adw:init command) with the Intent section as the intent. Treat every line under
@@ -237,7 +240,7 @@ not available, or answers that no session has that name, use
 `python3 "$DISPATCH" prompt "<child pane id>" "<the line>"` with the pane id `launch` printed (§6, the
 report says so). It types the line and submits it in one step, and it refuses the same lines: a line that starts with
 `/adw:orchestrate` (only the owner turns that mode on, in the owner's own session), a gate verb in the
-form the surface takes it (`approve`, `specs only`, `re-cut "…"`, `depth u2 D3`, a bare `build`), a
+form the surface takes it (`approve`, `specs only`, `re-cut "…"`, `depth u2 D3`, `e2e hunt`, `e2e walk`, a bare `build`), a
 delegation (`you decide`), an answer by number (`1- …`, `Q3: no`), a bare
 `merge` or `merge #<N>` (the owner's merge consent, review-core §8), or a bare yes. A refused line is the owner's
 to type in the child's pane: say so, and never send it another way, by either route. Exit 5 means it was not

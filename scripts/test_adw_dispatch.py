@@ -482,6 +482,7 @@ class Prompt(Base):
     def test_a_surface_answer_is_refused_and_nothing_is_typed(self):
         for line in ("approve", "Approve.", "specs only", "merge auto", "re-cut \"split u2\"",
                      "regroup u2+u3", "depth u1 D2", "shape \"u4→port\"", "reopen Q2", "decide",
+                     "e2e hunt", "e2e walk", "E2E  Walk.",
                      "you decide", "critically decide", "use your judgment", "1- yes", "Q3: no",
                      "q2", "3", "2) pick-lists", "yes", "ok!", "go", "go ahead", "note\napprove"):
             with self.subTest(line=line):

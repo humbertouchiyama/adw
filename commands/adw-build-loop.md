@@ -1025,7 +1025,7 @@ consent — and adds:
 
 | State | Action |
 |---|---|
-| **ready** | write the `verified` row (§3.4) from `$VSHA`. Independent/final PR: after §3.8 and its screenshot relay, the merge gate below; it merges on `pass`, else the PR stays open and the human reviews, previews, merges (or an orchestrator releases a hold on 7, 8 or 9 with a cause: adw-core §6, `adw-orchestrate.md` §8). A PR that waits for §3.2a's sign-off holds `10` until the owner's `ok`. Sub-PR: merge it now, without asking (adw-core §6) — the merge procedure below, with the `verified` row as the head |
+| **ready** | write the `verified` row (§3.4) from `$VSHA`. Independent/final PR: after §3.8, its screenshot relay and §3.9, the merge gate below; it merges on `pass`, else the PR stays open and the human reviews, previews, merges (or an orchestrator releases a hold on 7, 8 or 9 with a cause: adw-core §6, `adw-orchestrate.md` §8). A PR that waits for §3.2a's sign-off holds `10` until the owner's `ok`. Sub-PR: merge it now, without asking (adw-core §6) — the merge procedure below, with the `verified` row as the head |
 | **blocked** | label `adw:blocked`, PR body, and the `verified` row (§3.4) when the driver returned `verified <sha7>`. Independent/final PR: leave open. Sub-PR → **carried**: merge it by the procedure below and build the next unit on its recommended default; the final PR answers for it (Phase 4). Sub-PR that cannot be carried (below) → chain halts; the halting PR's body lists every unbuilt unit of its chain |
 | **failed** | label `adw:failed`, PR body with the last red gate output, non-draft. Sub-PR → chain halts, same bookkeeping |
 
@@ -1179,7 +1179,7 @@ overlap that merges without a conflict. One that conflicts waits for the owner, 
 adw-core §4.1 puts two such units on one chain level rather than in two independent PRs.
 
 **The merge gate — independent and final PRs (adw-core §6).** It runs on a `ready` independent or
-final PR, after §3.8 and its screenshot relay, on every PR of the intent whatever its flag: the gate
+final PR, after §3.8, its screenshot relay and §3.9, on every PR of the intent whatever its flag: the gate
 reads the flag itself (condition 1). Never on a sub-PR, never on a `blocked` or `failed` PR. The
 script is `<plugin>/scripts/adw-merge-gate.py`. Every step below writes the result as
 the evidence block's `merge` row (§3.4) with one `gh pr edit`, and a `hold` ends the gate: the PR
@@ -1324,6 +1324,13 @@ Where `repo-profile §21` exists, an independent PR or a final PR runs §3.8 aft
 decided and before §3.7's merge gate. Its text is in `adw-build-smoke.md`: read that file in full
 before §3.8 starts on the first such PR, unless this session read it already and has not been
 compacted since. With no §21, skip §3.8 and read nothing.
+
+### 3.9 Bug hunt — in `adw-build-hunt.md`
+
+Where `repo-profile §21` has a `Hunt` row, or a spec of the intent says `e2e: hunt`, an independent PR
+or a final PR runs §3.9 after §3.8 and before §3.7's merge gate. Its text is in `adw-build-hunt.md`:
+read that file in full before §3.9 starts on the first such PR, unless this session read it already and
+has not been compacted since. Otherwise skip §3.9 and read nothing.
 
 **Next.** A chain whose units have all reached a §3.7 state goes to Phase 4; a run with no chain left
 to close goes to Phase 5. Both are in `adw-build-close.md`: read it in full then.

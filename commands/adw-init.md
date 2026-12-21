@@ -1,6 +1,6 @@
 ---
-description: "ADW entry point: intent (or a Trello/Linear card ref) → triage → human-approved unit cut → per-unit specs/plans → builds them. `approve` at the gate runs /adw:build in the same session; `specs only` stops after the specs. Usage: /adw:init [--hold] [--followup <slug>] [--design <path-or-url>] [--force-closed] <intent | card ref>"
-argument-hint: "[--hold] [--followup <slug>] [--design <path-or-url>] [--force-closed] <intent | card ref>"
+description: "ADW entry point: intent (or a Trello/Linear card ref) → triage → human-approved unit cut → per-unit specs/plans → builds them. `approve` at the gate runs /adw:build in the same session; `specs only` stops after the specs. Usage: /adw:init [--hold] [--e2e] [--followup <slug>] [--design <path-or-url>] [--force-closed] <intent | card ref>"
+argument-hint: "[--hold] [--e2e] [--followup <slug>] [--design <path-or-url>] [--force-closed] <intent | card ref>"
 ---
 
 # /adw:init — from intent to contract, and on into the build
@@ -25,6 +25,10 @@ them before anything reads the intent.
 - `--hold` → the intent gets `merge: hold` (adw-core §2) whatever triage proposes: the
   orchestrator applies it to triage's proposal before the first render, and the surface prints
   `merge   hold — --hold`.
+- `--e2e` → the intent gets `e2e: hunt` (adw-core §2) whatever triage proposes, applied like `--hold`
+  before the first render: the surface prints `e2e     hunt — --e2e`. In a repo whose `repo-profile
+  §21` has no `Hunt` row it prints `e2e     hunt — this repo cannot hunt yet; the PR will wait for
+  you`, and the spec headers still carry `e2e: hunt`.
 - `--design <path-or-url>` (repeatable) → a design for the intent, card or free text (adw-core §10 Intake, step 4).
 - `--force-closed` → run a card intent whose card is Done or Canceled (adw-core §10 Intake, step 2). With no card intent, drop it and print `⚠ --force-closed: no card intent — ignored`.
 - `--followup <slug>` → a small follow-up to a merged intent (adw-core §1.1). `<slug>` must name a
@@ -267,6 +271,9 @@ session's most expensive tier (run-1 spent 10.5 min of top-tier triage on a one-
 >    question, not a `⚠` or `fyi` line. Beside it, propose `merge:` (adw-core §2):
 >    `merge: auto` when the base is the default base and `repo-profile §3`'s `auto-merge
 >    default` row says `on`, else `merge: hold` (no row is `hold`). One clause why.
+>    Then, only when `repo-profile §21` has a `Hunt` row, propose the e2e level (adw-core §2):
+>    `e2e: hunt` when the intent touches login or permissions, money, how data is written or
+>    deleted, or is a chain that changes several screens; else `walk`. One clause why.
 > Return the structured proposal, nothing else.
 
 **Extend mode appends this to the prompt** (Phase 0.5 matched a live intent) — without it
@@ -407,7 +414,9 @@ with its answer and where it came from (`decided`, the gate, or the `ask` defaul
 tool, to `<git-common-dir>/adw-runs/<slug>/proposal.md` (adw-core §1). Get the folder in one Bash
 call: `D="$(git rev-parse --path-format=absolute --git-common-dir)/adw-runs/<slug>"; mkdir -p "$D"; echo "$D"`.
 Phase 3's prompts and Phase 4's checks read that file, never a memory of the surface: a compaction
-between the gate and Phase 4 keeps a summary of the cut, and the summary is not the cut. A write
+between the gate and Phase 4 keeps a summary of the cut, and the summary is not the cut. The file
+ends with one line, `e2e header: hunt | walk | none`, the value the specs will carry: `hunt` when the
+surface's `e2e` line reads `hunt`, `walk` only when the owner typed `e2e walk`, else `none`. A write
 that fails → print `⚠ proposal not frozen — <error>` on the surface and go on from the context.
 
 - `approve` → freeze the proposal (units, depths, `shape`, packaging, `after`, `verify`, and every
@@ -449,6 +458,9 @@ that fails → print `⚠ proposal not frozen — <error>` on the surface and go
   3's preamble writes it, and a D0 draft carries it in its header. `approve` on a surface that prints `merge   auto` is the owner's consent for that
   intent's merges once the merge gate passes (adw-core §6, §7), and so is the intent the owner
   started when the skip test skips the gate on such a surface.
+- `e2e hunt` / `e2e walk` → set the intent's `e2e:` (adw-core §2) and re-render the approval surface.
+  Either overrides `--e2e`. Offered only when the surface prints an `e2e` line. Only this verb ever
+  writes `e2e: walk`: a walk that triage proposed writes no header.
 - `new intent` (extend mode only) → drop the extension, cut a fresh slug, run the decide pass over
   its questions (first paragraph of this phase), re-render the approval surface.
 
@@ -497,7 +509,8 @@ with the most to discover), so blocking on it is a pure loss every time.
 > open with the exact header block (adw-core §2):
 > `unit / intent / depth / packaging / after / verify` — values as approved, plus `shape: port`
 > when the unit was approved as `port`, `base:` when the intent overrides it, `merge: <auto | hold>` as
-> the gate printed it, and `card: <ref>` when the intent names a card (adw-core §10; `<ref>` is the ref
+> the gate printed it, `e2e: <hunt | walk>` only when the frozen proposal's `e2e header:` line names
+> one of the two, and `card: <ref>` when the intent names a card (adw-core §10; `<ref>` is the ref
 > Phase 3 settled). `designs:` for this intent, one path or URL per line, verbatim (absent when the
 > intent has none). Approved answers for this intent, one per line as
 > `QN — <question>: <answer>`: `<list>`. Follow each one that touches this unit and
@@ -543,7 +556,8 @@ units get the normal preamble plus the prior-unit table, so their specs can cite
   `needs you`. No critical pass.
 - **D0 (adw-core §3):** no fan-out — the triage agent's draft IS the spec. First apply every
   approved `QN` answer that touches it to the draft and record it under its `QN` id, then write it
-  to the flat path and go straight to Phase 4. No plan, no critical pass.
+  to the flat path and go straight to Phase 4. Its header takes the frozen proposal's `e2e header:`
+  value as the other units' do. No plan, no critical pass.
 - **D1 (bug):** "Use superpowers:systematic-debugging to reach a reproduced root cause —
   no fix without a failing observation; your diagnosis is load-bearing, the spec goes
   straight to build. Then write the spec."
@@ -676,6 +690,9 @@ holds. Fix in place on any failure, except where a bullet says it only reports:
 - every spec of the intent carries the same `merge:` line, `auto` or `hold`, with the value the
   gate printed; extend mode writes it into the prior units' specs too. `auto` with a base that
   is the production branch is a failure: set `hold`;
+- every spec of the intent carries the same `e2e:` line, or none does, matching the frozen
+  proposal's `e2e header:` value. Extend mode: with that value `none`, a prior unit's line holds and
+  the new specs take it; any other value is written into the prior units' specs too;
 - every `verify:` is a non-empty command whose first token is on `repo-profile §5`'s allowlist;
   any other tool wraps in `bash -c '…'`;
 - **every D3 unit has a plan file; D0/D1/D2 units have none** — a plan file next to a D2

@@ -11,7 +11,8 @@ description: "Part of /adw:build: Phase 4 and 5, chain close and run report. Rea
 
 **Phase 4 runs the Phase 3 loop on the final PR, so `adw-build-loop.md` must be in context.** Read it
 first, in full, unless this session read it already and has not been compacted since, and `adw-build-smoke.md` too
-before §3.8 runs on the final PR (where `repo-profile §21` exists).
+before §3.8 runs on the final PR (where `repo-profile §21` exists), and `adw-build-hunt.md` before §3.9
+does.
 
 All units merged → sync the integration branch with `origin/<INTENT_BASE>` in a dedicated
 close worktree. The LOCAL ref MUST be refreshed from origin first — sub-PR merges
@@ -84,7 +85,9 @@ blocks.
 After the carried blocks below are listed, it runs §3.8's
 app smoke on its verified head, with its smoke fix cycles: the one smoke of the chain. A smoke fix
 cycle's commits land on the integration branch from the close worktree, and its pushed head takes
-the rule below for an answer commit that changes code, once per cycle (§3.8 step 5).
+the rule below for an answer commit that changes code, once per cycle (§3.8 step 5). Then §3.9's bug
+hunt, when the final PR is `ready` and owes one; one that a carried block keeps `blocked` is hunted
+when an owner reply takes it out of `blocked`.
 
 **Carried blocks are answered here, and only here.** After the loop, list them:
 
@@ -107,7 +110,7 @@ commit needs the 3.4 verify alone (its driver runs `/adw:pr-ready` §4 and §5) 
 reason on its body and the owner decides; the carried lines stay. Then
 `gh pr edit <n> --remove-label adw:blocked` on that sub-PR; the final PR leaves `blocked` when
 the list is empty, its own loop, at the current head, is `ready`, and §3.8 left no `valid` row
-unfixed. The escalation rate
+unfixed and §3.9 left no bound block (`hunt: <v> valid defects`). The escalation rate
 (design §5.1) counts `carried #<n>` lines on final PRs, not labels still on. Of 13 owner stops
 for a sub-PR merge, 8 were a `blocked` sub-PR and the owner answered every one "merge"
 (adw-core §6).

@@ -2559,3 +2559,27 @@ the decide reply marks `decided`, which before needed the owner's words or deleg
   message is the only one about `decide.txt`; one subscription per report; an idle notice with nothing new ends
   the turn with the text `—`.
 - **F8 dropped.** The second `dispatched` row was `seen`'s; F6 removes it.
+
+### 2026-12-19 — e2e levels: a bug hunt in the pipeline (plugin version 2.12.0)
+
+A new entry; nothing above is rewritten. Built from `docs/specs/2026-12-16-adw-e2e-levels-design.md` and
+`docs/plans/2026-12-17-adw-e2e-levels.md`, PR 1 of 3. No hunt runs until a profile's §21 has a `Hunt` row (a
+spec that says `e2e: hunt` then holds the PR at condition 11). A §3.8 walk now also closes its pane, when its
+runner prints an `e2e-<slug>` agent name.
+
+- **Two levels.** `walk` is §3.8 as it was: the run walks the cases it wrote, so it confirms what it
+  already thought of. `hunt` adds one full sweep, every lane, no cases (§3.9, `adw-build-hunt.md`). The
+  spec header's `e2e:` decides; with none, `repo-profile §21` `Hunt paths` raise a PR whose diff matches.
+  Only the owner writes `walk`, so a proposed walk never silences `Hunt paths`.
+- **Once per PR.** A full web sweep has cost $14 to $33 and over an hour. Code that lands after the hunt
+  gets cases for what changed and a walk of them.
+- **A second launch, not wider lanes in the walk.** The hunt reads the code that will merge, and the
+  walk, its audit and gate condition 7 stay as they were. A sweep after the merge would find the bug on
+  the base branch.
+- **Condition 11.** `adw-merge-gate.py owes` answers the build and `check` answers the merge from one
+  function, so the two cannot disagree. A hunt that did not run is a hold, never a pass. No
+  orchestrator releases 11.
+- **Only what the PR broke holds it.** A defect that was there before is recorded as `old:` and printed.
+- **Panes.** `adw-e2e-pane.py close` closes a finished sweep's pane by its exact agent name. herdr 0.9.5
+  allows 32 characters; the script says so for a longer name and never shortens one.
+

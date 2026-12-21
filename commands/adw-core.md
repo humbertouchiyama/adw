@@ -8,7 +8,7 @@ description: "Shared ADW contract — spec headers, naming, depth ladder, packag
 every command, path, branch and gate it needs is declared per-repo in the consuming repo's
 `<profile>`, cited throughout as `repo-profile §N` against frozen anchors §1–§18,
 plus seven optional ones a profile may omit: §25 (own review, `pr-ready.md` §2), §19 (code-review lanes), §20 (visual port loop, §3),
-§21 (app smoke, adw-build §3.8), §22 (card tracker, §10), §23 (visual verify, adw-build §3.2a) and
+§21 (app smoke and bug hunt, adw-build §3.8 and §3.9), §22 (card tracker, §10), §23 (visual verify, adw-build §3.2a) and
 §24 (registry files, §4.1).
 Both `/adw:init` and `/adw:build` read that file at their Phase 0 alongside this one — it is not
 auto-included.
@@ -122,6 +122,7 @@ base: <a branch that exists on origin>   # OPTIONAL — omitted = repo-profile �
 shape: port                       # OPTIONAL — §3 Port shape; D1 only, needs a complete repo-profile §20 (below)
 card: trello:dQV3tHEq             # OPTIONAL — the card or issue this intent keeps up to date (§10): trello:<id> | linear:<KEY>
 merge: auto | hold                # OPTIONAL — omitted = hold
+e2e: walk | hunt                  # OPTIONAL — omitted = walk, raised per PR by repo-profile §21 Hunt paths
 ```
 
 Rules:
@@ -160,8 +161,17 @@ Rules:
   the production branch (`repo-profile §3`); `/adw:build` refuses it (Phase 0 step 4). `/adw:init`'s
   triage proposes it (its item 9); the owner overrides it with `--hold` or at the approval gate
   (§7), and the spec header carries the value the gate printed.
+- **`e2e:` is optional, intent-wide like `merge:`, and `walk` or `hunt` are its only values.** A
+  walk runs the PR's own cases (adw-build §3.8); a hunt adds one full sweep of the app for bugs (§3.9 of
+  adw-build). Three
+  states. **Missing** (nobody wrote one, or triage proposed a walk) → `walk`, raised to `hunt` for any
+  PR whose diff matches `repo-profile §21`'s `Hunt paths`. **`hunt`** (triage, `/adw:init --e2e`, or
+  `e2e hunt` at the approval gate) → every independent or final PR of the intent owes a hunt.
+  **`walk`** (only the owner, with `e2e walk` at the approval gate) → no hunt, `Hunt paths` included.
+  A repo whose §21 has no `Hunt` row proposes, raises and holds nothing; only a written `e2e: hunt`
+  still owes one there. `/adw:build` refuses a mixed set.
 - No spec, no build: `/adw:build` refuses a unit whose header is missing any of the six
-  required fields. `base:`, `shape:` and `merge:` are optional and do not count among the six.
+  required fields. `base:`, `shape:`, `merge:` and `e2e:` are optional and do not count among the six.
 
 ## 3. Depth ladder
 
@@ -523,6 +533,7 @@ card    <ref> — <status>                   ← only when the intent came from 
 designs <n>                                ← only when the intent has `designs:`
 base    <branch> — <one clause why>        ← only when not the default base (§2 base:)
 merge   auto → <base>, after a clean walk  ← or: merge   hold — <why>; ALWAYS prints (§2 merge:)
+e2e     walk — <why>                       ← or: e2e     hunt — <why>   (adds about <n>m); only where §21 has a `Hunt` row, or with `--e2e` (§2 e2e:)
 extends <slug> · u1–u6: merged u1 u2 u3 u5 · open u4 (#820) · unbuilt u6   ← extend mode (§1.1)
 followup <slug> → <slug>-f<k>              ← `--followup` only (adw-init Input)
 
@@ -546,7 +557,7 @@ cut     chain A ── adw/<intent-slug>: u1 → u3 · independent: u4 · u5 · 
    uncharted territory>                    ← these print only when they exist. A no-gate unit prints exactly `⚠ no trustworthy gate sees <uN>`; that line and a non-`none` coverage line block the gate skip, no other `⚠` does (adw-init Phase 2)
 
 approve → cut + build · decide → you settle the open questions, then build · specs only → stop after specs ·
-detail · re-cut "<instruction>" · regroup "u3→sub-PR 1" · depth "u4→spec" · shape "u4→port" · merge auto · merge hold · reopen Q3   ← `merge auto` only when the base is not the production branch (§2 merge:); `decide` only when `needs you` is not `none`; `shape` only when repo-profile has a complete §20 (§2); `reopen` only when a `decided` line prints
+detail · re-cut "<instruction>" · regroup "u3→sub-PR 1" · depth "u4→spec" · shape "u4→port" · merge auto · merge hold · e2e hunt · e2e walk · reopen Q3   ← `merge auto` only when the base is not the production branch (§2 merge:); `e2e hunt` and `e2e walk` only when an `e2e` line prints; `decide` only when `needs you` is not `none`; `shape` only when repo-profile has a complete §20 (§2); `reopen` only when a `decided` line prints
 
                         ← nothing follows this block: no summary, no narration. A skipped gate ends otherwise: see the skipped-gate variant below
 ```
@@ -622,6 +633,10 @@ surface must own:
   `merge hold` re-render the surface with the new value, and the run writes it to every spec of
   the intent before the build starts. `merge auto` is refused when the base is the production
   branch (§2 merge:).
+- **The `e2e` line** prints in a repo whose `repo-profile §21` has a `Hunt` row, and in any repo
+  under `--e2e`. `<n>` is that section's `Hunt max minutes`. With `--e2e` and no `Hunt` row it reads
+  `e2e     hunt — this repo cannot hunt yet; the PR will wait for you`. `e2e hunt` and `e2e walk`
+  re-render the surface with the new value (§2 e2e:).
 - **The collapse is gated on a clean exit.** A non-empty `needs you` on the handoff stops
   there exactly as `specs only` would — a pending critical-pass question is the whole
   reason the round-trip existed, and auto-defaulting it sight-unseen would bake the answer
@@ -769,7 +784,9 @@ of cases (adw-build §3.5); an independent or final PR in a repo whose profile h
 `· smoke clean` after `review clean` (a `blocked` line has none: after its default), or one `· ⚠ smoke …` flag, plus `· ⚠ screens not posted — <reason>` when the screenshot relay failed, either one ending `· fixed <f>`
 (and `, <u> unconfirmed`) when smoke fix cycles fixed rows (adw-build §3.8): a smoke defect that its
 refuter confirms is fixed, and one no smoke fix cycle fixed puts the PR on the `blocked` row; a PR
-whose body says `Smoke: none — <why>` adds neither; the `note` row carries
+whose body says `Smoke: none — <why>` adds neither; a PR that owed a bug hunt (adw-build §3.9) adds,
+after that, `· hunt clean`, `· hunt fixed <n>` or `· ⚠ hunt not run — <why>`, on the `merged` row too,
+and each defect the hunt found that was there before the PR prints as a `note` line; the `note` row carries
 run-level caveats (non-default `base:`, extend-mode's prior-unit summary, a
 `· ⚠ mutation per-file <covered>/<total>` ratio). The first `note` line is
 unconditional: `note  contract <short-sha> · adw plugin <version>` — the commit the loaded contract came from:
@@ -989,10 +1006,10 @@ important the unit is:
 | The agent's job | Tier |
 |---|---|
 | **Find** — refute, review, audit, scan, check against a doc, run a fixed checklist | `sonnet`. Two kinds of review lane take `repo-profile §15`'s `Lane tier` when it names one: `/adw:code-review`'s lanes (`code-review.md` 4a, 4a-panel) and adw-build §3.7's overlap review |
-| **Clear a `Blocking`** — grade whether an earlier finding still holds at the head (`pr-ready.md` §5), the refutation step of `review-core.md` §9, the check of the app smoke's defect rows (adw-build §3.8) | `opus` — takes precedence over the Find row |
-| **Re-execute and relay** — run gates, report exit codes and output tails, verify, relay the app smoke and its screenshots (adw-build §3.8) | `sonnet`. Where `repo-profile §5` names a gate script, the agent runs that script and relays its table (`review-core.md` §4): the script runs the gates, the agent drives it |
+| **Clear a `Blocking`** — grade whether an earlier finding still holds at the head (`pr-ready.md` §5), the refutation step of `review-core.md` §9, the check of the app smoke's and the bug hunt's defect rows (adw-build §3.8, §3.9) | `opus` — takes precedence over the Find row |
+| **Re-execute and relay** — run gates, report exit codes and output tails, verify, relay the app smoke and its screenshots and the bug hunt (adw-build §3.8, §3.9) | `sonnet`. Where `repo-profile §5` names a gate script, the agent runs that script and relays its table (`review-core.md` §4): the script runs the gates, the agent drives it |
 | **Look up** — read a file or a history and answer a bounded question | `haiku` |
-| **Apply a diagnosed finding** — a *separately dispatched* remediation agent, handed findings that already name the defect and the file; the app smoke's fix agent (adw-build §3.8) is one | `sonnet` |
+| **Apply a diagnosed finding** — a *separately dispatched* remediation agent, handed findings that already name the defect and the file; the fix agent of the app smoke and the bug hunt (adw-build §3.8, §3.9) is one | `sonnet` |
 | **Author** — write a spec, a plan, or production code | **keyed on the unit's `depth:`** — `opus` at D3, `sonnet` at D0–D2 |
 | **Decide** — settle each gate question or hand it to the owner (`adw-init.md` Phase 2) | `opus`; `sonnet` when every unit is D0–D1. A wrong `decided` builds unseen |
 | **Drive** — run `/adw:pr-ready <N> apply` end to end for one PR (tier, review cycles — in a `repo-profile §25` repo the caller ran them, `pr-ready.md` §2 —, the post-review re-pass or its reuse on an unchanged head, evidence, verdict, cleanup) and return its machine line; or run `/adw:pr-ready` §4 and §8 alone (with §5 once the PR exists) for adw-build §3.4's verify pass and return its block | `sonnet` |
@@ -1092,7 +1109,7 @@ citation `repo-profile §N` names the section whichever file holds it. Where eac
 | File | Sections |
 |---|---|
 | `shared.md` | the header, §1 identity and layout, §2 paths, §3 branches, §4 worktree provisioning, §8 blast-radius paths, §10 environment faults, §12 running a single test, §18 disposable state |
-| `build.md` | §5 gates, §6 layer map, §7 gate files, §9 CI coverage, §11 trap domains, §20 visual port loop, §21 app smoke, §22 card tracker, §23 visual verify, §24 registry files |
+| `build.md` | §5 gates, §6 layer map, §7 gate files, §9 CI coverage, §11 trap domains, §20 visual port loop, §21 app smoke and bug hunt, §22 card tracker, §23 visual verify, §24 registry files |
 | `review.md` | §13 review layers, §14 risk scoring, §15 review emphasis, §19 review angles, §25 own review |
 | `.claude/rules/adw-rules-project.md`, `adw-rules-conventions.md` | §16 project rule tables, §17 convention doc routing |
 

@@ -48,7 +48,9 @@ description: "Part of /adw:build: Phase 0 to 2. Read when adw-build.md says; not
 4. Parse every spec header (adw-core §2). Any missing required field, duplicate unit id,
    an `intent:` value that does not equal the slug, an `after` cycle, a `base:`
    present on some units but not all (or with differing values), a `merge:` present on some
-   units but not all (or with differing values, or a value other than `auto` or `hold`), a
+   units but not all (or with differing values, or a value other than `auto` or `hold`), an
+   `e2e:` present on some units but not all (or with differing values, a value other than `walk` or
+   `hunt`, or twice in one header), a
    `merge: auto` whose base is the production branch (`repo-profile §3`), or a `shape: port` unit
    whose depth is not D1, that shares a PR or sub-PR with another unit, or whose repo profile
    has no complete §20 (adw-core §2), or a `card:` present on some units but not all (or with
@@ -237,7 +239,7 @@ description: "Part of /adw:build: Phase 0 to 2. Read when adw-build.md says; not
   one implementer at a time (SendMessage: `run the gates now`), and it does not dispatch a 3.4
   verify driver or a 3.6 driver while another unit's implementer, verifier or driver is still running
   gates. A §3.8 smoke relay counts as a gate-running agent here:
-  its runner builds the app. So does a §3.8 smoke fix agent: it runs the gates. Where §10 says the gates isolate themselves per
+  its runner builds the app. So does a §3.9 hunt relay, and so does a §3.8 smoke fix agent or a §3.9 hunt fix agent: each runs the gates. Where §10 says the gates isolate themselves per
   worktree, nothing is serialised.
 
   **Who gets the slot next.** First a unit that another unit's `after:` names and that has not
