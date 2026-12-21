@@ -149,7 +149,8 @@ code, commit nothing, push nothing and post nothing on the PR. The relay:
    file shows the driver lost mid-walk, the first line of the return is `smoke not runnable: <what
    the file says>`, and the rest follows it.
 6. Closes the sweep's pane. Every return of steps 3 to 5 that follows a Launch (a result, `DEADLINE`, a
-   failed probe, a failed wait) runs this first, in one Bash call:
+   failed probe, a failed wait) runs this first: after §21's Abandon when the return runs it, before the
+   return itself. One Bash call:
    ```bash
    python3 "<plugin>/scripts/adw-e2e-pane.py" close --agent "e2e-<slug>"
    ```
