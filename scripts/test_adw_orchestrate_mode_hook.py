@@ -130,6 +130,16 @@ class TestHook(unittest.TestCase):
         self.merge_prompt("merge 72\nmerge them all\nplease merge 80\nmerge other/thing#9, 73")
         self.assertEqual(sorted(self.merge_grants()), ["other~thing#9", "owner~repo#72", "owner~repo#73"])
 
+    def test_an_owner_name_that_starts_with_a_digit_is_one_ref(self):
+        self.fake_bin()
+        for line, key in (("merge 3d/repo#9", "3d~repo#9"), ("merge 12factor/app#5, 7", None),
+                          ("merge https://github.com/9x/y/pull/4", "9x~y#4")):
+            with self.subTest(line=line):
+                shutil.rmtree(os.path.join(self.tmp, "merge-grants"), True)
+                self.merge_prompt(line)
+                got = sorted(self.merge_grants())
+                self.assertEqual(got, [key] if key else ["12factor~app#5", "owner~repo#7"])
+
     def test_a_list_longer_than_twelve_prs_writes_none(self):
         self.fake_bin()
         self.merge_prompt("merge " + ", ".join(str(n) for n in range(1, 14)))

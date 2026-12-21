@@ -2610,4 +2610,6 @@ starts with `<` or `[` (another session's wrapped message, a child's report) sti
 orchestrator also adds one `evidence:` line to each `needs you:` for a PR and to each finish: the PR URL, the
 PR's screenshot comment (the relay of adw-build §3.8 already posts it) and the Result path. It is read by the
 owner only; no gate reads it. Separately, the 2.12.0 entry's cost figure for a sweep was removed: it came from a
-private report.
+private report, and so was the copy in `adw-build-hunt.md`. The cap of 12 only bounds one line; each grant is
+still one PR at one head, and a bare `merge 12` line the owner pasted counts as typed, since the hook cannot tell the
+difference.

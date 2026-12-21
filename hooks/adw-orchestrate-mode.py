@@ -36,8 +36,9 @@ SEP = r"(?:[ \t]*[,;&][ \t]*|[ \t]+and[ \t]+|[ \t]+)(?:merge[ \t]+)?"
 # One line of the owner's message: `merge`, then 1 to 12 PR references split by commas, `and`, `&` or spaces
 # (each may repeat `merge`). Other text on the same line, or "merge them all", matches nothing.
 MERGE_LINE = re.compile(r"^merge[ \t]+" + REF + "(?:" + SEP + REF + r"){0,11}\.?$", re.I)
-REF_ONE = re.compile(r"(?:#?(\d+)|(" + _NUM + "/" + _NUM + r")#(\d+)|https://github\.com/(" + _NUM + "/" + _NUM
-                     + r")/pull/(\d+)/?)", re.I)
+# Qualified forms come before the bare number, and no ref starts inside a name: `12factor/app#5` is one ref.
+REF_ONE = re.compile(r"(?<![A-Za-z0-9_.#/-])(?:(" + _NUM + "/" + _NUM + r")#(\d+)|https://github\.com/(" + _NUM + "/"
+                     + _NUM + r")/pull/(\d+)/?|#?(\d+))(?![A-Za-z0-9_/#-])", re.I)
 REMOTE = re.compile(r"github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$")
 
 
@@ -56,8 +57,8 @@ def folder_repo(cwd):
 
 def merge_grant(sid, m, cwd, line=""):
     """The owner typed `merge <PR>`: record which PR of which repo, and its head now."""
-    number = int(m.group(1) or m.group(3) or m.group(5))
-    repo = m.group(2) or m.group(4) or folder_repo(cwd)
+    number = int(m.group(2) or m.group(4) or m.group(5))
+    repo = m.group(1) or m.group(3) or folder_repo(cwd)
     head = None
     if repo:
         try:  # a gh that fails or hangs still leaves a grant: the gate then names the missing head
