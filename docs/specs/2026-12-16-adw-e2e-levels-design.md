@@ -34,7 +34,7 @@ work calls for it or when the owner asks for it with a flag, and shaped by what 
 
 ## 5. Anti-goals
 
-- A hunt that runs on every PR. A full web sweep has cost $14 to $33 and over an hour.
+- A hunt that runs on every PR. A full web sweep takes over an hour.
 - A PR held forever by a bug it did not cause.
 - A hunt that did not run reading as a hunt that found nothing.
 
