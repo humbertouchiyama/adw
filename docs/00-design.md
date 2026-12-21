@@ -2583,3 +2583,10 @@ runner prints an `e2e-<slug>` agent name.
 - **Panes.** `adw-e2e-pane.py close` closes a finished sweep's pane by its exact agent name. herdr 0.9.5
   allows 32 characters; the script says so for a longer name and never shortens one.
 
+### 2026-12-21 — the orchestrator sends the e2e level (plugin version 2.12.1)
+
+A new entry; nothing above is rewritten. `e2e hunt` and `e2e walk` were owner words typed in the run's pane,
+which the first runs of 2.12.0 showed the owner doing by hand. They are now owner verbs of
+`adw-orchestrate.py`: the answers file takes them only with the owner's quoted words, bound to the `approve`
+escalation, like `merge auto`. A delegation or `default` does not send one: a hunt spends a sweep ($14 to $33),
+and only the owner writes a walk (adw-core §2). Both together are refused.

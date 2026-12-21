@@ -581,6 +581,24 @@ class TestQuoteBinding(Base):
         self.signal("approve")
         self.ok(*self.answer(self.lines(q1, verb=verb), surface=surface))
 
+    def test_an_e2e_level_is_the_owners_words_on_the_approval_surface(self):
+        self.signal("Q1")
+        q1 = 'Q1: no | owner "no" @' + self.now()
+        self.refused(4, "needs the owner's words", *self.answer(self.lines(q1, verb="verb: e2e hunt | default")))
+        self.refused(4, "needs the owner's words",
+                     *self.answer(self.lines(q1, verb='verb: e2e walk | delegated "decide for me"')))
+        verb = 'verb: e2e hunt | owner "e2e hunt" @' + self.now()
+        self.refused(4, "approve quotes the owner, but it was never escalated", *self.answer(self.lines(q1, verb=verb)))
+        self.signal("approve")
+        self.ok(*self.answer(self.lines(q1, verb=verb)))
+
+    def test_e2e_hunt_and_walk_do_not_travel_together(self):
+        self.signal("Q1", "approve")
+        q1 = 'Q1: no | owner "no" @' + self.now()
+        both = (self.lines(q1, verb='verb: e2e hunt | owner "hunt" @' + self.now())
+                + 'verb: e2e walk | owner "walk" @' + self.now() + "\n")
+        self.refused(4, "e2e hunt and e2e walk together", *self.answer(both))
+
     def test_a_delegation_is_no_owner_verb(self):
         self.refused(4, "needs the owner's words",
                      "answer", "kid", "--round", "1", "--answers",

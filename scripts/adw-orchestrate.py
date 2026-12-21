@@ -325,7 +325,7 @@ LINE = re.compile(r'^(Q\d+|verb):\s*(.+?)\s*\|\s*(owner\s+' + QUOTE + r'(?:\s+@\
                   + r'|repo\s+\S+|default|decided)$')
 OWNER_AT = re.compile(r'^owner\s+' + QUOTE + r'\s+@(\d{4}-\d\d-\d\dT\d\d:\d\dZ)$')
 OPEN_VERBS = re.compile(r'^(approve|specs only|merge hold|re-cut ".+")$')
-OWNER_VERBS = re.compile(r'^(merge auto|merge \d+|ok|note ".+")$')
+OWNER_VERBS = re.compile(r'^(merge auto|merge \d+|e2e (?:hunt|walk)|ok|note ".+")$')
 SIGNOFF_VERBS = re.compile(r'^(ok|merge \d+|note ".+")$')  # a page of these has no questions, so no surface
 MERGE_WORD = re.compile(r"^merge (\d+)$")
 
@@ -374,6 +374,8 @@ def parse_answers(text):
         die("refused: no verb line", 4)
     if "approve" in verbs and "specs only" in verbs:
         die("refused: approve and specs only together", 4)
+    if "e2e hunt" in verbs and "e2e walk" in verbs:
+        die("refused: e2e hunt and e2e walk together", 4)
     words = [v for v in verbs if MERGE_WORD.match(v)]
     if words and (len(words) > 1 or answers or any(v not in words and not v.startswith("note ") for v in verbs)):
         die("refused: a merge word stands alone: one PR, no questions, no other verb", 4)
