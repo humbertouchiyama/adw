@@ -2621,6 +2621,8 @@ after each fix, on every PR, so a one-paragraph change cost as many agents as a 
 now chooses once: **small** (at most 40 changed lines without the version and design entries, and no hook, agent,
 plugin file or non-test script) runs one lane that answers the ripple, literal-execution and claims questions
 together, and a refuter only when that lane returns a Blocking; everything else is **full**, as before. The owner can
-write `full` or `small` in the argument, and `small` is refused where the paths test fails. The paths that stay full
-are the ones where one wrong word breaks a gate or a hook for every repo.
+write `full` or `small` in the argument, and `small` is refused where the paths test fails. Small is an allow-list: only
+`README.md`, `commands/`, `docs/`, `.claude/skills/` (not the anchor checker), tests and `plugin.json`; a hook, an
+agent, a gate or other script, a workflow and the anchor checker stay full, because one wrong word there breaks a
+gate for every repo. A small review refutes only its Blocking claims; its Warnings print marked unrefuted.
 

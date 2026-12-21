@@ -225,8 +225,9 @@ These files are prose contracts. No linter reads them; a script only resolves th
 citations. What has actually caught defects is a fresh subagent, read-only, prompted to **refute**
 the change rather than approve it. Passes like this have found blocking defects. Run one:
 `/reviewing-contract-prs <PR number>` runs the whole procedure: an anchor check, the version check,
-the test suite, three review lanes, and a refuter that attacks their findings. A later review of the same
-PR runs one delta lane. With `apply` it also fixes what survived, pushes, and reviews again, at most twice;
+the test suite, three review lanes, and a refuter that attacks their findings. A small PR (docs, commands or
+tests, 40 changed lines or fewer, no hook or script) runs one lane, and a refuter only for a Blocking. A later
+review of the same PR runs one delta lane. With `apply` it also fixes what survived, pushes, and reviews again, at most twice;
 it never merges. GitHub runs the tests and both checks on every PR (`.github/workflows/checks.yml`).
 
 Every PR that changes what the plugin ships raises `version` in `.claude-plugin/plugin.json` (see
