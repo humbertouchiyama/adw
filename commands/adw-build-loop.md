@@ -216,6 +216,13 @@ implementer at the tier it was dispatched on; never re-dispatch a cycle at a hig
 "try harder" — a second consecutive genuine regression is §3's stop condition, not a tier
 signal.
 
+**The reviewer's list, in the implementer's brief.** Where the profile has §15, the brief carries its
+`Weight above style polish` list and its Blocking severity classes, and this line: "Before your first gate
+run, read your own diff against each item, and fix what it finds; the reviewer grades the same list." It
+adds no gate and no dispatch: one read of the diff. Review finds real behaviour bugs in large PRs, so the
+cheaper place to catch the repeating classes is before the PR opens. A fix cycle's `SendMessage` repeats nothing: the brief already
+holds the list.
+
 **Registry files (`repo-profile §24`).** Where the profile has §24, the brief carries its Paths and
 its Regenerate command, and this rule, which wins over any spec or plan step that says otherwise:
 never write by hand a count that Regenerate writes. After the last edit and before each gate run,
