@@ -1281,7 +1281,7 @@ class TestIngest(IngestBase):
         first = self.ok("ingest", "kid")
         self.assertEqual(self.ok("ingest", "kid"), first)
         self.assertEqual([(r["id"], r["q"], r["kind"], r["money"], r["default"]) for r in self.stored()],
-                         [(1, "Q1", "money", True, "only the admin"), (2, "Q2", "knowledge", False, "fees"),
+                         [(1, "Q1", "money", True, "only the admin"), (2, "Q2", "unsorted", False, "fees"),
                           (3, "risk writes money rows", "risk", False, "")])
 
     def test_a_failing_gh_still_writes_the_item(self):
@@ -1316,10 +1316,35 @@ class TestResolve(IngestBase):
         self.refused(4, "no open item", "resolve")
         self.assertIn("nothing to resolve", self.ok("resolve"))
 
+    def decide(self, text):
+        with open(os.path.join(self.home, "surfaces", "kid", "decide.txt"), "w") as f:
+            f.write(text)
+
     def test_all_defaults_settles_only_knowledge(self):
         self.type("all")
         self.ok("resolve")
+        self.assertEqual({v[0] for v in self.state().values()}, {"open"})  # Q2 is unsorted: no kind was named
+        self.decide(self.DECIDE.replace("Q2 | ask owner", "Q2 | ask knowledge"))
+        self.ok("ingest", "kid")
+        self.type("all")
+        self.ok("resolve")
         self.assertEqual({k: v[0] for k, v in self.state().items()}, {1: "open", 2: "answered", 3: "open"})
+
+    def test_another_orchestrators_item_is_not_settled(self):
+        other = self.socket(os.getppid())
+        with open(os.path.join(self.home, "orchestrators.jsonl"), "a") as f:
+            f.write(json.dumps({"ts": "t", "address": other, "session": "sess-2", "state": "on"}) + "\n")
+        self.row("kid", orchestrator=other)
+        self.type("1", "yes")
+        self.refused(4, "another orchestrator", "resolve")
+        self.assertEqual(self.state()[1][0], "open")
+
+    def test_a_merge_word_surface_writes_nothing(self):
+        folder = os.path.join(self.home, "surfaces", "kid")
+        os.remove(os.path.join(folder, "decide.txt"))
+        with open(os.path.join(folder, "surface.txt"), "w") as f:
+            f.write("PR 12 waits for merge: checks green\n")
+        self.assertIn("no items", self.ok("ingest", "kid"))
 
     def test_an_old_line_settles_nothing(self):
         self.type("1", "yes", at=time.time() - 3600)

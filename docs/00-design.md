@@ -2636,12 +2636,14 @@ runs and items in one pane, and the owner answers `#<id> <answer>`: the hook rec
 `resolve` settles it, so the answer's words never come from a file the model wrote. An owner quote must now
 answer its question. A decide reply may name a kind (`ask owner money: <reason>`).
 
-Four differences from the spec: one store file for the machine, so a number means one item across repos; no
-features yet, so an item's base is `run/<name>`; merge gate holds write no items until the gate changes;
-answered money, data and production items stay on the production list for 7 days, because nothing yet records
-which production merge carried them. Old pending questions are not moved into the store. The releases the spec
-called 2.12.0 to 2.14.0 are 2.13.0 to 2.15.0.
+Differences from the spec: one store file for the machine, so a number means one item across repos; no features
+yet, so an item's base is `run/<name>`; merge gate holds write no items and no gate reads the store, so
+`Blocks:` is a label until the gate changes; `watch` does not run `ingest`, the orchestrator does; a question no
+decide pass classified is `unsorted`, not `knowledge`, so `all defaults` never settles it; `⚠ owner:` lines are
+items of kind `risk`; a kind `contract` covers a public contract or a choice hard to reverse; free text is typed
+`#7: <text>`; an item row has no `paths`; answered money, data, production and risk items stay on the production
+list for 7 days, because nothing yet records which production merge carried them. Old pending questions are not
+moved into the store. The releases the spec called 2.12.0 to 2.14.0 are 2.13.0 to 2.15.0.
 
 Whether a queued or Remote Control line reaches the hook is not yet tested. A line that does not leaves the item
 open, and the owner types it again when the session is idle.
-

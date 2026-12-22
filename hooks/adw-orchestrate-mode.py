@@ -91,17 +91,18 @@ def merge_lines(sid, prompt, cwd):
                 merge_grant(sid, m, cwd, line)
 
 
-ITEM_LINE = re.compile(r"^#(\d{1,6})[ \t]*[:\-]?[ \t]+(\S.*)$")
+# `#7 yes|no|default`, or `#7: <text>`: a line that only talks about PR #7 answers nothing
+ITEM_LINE = re.compile(r"^#(\d{1,6})(?:[ \t]*:[ \t]*(\S.*)|[ \t]+((?i:yes|no|default)\.?))$")
 
 
 def item_lines(sid, prompt):
     """`#7 yes` and `all defaults`, one grant each; the last line for an id wins. Wrapped messages write none."""
-    if prompt[:1] in ("<", "["):
+    if prompt[:1] in ("<", "[") or "<cross-session-message" in prompt:
         return
     for raw in prompt.splitlines():
         line = raw.strip()
         m = ITEM_LINE.match(line)
-        key, answer = (m.group(1), m.group(2)) if m else ("all", "") if line.lower() == "all defaults" else (None, "")
+        key, answer = (m.group(1), m.group(2) or m.group(3)) if m else ("all", "") if line.lower() == "all defaults" else (None, "")
         if key:
             folder = os.path.join(HOME, "item-grants", sid)
             os.makedirs(folder, exist_ok=True)

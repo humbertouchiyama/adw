@@ -104,16 +104,18 @@ def questions(arg: str) -> list[str]:
 TAG = r"(?:\s*\([^()]*\))?"  # `(u4)`, `(procedures)`: a tag in brackets after a question's id
 
 
-KINDS = ("money", "data", "production", "outside", "cost", "conflict", "base", "knowledge")
+KINDS = ("money", "data", "production", "outside", "cost", "conflict", "base", "contract", "knowledge")
 
 
 def decide_lines(reply: str):
-    """(id, verdict, kind) of every line of the reply that reads. `kind` is None unless an ask names one."""
+    """(id, verdict, kind) of every line of the reply that reads. `kind` is None unless an ask names one;
+    `ask knowledge` names `knowledge`."""
     for line in surface_lines(reply):
-        m = re.match(r"^\W*(Q\d+)" + TAG + r"\W*\|\s*(?:(decided):\s*\S.*|(ask)(?:\s+(?:owner|knowledge))?"
-                     r"(?:\s+([a-z]+))?(?:\s*:\s*\S.*)?)\s*$", line.strip().strip("`").strip())
+        m = re.match(r"^\W*(Q\d+)" + TAG + r"\W*\|\s*(?:(decided):\s*\S.*|((?i:ask))(?:\s+((?i:owner|knowledge)))?"
+                     r"(?:\s+([A-Za-z]+))?(?:\s*:\s*\S.*)?)\s*$", line.strip().strip("`").strip())
         if m:
-            yield m.group(1), m.group(2) or m.group(3), m.group(4)
+            kind = m.group(5) or ("knowledge" if (m.group(4) or "").lower() == "knowledge" else None)
+            yield m.group(1), m.group(2) or "ask", kind and kind.lower()
 
 
 def decided(reply: str) -> tuple[set[str], set[str]]:
@@ -126,8 +128,9 @@ def decided(reply: str) -> tuple[set[str], set[str]]:
 
 
 def ask_kinds(reply: str) -> dict[str, str]:
-    """{id: kind} of every asked id. An ask that names no known kind is `knowledge`."""
-    return {q: kind if kind in KINDS else "knowledge" for q, verdict, kind in decide_lines(reply) if verdict == "ask"}
+    """{id: kind} of every asked id. An ask that names no known kind is `unsorted`: `all defaults` never
+    settles it."""
+    return {q: kind if kind in KINDS else "unsorted" for q, verdict, kind in decide_lines(reply) if verdict == "ask"}
 
 
 def skip(a) -> None:

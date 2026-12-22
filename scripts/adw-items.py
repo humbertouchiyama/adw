@@ -71,9 +71,9 @@ def add(row):
     def change(rows):
         same = [r for r in rows.values() if (r["run"], r["q"]) == (row.get("run"), row.get("q"))]
         for r in reversed(sorted(same, key=lambda r: r["id"])):
-            if r["text"] == row.get("text") and r["source"] != "replaced":
+            if (r["text"], r["default"]) == (row.get("text"), row.get("default", "")) and r["source"] != "replaced":
                 more = {k: row[k] for k in ("pr", "evidence") if row.get(k) and row[k] != r.get(k)}
-                if r["kind"] == "knowledge" and row.get("kind") not in (None, "", "knowledge"):
+                if r["kind"] in ("knowledge", "unsorted") and row.get("kind") not in (None, "", r["kind"], "unsorted"):
                     more.update(kind=row["kind"], money=row["kind"] == "money", blocks=BLOCKS.get(row["kind"], "develop"))
                 if more and r["state"] == "open":
                     r = dict(r, ts=_stamp(), **more)
@@ -137,7 +137,8 @@ def _age(ts, now):
 
 
 def _head(r):
-    return (f"  #{r['id']:<4}Money: {'yes' if r['money'] else 'no':<4} Blocks: {r['blocks']:<9} "
+    money = "yes" if r["money"] else "?" if r["kind"] in ("risk", "unsorted") else "no"  # nobody classified it
+    return (f"  #{r['id']:<4}Money: {money:<4} Blocks: {r['blocks']:<9} "
             f"{r['repo']} {r['base']}")
 
 
@@ -155,14 +156,14 @@ def render(name, runs, rows, now):
     if not yours:
         out.append("YOURS  none")
     else:
-        out.append('YOURS   answer one per line: "#7 yes" "#7 no" "#7 default" · "all defaults" = knowledge items only')
+        out.append('YOURS   answer one per line: "#7 yes" "#7 no" "#7 default" "#7: <text>" · "all defaults" = knowledge items only')
         for r in yours:
             out.append(_head(r))
             default = f" default: {_one_line(r['default'])}" if r["default"] else ""
             out.append(f"      {_one_line(r['text'])}{default}")
             if r.get("evidence"):
                 out.append(f"      evidence: {_one_line(r['evidence'])}")
-    gone = [r for r in rows if r["state"] == "answered" and r["kind"] in ("money", "data", "production")
+    gone = [r for r in rows if r["state"] == "answered" and r["kind"] in ("money", "data", "production", "risk")
             and now.timestamp() - _epoch(r.get("ts")) < RECENT]
     if gone:
         out.append("GOES TO PRODUCTION WITH THE NEXT main MERGE")

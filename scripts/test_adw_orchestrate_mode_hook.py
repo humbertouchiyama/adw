@@ -142,7 +142,7 @@ class TestHook(unittest.TestCase):
 
     def test_a_numbered_answer_and_all_defaults_write_item_grants(self):
         folder = os.path.join(self.tmp, "item-grants")
-        self.merge_prompt("#7 yes\nand #8 is odd\n#9: only the admin\nall defaults")
+        self.merge_prompt("#7 yes\n#8 is still red\n#9: only the admin\nall defaults")
         sid = os.listdir(folder)[0]
         self.assertEqual(sorted(os.listdir(os.path.join(folder, sid))), ["7", "9", "all"])
         shutil.rmtree(folder)

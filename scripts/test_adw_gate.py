@@ -183,9 +183,11 @@ class AskKinds(unittest.TestCase):
         self.assertEqual(done, {"Q5"})
         self.assertEqual(ask, {"Q1", "Q2", "Q3", "Q4", "Q6"})
 
-    def test_an_ask_with_no_known_kind_is_knowledge(self):
-        self.assertEqual(gate.ask_kinds(self.REPLY), {"Q1": "money", "Q2": "knowledge", "Q3": "knowledge",
-                                                      "Q4": "knowledge", "Q6": "data"})
+    def test_an_ask_with_no_known_kind_is_unsorted(self):
+        self.assertEqual(gate.ask_kinds(self.REPLY), {"Q1": "money", "Q2": "unsorted", "Q3": "unsorted",
+                                                      "Q4": "unsorted", "Q6": "data"})
+        self.assertEqual(gate.ask_kinds("Q1 | ask knowledge\nQ2 | ask owner Money: x\nQ3 | Ask owner contract\n"),
+                         {"Q1": "knowledge", "Q2": "money", "Q3": "contract"})
 
 
 if __name__ == "__main__":

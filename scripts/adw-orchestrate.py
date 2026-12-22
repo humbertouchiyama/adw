@@ -608,6 +608,8 @@ def cmd_answer(a):
                 f"# orchestrator {address} · {stamp()}\n" + (f"# base {a.base}\n" if merging else "")
                 + f"\n{text.strip()}\n")
     record(a.name, address, status="answered", round=a.round)
+    if questions:
+        settle_quoted(a.name, lines, answers)
     print(f"send to: {row['child_address']}")
     print(f"adw orchestrator answers: {path} round {a.round}")
 
@@ -657,7 +659,8 @@ def ingest(name, row, lines, reply, pr="", result=""):
         line = next((l for l in lines for m in [QUESTION.match(l)] if m and m.group(1) == q), None)
         if who != "decided" and line:
             text, default = question_parts(line)
-            found.append({"q": q, "text": text, "default": default, "kind": kinds.get(q, "knowledge")})
+            # a row the decide pass did not classify is never `knowledge`: it may be money
+            found.append({"q": q, "text": text, "default": default, "kind": kinds.get(q, "unsorted")})
     for l in lines:
         if l.startswith("⚠ owner:"):
             text = l.split(":", 1)[1].strip()
@@ -676,8 +679,10 @@ def ingest(name, row, lines, reply, pr="", result=""):
 
 
 def surface_of(name):
+    """(surface lines, decide reply). A surface with no decide.txt has an empty reply."""
     folder = os.path.join(SURFACES, name)
-    return gate.surface_lines(read(os.path.join(folder, "surface.txt"))), read(os.path.join(folder, "decide.txt"))
+    decide = os.path.join(folder, "decide.txt")
+    return gate.surface_lines(read(os.path.join(folder, "surface.txt"))), read(decide) if os.path.exists(decide) else ""
 
 
 def cmd_ingest(a):
@@ -685,6 +690,8 @@ def cmd_ingest(a):
     if a.pr and not UNTIL.match(a.pr):
         die(f"not OWNER/REPO#N: {a.pr}", 2)
     lines, reply = surface_of(a.name)
+    if not any(QUESTION.match(l) or ROW_LIKE.match(l) or l.startswith("⚠ owner:") for l in lines):
+        return print("no items")  # a merge-word surface asks no question
     out = ingest(a.name, row, lines, reply, a.pr, a.result)
     for r in out:
         print(f"item #{r['id']} {a.name} {r['q'].split()[0]} {r['kind']} {r['state']}: {r['text']}")
@@ -697,9 +704,26 @@ ITEM_GRANTS = lambda: os.path.join(dispatch.HOME, "item-grants")
 BY_ALL = ("knowledge",)
 
 
+def answerable(item, address):
+    """An item of this orchestrator's child, or of a child no live orchestrator holds: whoever settles an
+    item must be able to send its answer."""
+    holder = (children().get(item["run"]) or {}).get("orchestrator")
+    return not holder or holder == address or not holder_on(holder)
+
+
+def settle_quoted(name, lines, answers):
+    """An owner quote that answered a `knowledge` question resolves its item (spec §4)."""
+    for q, source in answers.items():
+        line = next((l for l in lines for m in [QUESTION.match(l)] if m and m.group(1) == q), None)
+        if source.startswith("owner") and line:
+            for r in itemstore.items("open"):
+                if (r["run"], r["q"], r["text"], r["kind"]) == (name, q, question_parts(line)[0], "knowledge"):
+                    itemstore.settle(r["id"], "answered", QUOTED.match(source).group(1), source)
+
+
 def cmd_resolve(a):
     """Spend this session's item grants. The answer is the owner's line, never a file the model wrote."""
-    need_mode()
+    address = need_mode()
     folder = os.path.join(ITEM_GRANTS(), session() or "none")
     names = sorted(os.listdir(folder), key=lambda n: (n == "all", int(n) if n.isdigit() else 0)) \
         if os.path.isdir(folder) else []
@@ -720,10 +744,18 @@ def cmd_resolve(a):
             continue
         open_items = {r["id"]: r for r in itemstore.items("open")}
         if name == "all":
-            picked = [(r, r["default"]) for r in open_items.values() if r["kind"] in BY_ALL]
+            picked = [(r, r["default"]) for r in open_items.values()
+                      if r["kind"] in BY_ALL and r["default"] and answerable(r, address)]
         elif int(name) in open_items:
             r = open_items[int(name)]
-            picked = [(r, r["default"] if answer.strip().lower() in ("default", "default.") else answer)]
+            is_default = answer.strip().lower() in ("default", "default.")
+            if not answerable(r, address):
+                refused.append(f"#{name}: {r['run']} belongs to another orchestrator: type it in that pane")
+                continue
+            if is_default and not r["default"]:
+                refused.append(f"#{name}: it has no default: the owner types `#{name}: <answer>`")
+                continue
+            picked = [(r, r["default"] if is_default else answer)]
         else:
             refused.append(f"#{name}: no open item with that number")
             continue
