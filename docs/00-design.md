@@ -2626,3 +2626,22 @@ write `full` or `small` in the argument, and `small` is refused where the paths 
 agent, a gate or other script, a workflow and the anchor checker stay full, because one wrong word there breaks a
 gate for every repo. A small review refutes only its Blocking claims; its Warnings print marked unrefuted.
 
+### 2026-12-22 — the owner's items are numbered and shown on one board (plugin version 2.13.0)
+
+A new entry; nothing above is rewritten. Delivery item 2 of
+`docs/specs/2026-12-19-orchestrator-board-design.md`. Questions reached the owner mixed with other messages, and
+an answer was a quote the model copied, so the owner could not tell what was theirs or what it held up. Now
+`adw-orchestrate.py ingest` writes each owner question and `⚠ owner:` line as a numbered item, `board` shows
+runs and items in one pane, and the owner answers `#<id> <answer>`: the hook records the typed line and
+`resolve` settles it, so the answer's words never come from a file the model wrote. An owner quote must now
+answer its question. A decide reply may name a kind (`ask owner money: <reason>`).
+
+Four differences from the spec: one store file for the machine, so a number means one item across repos; no
+features yet, so an item's base is `run/<name>`; merge gate holds write no items until the gate changes;
+answered money, data and production items stay on the production list for 7 days, because nothing yet records
+which production merge carried them. Old pending questions are not moved into the store. The releases the spec
+called 2.12.0 to 2.14.0 are 2.13.0 to 2.15.0.
+
+Whether a queued or Remote Control line reaches the hook is not yet tested. A line that does not leaves the item
+open, and the owner types it again when the session is idle.
+
