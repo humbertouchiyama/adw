@@ -1,7 +1,7 @@
 ---
 name: reviewing-contract-prs
 description: Use when reviewing, critiquing, refuting or approving a pull request to the adw repository (commands/*.md, skills/, hooks/, docs/), or before merging any change to the ADW prose contract. Use this, not /adw:code-review or code-review:code-review, for adw PRs; for a PR in a consuming repo use /adw:code-review.
-argument-hint: "<PR number or URL> [apply] [post]"
+argument-hint: "<PR number or URL> [apply] [post] [full|small]"
 ---
 
 # Reviewing contract PRs
@@ -26,7 +26,7 @@ only when every dispatched agent has reported. Never poll.
 
 **1. Setup.** From inside the adw repo. `<skill dir>` is the base directory shown when this skill
 loads. `<N>` is the PR number in the skill's argument: strip a leading `#`, or take it from a URL. The
-word `apply` anywhere in the argument turns on step 5, and `post` turns on the comment (step 4).
+word `apply` anywhere in the argument turns on step 5, and `post` turns on the comment (step 4). `full` or `small` sets the size (see "Size the review").
 
 ```bash
 git fetch -q origin '+refs/pull/*/head:refs/remotes/pr/*'
@@ -78,12 +78,22 @@ skips the refuter like a `NEW` anchor line). Exit 2 means it could not run: Cove
 `OLD` lines were already broken at the merge-base. `OPT` lines are old citations of an `OPTIONAL`
 anchor. Neither is a finding. Print both under Coverage.
 
+**Size the review.** Choose it once, for the PR, after step 1's commands, and print it in the report header.
+**Small** means both: (1) every changed file is `README.md`, a file under `commands/` or `docs/`, a file under
+`.claude/skills/` other than `check-anchors.py`, a `test_*.py`, or `.claude-plugin/plugin.json`; (2) at most 40
+changed lines, insertions plus deletions, from `git diff --numstat origin/<base>...pr/<N> -- . ':!docs/00-design.md'
+':!.claude-plugin/plugin.json'` (add up columns 1 and 2). Anything else is **full**: a hook, an agent, a gate or
+other script, a workflow, the anchor checker. The user's word `full` or `small` in the argument wins, except that
+`small` for a PR that fails (1) or (2) is refused: print `small refused: <which test>` and run the full review.
+A small review runs ONE lane (step 2S) and a refuter only for a `Blocking`; a full review runs steps 2 and 3
+whole. A delta review keeps its own header word `delta` and is the same for both sizes. Steps 1 and 4 are the same.
+
 **Cost rule.** A full review (three lanes, refuter) runs once per PR: 4 to 6 agents. Every later
 review of the same PR is a **delta review**, and it needs a base. The base is the `reviewed <sha>`
 in the header of the newest report on the PR (`gh pr view <N> --comments`), the report file an
 `apply` cycle wrote (step 5), or a sha the user names. A report in which a lane or the refuter `failed`
-is no base: take the newest one without. With none, run the full review. Inside an `apply`
-run the re-review is always a delta. Otherwise run a full review again only when the user says so, or
+is no base: take the newest one without. With none, run the review at the size above. Inside an `apply`
+run the re-review is always a delta. Otherwise run the sized review again only when the user says so, or
 when the fix commits are more than half of the PR (`git diff --shortstat <sha>..pr/<N>` against
 `git diff --shortstat origin/<base>...pr/<N>`, insertions plus deletions).
 
@@ -101,7 +111,13 @@ Read only the changed files whole, and grep the rest. Step 3 hands over that lan
 claims and every `open` line as a `POSITIVE`, and skips `NEGATIVE` ones. A delta review with no
 claim and no `open` line skips step 3.
 
-**2. Three lanes, in parallel, in ONE message** (`general-purpose`, `model: sonnet`; a retry keeps
+**2S. Small review: one lane. Only when the review is small; a full review skips this step.** Dispatch ONE agent (`general-purpose`, `model: sonnet`, label `S`) with the
+brief in step 2 and the three questions of its table pasted in one after another (A, then B, then C), at most 40
+tool calls (60 on a retry; this replaces the brief's own cap). It returns one claim list and one `VERDICT:`, plus C's `PRS CHECKED:` and `UNVERIFIED:` lines. Step 3
+then refutes only its `Blocking` claims, with the same refuter, and nothing else. A lane that fails is retried
+once, as below. Skip step 2.
+
+**2. Three lanes, in parallel, in ONE message. Only when the review is full.** (`general-purpose`, `model: sonnet`; a retry keeps
 the pin). **Never put your own suspicions in a brief.** A lane told what to find returns it, and
 that proves nothing. Each brief is this text, with the lane's question from the table pasted in:
 
@@ -127,13 +143,17 @@ that proves nothing. Each brief is this text, with the lane's question from the 
 | **B — literal execution** | You are a `sonnet` driver. Walk every changed procedure step by step, as written, by reading it. To test whether a command works, run it read-only, or in a scratch repo under `$TMPDIR`. Where do you stall, spin, wait forever, time out, read a field no template ever writes, branch on a fact you cannot know in a fresh session, or silently skip work while the report still claims it ran? Name any dispatch with no pinned `model:`. For each hit give `file:line` and the concrete run that breaks. |
 | **C — claims and context** | (1) Match the PR body to the diff, per commit (`git log --stat origin/<base>..pr/<N>`): work in the diff the body never names, and body claims the diff does not make. (2) Mark every number and every "X does not work" or "X is ignored" claim as re-derived (show how) or unverified. (3) List repo-specific values a run would consume, added to `commands/`: repo names, paths, branch names, stack nouns. They belong in `repo-profile`. A PR number or repo name cited as the evidence for a rule is provenance, not a value (`README.md`, "The split"): leave it out. (4) For every other open PR `<M>`: `git merge-tree --write-tree pr/<N> pr/<M>` (two branches only; exit 1 is a conflict, report it), then read both diffs. Does one reintroduce what the other removes, or depend on text the other changes? (5) Is `docs/00-design.md` now wrong? (6) If the diff touches `commands/` or `scripts/`, does the body carry `predicts` lines in README's grammar ("Changing the contract"), one per fix it bundles, or `predicts  none — <reason>`? A missing or malformed line is a Warning. Before your `VERDICT:` line, write two lines: `PRS CHECKED: <the #M whose merge-tree ran>` and `UNVERIFIED: <the body claims you marked unverified, or none>`. |
 
-A lane that errors, returns no `VERDICT:` line (for lane C and a delta lane, also no `PRS CHECKED:` line), or
+A lane that errors, returns no `VERDICT:` line (for lane C, lane S and a delta lane, also no `PRS CHECKED:` line), or
 returns `does not hold` with no claim line is dispatched once more, with its brief unchanged and one
 line added at the end that names what was wrong: `Your last return <had no VERDICT: line | had no
 PRS CHECKED: line | said VERDICT: does not hold with no claim line | ended in an error: <the
 error>>. End your report as the brief says.` If it fails again, Coverage says `failed` for it.
 
-**3. Refute.** After all lanes and the test run have reported, number every claim: `P1`, `P2`, … for defects and
+**3. Refute.** A small review hands over only its `Blocking` claims, as `POSITIVE`, and no `NEGATIVE` ones; its
+`Warning`s are printed under Warning marked `(unrefuted)`. With no `Blocking` it skips this step: Coverage says
+`refuter skipped (small, no Blocking)`; a `Blocking` from a gate (an anchor line, a failed test, a missing
+version bump) is not a lane claim and does not start the refuter. In a small review, a `stale` or `missing` row
+of the lane's table is printed as a `Warning (unrefuted)`. From here the rules are the full review's. After all lanes and the test run have reported, number every claim: `P1`, `P2`, … for defects and
 `N1`, … for assurances. Merge duplicates across lanes first. **Never hand over the lane's
 reasoning.** Hand over as `POSITIVE | P<n> | file:line | consequence`: every lane claim, `Warning`s
 included, and every `stale` or `missing` row of lane A's table. Hand over as `NEGATIVE | N<n> |
@@ -166,7 +186,7 @@ so the table above is the whole rule.
 **4. Report.** Print this, and nothing else:
 
 ```
-PR #<N> — <merge | fix first | do not merge | incomplete>   (<one clause: why>) · reviewed <short sha of pr/<N>> · <full | delta>
+PR #<N> — <merge | fix first | do not merge | incomplete>   (<one clause: why>) · reviewed <short sha of pr/<N>> · <full | small | delta>
 
 Blocking
 - file:line — defect — the run that breaks — fix
@@ -175,16 +195,16 @@ Warning
 Refuted (<n>)
 - file:line — claim — the line that breaks it
 Coverage
-- anchors: <n> NEW, <n> OLD, <n> OPT (output lines of check-anchors.py), or `failed` · lanes: A <ran|failed> B <ran|failed> C <ran|failed> (a delta prints `delta <ran|failed>`, and B, C `skipped (delta)`) · version bump <ok|missing|failed> · tests <<n> OK[, <k> skipped] | <n> run, <f> failed | did not run> · refuter <ran|failed> · open PRs checked: <lane C's or the delta lane's PRS CHECKED line, or `none: failed`>
+- anchors: <n> NEW, <n> OLD, <n> OPT (output lines of check-anchors.py), or `failed` · lanes: A <ran|failed> B <ran|failed> C <ran|failed> (a small review prints `S <ran|failed>` and `A, B, C merged into S`; a delta prints `delta <ran|failed>`, and B, C `skipped (delta)`) · version bump <ok|missing|failed> · tests <<n> OK[, <k> skipped] | <n> run, <f> failed | did not run> · refuter <ran|failed|skipped (small, no Blocking)> · open PRs checked: <lane C's, lane S's or the delta lane's PRS CHECKED line, or `none: failed`>
 - OLD and OPT lines: <the lines from check-anchors.py, verbatim, or none>
-- unverified claims in the PR body: <lane C's UNVERIFIED line, or `none: C failed`; `not checked (delta)` on a delta>
+- unverified claims in the PR body: <lane C's (or lane S's) UNVERIFIED line, or `none: C failed`; `not checked (delta)` on a delta>
 ```
 
 `merge` means no `Blocking` survived and nothing `failed`. `fix first` means at least one
 `Blocking` survived and an edit to this PR fixes it. `do not merge` means a `Blocking` survived
 that no edit to this PR fixes: it needs another PR to land first, or the approach is wrong.
 `incomplete` means the anchor check, a lane or the refuter `failed`, or the tests did not run, and no `Blocking` survived:
-re-run before merging. A `failed` component never allows `merge`; `skipped (delta)` is not `failed`. On a delta, an `open` earlier Blocking is a surviving `Blocking`. A PR with zero surviving
+re-run before merging. A `failed` component never allows `merge`; `skipped (delta)` and `skipped (small, no Blocking)` are not `failed`. On a delta, an `open` earlier Blocking is a surviving `Blocking`. A PR with zero surviving
 findings still prints Coverage. **Do not post to the PR, push or edit the branch** unless the user
 asks or the argument says `apply` (step 5) or `post`. When they ask to post, post this report as one `gh pr comment`.
 
@@ -244,5 +264,5 @@ else. A stop before 5.3 made `<wt>` removes nothing.
 | Call a cited anchor "unverifiable" | Run `check-anchors.py`. It resolves the citation forms listed in its docstring; a form it does not read is not checked. |
 | Review the PR alone | Open PRs land in either order. Lane C, or a delta's question (3), checks every pair. |
 | Trust the PR body's numbers | Unverified numbers go under Coverage, by name. |
-| Print lane findings unrefuted | Every lane finding goes through step 3. A reviewer re-reading its own claim agrees with itself. |
+| Print lane findings unrefuted | In a full review every lane finding goes through step 3 (a small review refutes only its `Blocking` ones). A reviewer re-reading its own claim agrees with itself. |
 | Put a hypothesis in a lane brief | The lane returns it and it reads as confirmation. Keep briefs to the question. |

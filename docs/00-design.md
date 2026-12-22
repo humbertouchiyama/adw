@@ -2610,4 +2610,19 @@ starts with `<` or `[` (another session's wrapped message, a child's report) sti
 orchestrator also adds one `evidence:` line to each `needs you:` for a PR and to each finish: the PR URL, the
 PR's screenshot comment (the relay of adw-build §3.8 already posts it) and the Result path. It is read by the
 owner only; no gate reads it. Separately, the 2.12.0 entry's cost figure for a sweep was removed: it came from a
-private report.
+private report, and so was the copy in `adw-build-hunt.md`. The cap of 12 only bounds one line; each grant is
+still one PR at one head, and a bare `merge 12` line the owner pasted counts as typed, since the hook cannot tell the
+difference.
+
+### 2026-12-21 — the contract review sizes itself
+
+A new entry; nothing above is rewritten. `reviewing-contract-prs` ran three lanes and a refuter, then a delta lane
+after each fix, on every PR, so a one-paragraph change cost as many agents as a change to the merge gate. The review
+now chooses once: **small** (at most 40 changed lines without the version and design entries, and no hook, agent,
+gate or other script) runs one lane that answers the ripple, literal-execution and claims questions
+together, and a refuter only when that lane returns a Blocking; everything else is **full**, as before. The owner can
+write `full` or `small` in the argument, and `small` is refused where the paths test fails. Small is an allow-list: only
+`README.md`, `commands/`, `docs/`, `.claude/skills/` (not the anchor checker), tests and `plugin.json`; a hook, an
+agent, a gate or other script, a workflow and the anchor checker stay full, because one wrong word there breaks a
+gate for every repo. A small review refutes only its Blocking claims; its Warnings print marked unrefuted.
+

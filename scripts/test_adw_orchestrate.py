@@ -592,6 +592,13 @@ class TestQuoteBinding(Base):
         self.signal("approve")
         self.ok(*self.answer(self.lines(q1, verb=verb)))
 
+    def test_an_e2e_level_quotes_the_level_the_owner_named(self):
+        self.signal("Q1", "approve")
+        q1 = 'Q1: no | owner "no" @' + self.now()
+        self.refused(4, "must quote the owner's word walk",
+                     *self.answer(self.lines(q1, verb='verb: e2e walk | owner "approve" @' + self.now())))
+        self.ok(*self.answer(self.lines(q1, verb='verb: e2e walk | owner "ok, walk it" @' + self.now())))
+
     def test_e2e_hunt_and_walk_do_not_travel_together(self):
         self.signal("Q1", "approve")
         q1 = 'Q1: no | owner "no" @' + self.now()

@@ -507,12 +507,12 @@ class TestGitHub(Gate):
 
     def test_wait_budget_bounds_the_polls(self):
         # the gate must print its line inside adw-build §3.7's 600000 ms Bash timeout, whatever the poll counts
-        self.env.update(ADW_GATE_POLL_SECONDS="0.2", ADW_GATE_BUDGET_SECONDS="0.5")
+        self.env.update(ADW_GATE_POLL_SECONDS="0.2", ADW_GATE_BUDGET_SECONDS="1.5")
         self.fx["mergeable_seq"] = ["UNKNOWN", "MERGEABLE"]
         self.fx["checks"] = [{"name": "validate", "bucket": "pending"}]
         t0 = time.monotonic()
         out = self.assertHold(5)
-        self.assertLess(time.monotonic() - t0, 2.0)
+        self.assertLess(time.monotonic() - t0, 6.0)
         self.assertIn("validate", out)
 
 

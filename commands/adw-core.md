@@ -432,7 +432,7 @@ open a consent side-door. One more path: the owner's "merge" for a PR into the d
 child through an orchestrator the owner turned on, quoted as the owner's words (`adw-orchestrate.md` §5);
 for the production branch only a line typed in the child's pane counts. The orchestrator itself runs
 `--owner`, into any base, the production branch included, only for the one PR the owner typed `merge <PR>`
-for, as the whole line, in the orchestrator's own pane (`adw-orchestrate.md` §8). And an orchestrator the owner turned on (`adw-orchestrate.md` §8)
+for, as a line of its own, in the orchestrator's own pane (`adw-orchestrate.md` §8). And an orchestrator the owner turned on (`adw-orchestrate.md` §8)
 may release the merge gate's hold on condition 7, 8 or 9 of a run's PR into the default base, with a
 stated cause, through `adw-merge-gate.py merge --orchestrator`; every other condition still holds, and
 the PR carries an `adw orchestrator released` comment.

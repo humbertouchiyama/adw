@@ -11,7 +11,7 @@ description: "Part of /adw:build: §3.9, the bug hunt. Read when adw-build.md sa
 
 §3.8 walks the cases the run wrote itself, so it confirms what the run already thought of. A hunt is
 the app runner's full sweep, every lane, with no cases: adversarial input, roles, edge states. It costs
-more than a walk (one app measured $14 to $33 and over an hour for a full web sweep), so only a PR that owes one
+more than a walk (a full web sweep takes over an hour), so only a PR that owes one
 pays it, **once**.
 
 **Who owes one is not this session's call.** `scripts/adw-merge-gate.py` decides, and §3.7's merge gate

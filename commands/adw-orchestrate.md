@@ -133,7 +133,9 @@ an item 9 `approve`, or an owner verb: the script refuses those. "Decide and esc
 items (§5).
 Verbs: `approve`, `specs only`, `re-cut "…"`, `merge hold`; and only with the owner's words: `merge auto`,
 `e2e hunt` and `e2e walk` (the run's e2e level: a hunt costs a sweep, and only the owner writes a walk; quote the
-owner's words, bound to the `approve` escalation; the child re-renders its surface, so answer that one next), `ok`
+owner's words naming the level, bound to the `approve` escalation: when you show the owner a surface that prints
+an `e2e` line, run `signal <name> --text "<name> approve"` with it, so the owner's reply "walk" or "hunt" is an
+answer and not older context; the child re-renders its surface, so answer that one next), `ok`
 and `note "…"` (the design sign-off), and `merge <PR>` (the owner's merge word, sent only as §5 says:
 it needs `--base`, `--profile` and `--repo`).
 
@@ -191,8 +193,8 @@ The owner answers in this pane. Quote those words with the time they typed them 
 source, send the surface (§4), then `python3 "$ORCH" signal <name> --clear`.
 
 **Evidence for the owner.** Every `needs you:` line for a PR, and every finish you tell the owner about, gets one
-more line: `evidence: <PR URL> · screens <the comment URL, or none> · result <the child's Result or report path, or none>`.
-Take the screens link from the PR's comment that starts with `<!-- adw-screens ` (`gh pr view <PR> --json
+more line: `evidence: <PR URL, or none> · screens <the comment URL, or none> · result <the child's Result or report path, or none>`.
+Take the screens link from the PR's comment that starts with `<!-- adw-screens ` (`gh pr view <PR URL> --json
 comments --jq '.comments[] | select(.body | startswith("<!-- adw-screens ")) | .url'`; the screenshot relay of
 adw-build §3.8 posts it) and the path from the child's report. It is for the owner to look at: no gate, hold or
 answer reads it, and a missing one never delays the line it belongs to.
@@ -305,7 +307,9 @@ sign-off (10), the bug hunt (11). `--orchestrator` never merges into the product
 PR the owner typed `merge <PR>` for in this pane, as a line of its own: `merge 12` (PR 12 of the repo this
 session runs in, never of a child's other repo), `merge <OWNER/REPO>#12`, or the PR's URL. The owner's message
 may hold other lines, and one line may list PRs: `merge 12, 13 and 14` is three typed merges, each with its own grant.
-A merge word inside a sentence ("go ahead and merge 12") or `merge them all` is not one. The PR you merge is
+A merge word inside a sentence ("go ahead and merge 12") or `merge them all` is not one. A bare `merge 12` line the
+owner pasted into the message counts as typed: the hook cannot tell a pasted line from a typed one, so the gate's
+other checks (the PR you showed the owner, its head, the 30 minutes, one use) stay the bound. The PR you merge is
 the one the typed line names, in that repo, and one you showed the owner (a `needs you:` line or a PR the
 owner asked about). A bare `merge 12` typed in reply to a child's `needs you: <name> merge 12` for a PR in
 another repo is not a typed merge of that PR: never merge PR 12 of this session's repo on it. Send it on the
