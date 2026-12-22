@@ -5,6 +5,7 @@
 One append-only file. The last row of an id is the item. An unreadable line fails closed: nothing here
 may report an item resolved, or number a new one, while a row cannot be read.
 """
+import datetime
 import importlib.util
 import json
 import os
@@ -109,3 +110,62 @@ def settle(item_id, state, answer, source):
 
 def _stamp():
     return dispatch.now().strftime("%Y-%m-%dT%H:%MZ")
+
+
+STATES = {"dispatched": "building", "answered": "building", "blocked": "waits"}
+RECENT = 7 * 24 * 60 * 60  # how long an answered money, data or production item stays on the production list
+
+
+def _one_line(text):
+    """One printed line: a question's text never breaks the board or closes its code block."""
+    return " ".join(str(text).replace("`", "'").split())
+
+
+def _epoch(ts):
+    try:
+        return datetime.datetime.strptime(ts, "%Y-%m-%dT%H:%MZ").replace(tzinfo=datetime.timezone.utc).timestamp()
+    except (TypeError, ValueError):
+        return 0
+
+
+def _age(ts, now):
+    seconds = max(0, now.timestamp() - _epoch(ts)) if _epoch(ts) else 0
+    for unit, size in (("d", 86400), ("h", 3600)):
+        if seconds >= size:
+            return f"{int(seconds // size)}{unit}"
+    return f"{int(seconds // 60)}m"
+
+
+def _head(r):
+    return (f"  #{r['id']:<4}Money: {'yes' if r['money'] else 'no':<4} Blocks: {r['blocks']:<9} "
+            f"{r['repo']} {r['base']}")
+
+
+def render(name, runs, rows, now):
+    """The board: the runs of this orchestrator, every open item, and what goes to production."""
+    live = [r for r in runs.values() if r.get("status") in ("dispatched", "answered", "blocked")]
+    yours = [r for r in rows if r["state"] == "open"]
+    out = [f"ORCH {name} · {now:%H:%M}Z · {len(live)} running · {len(yours)} yours", "RUNS"]
+    for r in sorted(runs.values(), key=lambda r: (r.get("status") == "closed", r["name"])):
+        state = STATES.get(r.get("status"), r.get("status", "?"))
+        more = f"until {r['until']} merged" if r.get("until") else str(r.get("ref", "")).split("\n")[0]
+        out.append(f"  {r['name']:<32} {state:<10} {_one_line(more):<50} {_age(r.get('ts'), now)}".rstrip())
+    if not runs:
+        out.append("  none")
+    if not yours:
+        out.append("YOURS  none")
+    else:
+        out.append('YOURS   answer one per line: "#7 yes" "#7 no" "#7 default" · "all defaults" = knowledge items only')
+        for r in yours:
+            out.append(_head(r))
+            default = f" default: {_one_line(r['default'])}" if r["default"] else ""
+            out.append(f"      {_one_line(r['text'])}{default}")
+            if r.get("evidence"):
+                out.append(f"      evidence: {_one_line(r['evidence'])}")
+    gone = [r for r in rows if r["state"] == "answered" and r["kind"] in ("money", "data", "production")
+            and now.timestamp() - _epoch(r.get("ts")) < RECENT]
+    if gone:
+        out.append("GOES TO PRODUCTION WITH THE NEXT main MERGE")
+        for r in gone:
+            out.append(f'{_head(r)}  answered "{_one_line(r["answer"])}" {r["ts"][5:10]}')
+    return "\n".join(out)

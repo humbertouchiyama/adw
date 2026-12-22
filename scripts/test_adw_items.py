@@ -1,4 +1,5 @@
 """Tests for adw-items.py. Run: cd scripts && python3 -m unittest -v test_adw_items"""
+import datetime
 import os
 import shutil
 import tempfile
@@ -68,6 +69,33 @@ class Store(unittest.TestCase):
         for call in (store.items, lambda: store.add(row(run="b")), lambda: store.settle(1, "closed", "", "x")):
             with self.assertRaisesRegex(store.StoreError, "store unreadable"):
                 call()
+
+
+class Board(unittest.TestCase):
+    NOW = datetime.datetime(2026, 12, 21, 14, 24, tzinfo=datetime.timezone.utc)
+
+    def item(self, id_, state="open", kind="money", **extra):
+        return {**{"id": id_, "state": state, "kind": kind, "money": kind == "money", "blocks": "develop",
+                   "repo": "o/r", "base": "run/kid", "text": "Who may\n`edit`?", "default": "admin", "evidence": "",
+                   "answer": "", "ts": "2026-12-20T10:00Z"}, **extra}
+
+    def test_runs_items_and_the_production_list(self):
+        runs = {"kid": {"name": "kid", "status": "dispatched", "ts": "2026-12-21T14:12Z"},
+                "old": {"name": "old", "status": "closed", "ts": "2026-12-19T14:24Z", "ref": "pr/1"}}
+        lines = store.render("7", runs, [self.item(7, evidence="pr/9"), self.item(4, "answered", answer="no")],
+                             self.NOW).splitlines()
+        self.assertEqual(lines[0], "ORCH 7 · 14:24Z · 1 running · 1 yours")
+        self.assertEqual([l.split() for l in lines[2:4]], [["kid", "building", "12m"], ["old", "closed", "pr/1", "2d"]])
+        self.assertEqual(lines[5:], [
+            "  #7   Money: yes  Blocks: develop   o/r run/kid",
+            "      Who may 'edit'? default: admin",
+            "      evidence: pr/9",
+            "GOES TO PRODUCTION WITH THE NEXT main MERGE",
+            '  #4   Money: yes  Blocks: develop   o/r run/kid  answered "no" 12-20',
+        ])
+
+    def test_nothing_of_yours(self):
+        self.assertEqual(store.render("7", {}, [], self.NOW).splitlines()[2:], ["  none", "YOURS  none"])
 
 
 if __name__ == "__main__":

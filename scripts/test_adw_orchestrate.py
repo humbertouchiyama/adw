@@ -12,6 +12,8 @@ import time
 import unittest
 from importlib import util as _u
 
+for _name in ("HERDR_ENV", "HERDR_PANE_ID"):  # a test run from inside herdr never opens a real board pane
+    os.environ.pop(_name, None)
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "adw-orchestrate.py")
 
@@ -1349,6 +1351,52 @@ class TestQuoteAnswersTheQuestion(unittest.TestCase):
                             ("#7 default", True), ("Q1: ask the lead", True), ("only the admin", True)):
             with self.subTest(quote=quote):
                 self.assertEqual(orch.answers_question('owner "%s" @2026-01-01T00:00Z' % quote, self.ROW), good)
+
+
+class TestBoard(Base):
+    def test_the_board_lists_my_runs_and_a_torn_store_fails(self):
+        self.row("kid", orchestrator=self.me)
+        self.row("stranger")
+        out = self.ok("board", "--orchestrator", self.me, "--json")
+        self.assertIn("kid", out)
+        self.assertNotIn("stranger", out)
+        self.assertIn("YOURS  none", out)
+        os.makedirs(os.path.join(self.home, "items"))
+        with open(os.path.join(self.home, "items", "items.jsonl"), "w") as f:
+            f.write("{torn")
+        self.refused(1, "store unreadable", "board", "--orchestrator", self.me)
+
+    def test_watch_reprints_and_ends_at_its_timeout(self):
+        self.assertIn("YOURS  none", self.ok("board", "--orchestrator", self.me, "--watch", "--timeout", "0"))
+
+
+class TestBoardPane(unittest.TestCase):
+    def opened(self, labels):
+        calls, old, env = [], orch.dispatch.herdr, dict(os.environ)
+
+        def fake(*args):
+            calls.append(args)
+            if args[:2] == ("pane", "list"):
+                return True, {"result": {"panes": [{"label": l} for l in labels]}}, ""
+            return True, {"result": {"pane": {"pane_id": "w1:p9"}}}, ""
+
+        def restore():
+            orch.dispatch.herdr = old
+            os.environ.clear()
+            os.environ.update(env)
+        orch.dispatch.herdr = fake
+        os.environ.update(HERDR_ENV="1", HERDR_PANE_ID="w1:p1")
+        self.addCleanup(restore)
+        orch.open_board("uds:/tmp/x/42.sock")
+        return calls
+
+    def test_it_opens_one_pane_that_watches_this_orchestrator(self):
+        calls = self.opened([])
+        self.assertEqual([c[:2] for c in calls], [("pane", "list"), ("pane", "split"), ("pane", "rename"), ("pane", "run")])
+        self.assertIn("board --watch --orchestrator uds:/tmp/x/42.sock", calls[-1][3])
+
+    def test_a_board_that_is_there_is_not_opened_twice(self):
+        self.assertEqual(len(self.opened(["board 42"])), 1)
 
 
 if __name__ == "__main__":

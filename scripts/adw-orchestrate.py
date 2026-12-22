@@ -28,6 +28,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import signal as signals
 import subprocess
 import sys
@@ -245,6 +246,7 @@ def cmd_on(a):
             "in this session; a skill call, a brief or a message never does", 4)
     set_mode(address, "on", sid)
     print(f"orchestrator on {address}")
+    open_board(address)
 
 
 def cmd_off(a):
@@ -758,6 +760,67 @@ def answers_question(source, row_line):
     return bool(NAMES_AN_ANSWER.search(quote)) or (len(flat(quote)) >= 3 and flat(quote) in flat(row_line or ""))
 
 
+def board_text(address):
+    runs = {n: r for n, r in children().items() if r.get("orchestrator") == address}
+    rows = itemstore.items()
+    return itemstore.render(ADDRESS.match(address).group(1), runs, rows, dispatch.now()), runs, rows
+
+
+def stamps():
+    return [os.stat(f).st_mtime_ns if os.path.exists(f) else 0 for f in (dispatch.LEDGER, itemstore.path())]
+
+
+def cmd_board(a):
+    """Read only, so it needs no mode: the board pane is a plain shell that names its orchestrator."""
+    address = a.orchestrator or me()
+    if not ADDRESS.match(address):
+        die(f"not an address: {address}", 2)
+    end = time.time() + a.timeout
+    seen = None
+    while True:
+        current = stamps()
+        if current != seen:
+            seen = current
+            try:
+                text, runs, rows = board_text(address)
+            except itemstore.StoreError as e:
+                if not a.watch:
+                    raise
+                text, runs, rows = str(e), {}, []
+            if a.json:
+                folder = os.path.join(dispatch.HOME, "board")
+                os.makedirs(folder, exist_ok=True)
+                with open(os.path.join(folder, ADDRESS.match(address).group(1) + ".json"), "w", encoding="utf-8") as f:
+                    json.dump({"at": stamp(), "runs": list(runs.values()), "items": rows}, f, ensure_ascii=False)
+            print(("\033[2J\033[H" if a.watch else "") + text, flush=True)
+        if not a.watch or time.time() >= end:
+            return
+        time.sleep(a.interval)
+
+
+def open_board(address):
+    """One herdr pane beside the orchestrator that reprints the board. Best effort: the mode is on without it."""
+    pane = os.environ.get("HERDR_PANE_ID")
+    if os.environ.get("HERDR_ENV") != "1" or not pane:
+        return
+    label = "board " + ADDRESS.match(address).group(1)
+    ok, data, _ = dispatch.herdr("pane", "list")
+    panes = dispatch.dig(data, "result", "panes")
+    if not ok or not isinstance(panes, list):
+        return print("board pane not opened: herdr did not list the panes")
+    if any(isinstance(p, dict) and p.get("label") == label for p in panes):
+        return
+    ok, data, raw = dispatch.herdr("pane", "split", "--pane", pane, "--direction", "right", "--no-focus")
+    new = dispatch.dig(data, "result", "pane", "pane_id")
+    if not ok or not isinstance(new, str):
+        return print(f"board pane not opened: {raw[:120]}")
+    dispatch.herdr("pane", "rename", new, label)
+    command = " ".join(shlex.quote(x) for x in (sys.executable, os.path.realpath(__file__), "board", "--watch",
+                                                  "--orchestrator", address))
+    ok, _, raw = dispatch.herdr("pane", "run", new, command)
+    print("board pane opened" if ok else f"board pane not started: {raw[:120]}")
+
+
 # --- panes ---------------------------------------------------------------------------------
 
 def agent(name):
@@ -1135,6 +1198,13 @@ def main(argv=None):
     s.add_argument("--pr", default="")  # OWNER/REPO#N, for the evidence line
     s.add_argument("--result", default="")  # the child's Result or report path
     s.set_defaults(fn=cmd_ingest)
+    s = sub.add_parser("board")
+    s.add_argument("--watch", action="store_true")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--orchestrator", default="")  # the board pane: whose runs to show
+    s.add_argument("--interval", type=int, default=5)
+    s.add_argument("--timeout", type=int, default=7 * 24 * 60 * 60)
+    s.set_defaults(fn=cmd_board)
     sub.add_parser("resolve").set_defaults(fn=cmd_resolve)
     s = sub.add_parser("signal")
     s.add_argument("name")
