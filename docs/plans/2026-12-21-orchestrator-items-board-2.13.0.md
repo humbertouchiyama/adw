@@ -77,7 +77,7 @@ Releases 2.12.x were used by other work, so the design's 2.12.0 to 2.14.0 become
 
 **Files:** `scripts/adw-orchestrate.py`, `scripts/test_adw_orchestrate.py`, `commands/adw-orchestrate.md` §3, §6.
 
-**Produces:** `ingest <name> --round N [--pr OWNER/REPO#N] [--result PATH]`. Reads the child's `surface.txt` and
+**Produces:** `ingest <name> [--pr OWNER/REPO#N] [--result PATH]` (identity is the question text, so no round). Reads the child's `surface.txt` and
 `decide.txt`. One item per ask or undecided question row and per `⚠ owner:` line. Prints `item #<id> …` per item.
 Fills `evidence` from the flags and the PR's `<!-- adw-screens ` comment (`none` when absent or `gh` fails).
 

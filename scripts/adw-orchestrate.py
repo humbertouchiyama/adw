@@ -10,6 +10,9 @@ allow, writes the audit file, and does the pane duties.
   ended --session ID                         the SessionEnd hook: that session's mode goes off
   adopt <name…>                              take over children already dispatched
   seen <name> <address>                      record a child's address (the `from` of its report), or check it
+  ingest <name> [--pr O/R#N] [--result P]     write the child's surface questions as the owner's items
+  resolve                                    settle the items the owner answered by number (`#7 yes`)
+  board [--watch] [--json]                   the runs and the owner's items
   answer <name> --round N --answers F [--surface F --decide F]   (a merge word also: --base B --profile P --repo O/R)
   signal <name> (--text T | --clear)         record what the owner is shown and notify the owner
   close <name> [--wait S]                    close a finished child's pane, once it has gone idle
@@ -43,6 +46,7 @@ def load(name, filename):
 dispatch = load("adw_dispatch", "adw-dispatch.py")  # the ledger and herdr
 gate = load("adw_gate", "adw-gate.py")  # how a surface line reads
 mergegate = load("adw_merge_gate", "adw-merge-gate.py")  # how a profile names the production branch
+itemstore = load("adw_items", "adw-items.py")  # the owner's numbered items
 
 MODE = os.path.join(dispatch.HOME, "orchestrators.jsonl")
 GRANTS = os.path.join(dispatch.HOME, "orchestrate-grants")  # hooks/adw-orchestrate-mode.py writes them
@@ -550,7 +554,10 @@ def cmd_answer(a):
         if not a.surface or not a.decide:
             die("--surface and --decide are needed to answer an approval surface")
         lines = gate.surface_lines(read(a.surface))
-        questions = open_questions(lines, read(a.decide))
+        reply = read(a.decide)
+        questions = open_questions(lines, reply)
+        if reply.strip():  # with no decide pass the child is asked for one, and nothing is the owner's yet
+            ingest(a.name, row, lines, reply)
         for q, who in sorted(questions.items(), key=lambda kv: int(kv[0][1:])):
             if q not in answers:
                 die(f"refused: {q} has no answer", 4)
@@ -591,6 +598,86 @@ def cmd_answer(a):
     record(a.name, address, status="answered", round=a.round)
     print(f"send to: {row['child_address']}")
     print(f"adw orchestrator answers: {path} round {a.round}")
+
+
+# --- the owner's items ----------------------------------------------------------------------
+
+DEFAULT = re.compile(r"\s+default:\s*")
+
+
+def repo_of(row):
+    """OWNER/REPO of the child's origin, or the ledger's folder name when it has none."""
+    home = row.get("repo_path") or ""
+    if home:
+        p = subprocess.run(["git", "-C", home, "remote", "get-url", "origin"], capture_output=True, text=True)
+        m = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", p.stdout.strip())
+        if p.returncode == 0 and m:
+            return m.group(1)
+    return row.get("repo", "?")
+
+
+def screens_url(pr):
+    """The URL of the PR's screenshot comment, or `none`: evidence only, so a failure never delays an item."""
+    m = UNTIL.match(pr)
+    if not m:
+        return "none"
+    try:
+        p = subprocess.run(["gh", "pr", "view", m.group(2), "-R", m.group(1), "--json", "comments"],
+                           capture_output=True, text=True, timeout=30)
+        found = [c["url"] for c in json.loads(p.stdout)["comments"] if c["body"].startswith("<!-- adw-screens ")]
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError, AttributeError):
+        return "none"
+    return found[-1] if p.returncode == 0 and found else "none"
+
+
+def question_parts(line):
+    """(text, default) of a surface question row."""
+    body = line[QUESTION.match(line).end():].strip()
+    parts = DEFAULT.split(body, 1)
+    return parts[0].strip(), parts[1].strip() if len(parts) > 1 else ""
+
+
+def ingest(name, row, lines, reply, pr="", result=""):
+    """One item per question only the owner may answer and per `⚠ owner:` line. A second run adds nothing."""
+    kinds = gate.ask_kinds(reply)
+    found = []
+    for q, who in open_questions(lines, reply).items():
+        line = next((l for l in lines for m in [QUESTION.match(l)] if m and m.group(1) == q), None)
+        if who != "decided" and line:
+            text, default = question_parts(line)
+            found.append({"q": q, "text": text, "default": default, "kind": kinds.get(q, "knowledge")})
+    for l in lines:
+        if l.startswith("⚠ owner:"):
+            text = l.split(":", 1)[1].strip()
+            found.append({"q": "risk " + text, "text": text, "default": "", "kind": "risk"})
+    if not found:
+        return []
+    evidence = ""
+    if pr or result:
+        url = "https://github.com/%s/pull/%s" % UNTIL.match(pr).groups() if UNTIL.match(pr) else "none"
+        evidence = f"{url} · screens {screens_url(pr)} · result {result or 'none'}"
+    common = {"run": name, "pr": pr, "repo": repo_of(row), "base": row.get("feature") or f"run/{name}",
+              "evidence": evidence, "source": "surface", "orchestrator": row.get("orchestrator", ""),
+              "session": session() or ""}
+    order = lambda i: (0, int(i["q"][1:])) if i["q"].startswith("Q") else (1, 0)
+    return [itemstore.add({**common, **i}) for i in sorted(found, key=order)]
+
+
+def surface_of(name):
+    folder = os.path.join(SURFACES, name)
+    return gate.surface_lines(read(os.path.join(folder, "surface.txt"))), read(os.path.join(folder, "decide.txt"))
+
+
+def cmd_ingest(a):
+    row = mine(a.name, need_mode())
+    if a.pr and not UNTIL.match(a.pr):
+        die(f"not OWNER/REPO#N: {a.pr}", 2)
+    lines, reply = surface_of(a.name)
+    out = ingest(a.name, row, lines, reply, a.pr, a.result)
+    for r in out:
+        print(f"item #{r['id']} {a.name} {r['q'].split()[0]} {r['kind']} {r['state']}: {r['text']}")
+    if not out:
+        print("no items")
 
 
 # --- panes ---------------------------------------------------------------------------------
@@ -965,6 +1052,11 @@ def main(argv=None):
     s.add_argument("--profile")  # with a merge word: the target repo's profile folder
     s.add_argument("--repo")  # with a merge word: OWNER/REPO, where the script reads the PR's base fresh
     s.set_defaults(fn=cmd_answer)
+    s = sub.add_parser("ingest")
+    s.add_argument("name")
+    s.add_argument("--pr", default="")  # OWNER/REPO#N, for the evidence line
+    s.add_argument("--result", default="")  # the child's Result or report path
+    s.set_defaults(fn=cmd_ingest)
     s = sub.add_parser("signal")
     s.add_argument("name")
     group = s.add_mutually_exclusive_group(required=True)
@@ -990,7 +1082,10 @@ def main(argv=None):
     group.add_argument("--done", action="store_true")
     s.set_defaults(fn=cmd_wait)
     a = p.parse_args(argv)
-    a.fn(a)
+    try:
+        a.fn(a)
+    except itemstore.StoreError as e:
+        die(str(e))
 
 
 if __name__ == "__main__":

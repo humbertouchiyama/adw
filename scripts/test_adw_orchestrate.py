@@ -1254,5 +1254,41 @@ class TestOneWatch(Base):
         self.assertFalse(os.path.exists(self.record_path()))  # SIGTERM still releases the record
 
 
+class TestIngest(Base):
+    SURFACE = ("needs you  2\n  Q1 — Who may edit a fee? default: only the admin\n  Q2 — Which name? default: fees\n"
+               "  Q3 — Cap refunds? default: yes\n⚠ owner: writes money rows\n").replace("needs you  2", "needs you  3")
+    DECIDE = "Q1 | ask owner money: a fee changes\nQ2 | ask owner\nQ3 | decided: yes\n"
+
+    def setUp(self):
+        super().setUp()
+        self.row("kid", orchestrator=self.me, child_address="uds:/tmp/cc-socks/5.sock")
+        self.turn_on()
+        folder = os.path.join(self.home, "surfaces", "kid")
+        os.makedirs(folder)
+        for name, text in (("surface.txt", self.SURFACE), ("decide.txt", self.DECIDE)):
+            with open(os.path.join(folder, name), "w") as f:
+                f.write(text)
+
+    def stored(self):
+        with open(os.path.join(self.home, "items", "items.jsonl")) as f:
+            return [json.loads(l) for l in f]
+
+    def test_each_owner_question_and_risk_is_one_item_once(self):
+        first = self.ok("ingest", "kid")
+        self.assertEqual(self.ok("ingest", "kid"), first)
+        self.assertEqual([(r["id"], r["q"], r["kind"], r["money"], r["default"]) for r in self.stored()],
+                         [(1, "Q1", "money", True, "only the admin"), (2, "Q2", "knowledge", False, "fees"),
+                          (3, "risk writes money rows", "risk", False, "")])
+
+    def test_a_failing_gh_still_writes_the_item(self):
+        self.ok("ingest", "kid", "--pr", "o/r#9", "--result", "/tmp/r.md")
+        self.assertEqual(self.stored()[0]["evidence"],
+                         "https://github.com/o/r/pull/9 · screens none · result /tmp/r.md")
+
+    def test_another_orchestrators_child_is_refused(self):
+        self.row("stranger")
+        self.refused(4, "not your child", "ingest", "stranger")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -66,11 +66,17 @@ def _locked(change):
 
 def add(row):
     """The stored item for `row`. The same question of the same run is the same item; the same question with
-    another text is a new one, and closes the open one."""
+    another text is a new one, and closes the open one. An open item takes a kind, PR or evidence it lacked."""
     def change(rows):
-        same = [r for r in rows.values() if (r["run"], r["pr"], r["q"]) == (row.get("run"), row.get("pr"), row.get("q"))]
-        for r in same:
-            if r["text"] == row.get("text"):
+        same = [r for r in rows.values() if (r["run"], r["q"]) == (row.get("run"), row.get("q"))]
+        for r in reversed(sorted(same, key=lambda r: r["id"])):
+            if r["text"] == row.get("text") and r["source"] != "replaced":
+                more = {k: row[k] for k in ("pr", "evidence") if row.get(k) and row[k] != r.get(k)}
+                if r["kind"] == "knowledge" and row.get("kind") not in (None, "", "knowledge"):
+                    more.update(kind=row["kind"], money=row["kind"] == "money", blocks=BLOCKS.get(row["kind"], "develop"))
+                if more and r["state"] == "open":
+                    r = dict(r, ts=_stamp(), **more)
+                    _write(r)
                 return r
         for r in same:
             if r["state"] == "open":
