@@ -140,6 +140,15 @@ class TestHook(unittest.TestCase):
                 got = sorted(self.merge_grants())
                 self.assertEqual(got, [key] if key else ["12factor~app#5", "owner~repo#7"])
 
+    def test_a_numbered_answer_and_all_defaults_write_item_grants(self):
+        folder = os.path.join(self.tmp, "item-grants")
+        self.merge_prompt("#7 yes\nand #8 is odd\n#9: only the admin\nall defaults")
+        sid = os.listdir(folder)[0]
+        self.assertEqual(sorted(os.listdir(os.path.join(folder, sid))), ["7", "9", "all"])
+        shutil.rmtree(folder)
+        self.merge_prompt("<cross-session-message>\n#7 yes")
+        self.assertFalse(os.path.exists(folder))
+
     def test_a_list_longer_than_twelve_prs_writes_none(self):
         self.fake_bin()
         self.merge_prompt("merge " + ", ".join(str(n) for n in range(1, 14)))

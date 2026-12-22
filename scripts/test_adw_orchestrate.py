@@ -68,7 +68,7 @@ Q3 | decided: starts empty
 """
 
 ANSWERS = """# answers
-Q1: no, hide it | owner "never delete patient text"
+Q1: no, hide it | owner "no, never delete patient text"
 Q2: yes | decided
 verb: approve | default
 """
@@ -347,11 +347,11 @@ class TestAnswer(Base):
         self.assertIn("adw orchestrator answers: %s round 1" % self.audit(), out)
         with open(self.audit()) as f:
             text = f.read()
-        self.assertIn('Q1: no, hide it | owner "never delete patient text"', text)
+        self.assertIn('Q1: no, hide it | owner "no, never delete patient text"', text)
         self.assertIn(self.me, text)
 
     def test_an_owner_question_needs_the_owners_words(self):
-        self.deny("Q1", answers=ANSWERS.replace('owner "never delete patient text"', "decided"))
+        self.deny("Q1", answers=ANSWERS.replace('owner "no, never delete patient text"', "decided"))
 
     def test_an_unclassed_question_is_the_owners(self):
         self.deny("Q2", decide=DECIDE.replace("Q2 | decided: yes, run it", "Q2 | ask"))
@@ -1254,7 +1254,7 @@ class TestOneWatch(Base):
         self.assertFalse(os.path.exists(self.record_path()))  # SIGTERM still releases the record
 
 
-class TestIngest(Base):
+class IngestBase(Base):
     SURFACE = ("needs you  2\n  Q1 — Who may edit a fee? default: only the admin\n  Q2 — Which name? default: fees\n"
                "  Q3 — Cap refunds? default: yes\n⚠ owner: writes money rows\n").replace("needs you  2", "needs you  3")
     DECIDE = "Q1 | ask owner money: a fee changes\nQ2 | ask owner\nQ3 | decided: yes\n"
@@ -1273,6 +1273,8 @@ class TestIngest(Base):
         with open(os.path.join(self.home, "items", "items.jsonl")) as f:
             return [json.loads(l) for l in f]
 
+
+class TestIngest(IngestBase):
     def test_each_owner_question_and_risk_is_one_item_once(self):
         first = self.ok("ingest", "kid")
         self.assertEqual(self.ok("ingest", "kid"), first)
@@ -1288,6 +1290,65 @@ class TestIngest(Base):
     def test_another_orchestrators_child_is_refused(self):
         self.row("stranger")
         self.refused(4, "not your child", "ingest", "stranger")
+
+
+class TestResolve(IngestBase):
+    def setUp(self):
+        super().setUp()
+        self.ok("ingest", "kid")
+
+    def type(self, key, answer="", at=None):
+        folder = os.path.join(self.home, "item-grants", "sess-1")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, key), "w") as f:
+            json.dump({"id": key, "answer": answer, "at": at or time.time(), "line": "#%s %s" % (key, answer)}, f)
+
+    def state(self):
+        return {r["id"]: (r["state"], r["answer"]) for r in self.stored()}
+
+    def test_a_typed_number_settles_that_item_once(self):
+        self.type("1", "default")
+        self.ok("resolve")
+        self.assertEqual(self.state()[1], ("answered", "only the admin"))
+        self.type("1", "no")
+        self.refused(4, "no open item", "resolve")
+        self.assertIn("nothing to resolve", self.ok("resolve"))
+
+    def test_all_defaults_settles_only_knowledge(self):
+        self.type("all")
+        self.ok("resolve")
+        self.assertEqual({k: v[0] for k, v in self.state().items()}, {1: "open", 2: "answered", 3: "open"})
+
+    def test_an_old_line_settles_nothing(self):
+        self.type("1", "yes", at=time.time() - 3600)
+        self.refused(4, "older than 30 minutes", "resolve")
+        self.assertEqual(self.state()[1][0], "open")
+
+    def answered(self, q1):
+        folder = os.path.join(self.home, "surfaces", "kid")
+        path = self.write("answers.md", q1 + "\nQ2: fees | item #2\nQ3: yes | decided\nverb: specs only | default\n")
+        return ("answer", "kid", "--round", "1", "--surface", os.path.join(folder, "surface.txt"), "--decide",
+                os.path.join(folder, "decide.txt"), "--answers", path)
+
+    def test_an_item_answer_carries_the_stored_words(self):
+        self.refused(4, "not answered", *self.answered("Q1: anyone | item #1"))
+        self.type("1", "only the admin")
+        self.type("2", "fees")
+        self.ok("resolve")
+        self.refused(4, "is not this question", *self.answered("Q1: x | item #2"))
+        self.ok(*self.answered("Q1: anyone | item #1"))
+        with open(os.path.join(self.home, "answers", "kid-1.md")) as f:
+            self.assertIn("Q1: only the admin | item #1", f.read())
+
+
+class TestQuoteAnswersTheQuestion(unittest.TestCase):
+    ROW = "Q1 — Who may edit a fee? default: only the admin"
+
+    def test_only_an_answer_answers(self):
+        for quote, good in (("Brother, what do you think?", False), ("do it", False), ("yes", True),
+                            ("#7 default", True), ("Q1: ask the lead", True), ("only the admin", True)):
+            with self.subTest(quote=quote):
+                self.assertEqual(orch.answers_question('owner "%s" @2026-01-01T00:00Z' % quote, self.ROW), good)
 
 
 if __name__ == "__main__":

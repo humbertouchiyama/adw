@@ -13,6 +13,8 @@
   `adw-merge-gate.py merge --owner` in an orchestrator session needs it, spends it once, within 30 minutes,
   for that repo, PR and head only (commands/adw-orchestrate.md §8). A grant it cannot fill (no repo, gh
   fails or times out) is written without a head, and the gate refuses it, saying so.
+- UserPromptSubmit: each line `#<id> <answer>`, or `all defaults`, of the same kind of prompt writes an item
+  grant (`adw-orchestrate.py resolve` spends it): the answer of an owner's item is the owner's text.
 - SessionEnd: runs `adw-orchestrate.py ended --session <id>`, so the mode of a session that ended is off,
   and a later session that reuses the pid does not inherit it.
 
@@ -89,6 +91,24 @@ def merge_lines(sid, prompt, cwd):
                 merge_grant(sid, m, cwd, line)
 
 
+ITEM_LINE = re.compile(r"^#(\d{1,6})[ \t]*[:\-]?[ \t]+(\S.*)$")
+
+
+def item_lines(sid, prompt):
+    """`#7 yes` and `all defaults`, one grant each; the last line for an id wins. Wrapped messages write none."""
+    if prompt[:1] in ("<", "["):
+        return
+    for raw in prompt.splitlines():
+        line = raw.strip()
+        m = ITEM_LINE.match(line)
+        key, answer = (m.group(1), m.group(2)) if m else ("all", "") if line.lower() == "all defaults" else (None, "")
+        if key:
+            folder = os.path.join(HOME, "item-grants", sid)
+            os.makedirs(folder, exist_ok=True)
+            with open(os.path.join(folder, key), "w", encoding="utf-8") as f:
+                json.dump({"id": key, "answer": answer, "at": time.time(), "line": line[:500]}, f)
+
+
 def main():
     try:
         event = json.load(sys.stdin)
@@ -107,6 +127,7 @@ def main():
             os.makedirs(folder, exist_ok=True)
             with open(os.path.join(folder, sid), "w", encoding="utf-8") as f:
                 f.write(prompt.splitlines()[0][:200] + "\n")
+        item_lines(sid, prompt)
         merge_lines(sid, prompt, str(event.get("cwd") or ""))
     elif kind == "SessionEnd":
         subprocess.run([sys.executable, ORCH, "ended", "--session", sid], capture_output=True, timeout=20)

@@ -326,7 +326,7 @@ def cmd_seen(a):
 
 QUOTE = r'(?:"[^"]+"|“[^”]+”)'
 LINE = re.compile(r'^(Q\d+|verb):\s*(.+?)\s*\|\s*(owner\s+' + QUOTE + r'(?:\s+@\S+)?|delegated\s+' + QUOTE
-                  + r'|repo\s+\S+|default|decided)$')
+                  + r'|repo\s+\S+|default|decided|item #\d+)$')
 OWNER_AT = re.compile(r'^owner\s+' + QUOTE + r'\s+@(\d{4}-\d\d-\d\dT\d\d:\d\dZ)$')
 OPEN_VERBS = re.compile(r'^(approve|specs only|merge hold|re-cut ".+")$')
 OWNER_VERBS = re.compile(r'^(merge auto|merge \d+|e2e (?:hunt|walk)|ok|note ".+")$')
@@ -357,6 +357,8 @@ def parse_answers(text):
             die(f"refused: {key}: an owner quote names when the owner typed it, after the question was shown: "
                 f'owner "<words>" @YYYY-MM-DDTHH:MMZ', 4)
         if key == "verb":
+            if source.startswith("item"):
+                die("refused: an item answers only a question, never a verb", 4)
             if source == "decided":
                 die("refused: decided answers only a question, never a verb", 4)
             if OWNER_VERBS.match(value):
@@ -561,21 +563,29 @@ def cmd_answer(a):
         for q, who in sorted(questions.items(), key=lambda kv: int(kv[0][1:])):
             if q not in answers:
                 die(f"refused: {q} has no answer", 4)
-            if who == "undecided" and not answers[q].startswith("owner"):
+            if who == "undecided" and not answers[q].startswith(("owner", "item")):
                 die(f"refused: decide.txt is empty, but the surface shows {' '.join(sorted(questions, key=lambda x: int(x[1:])))}: "
                     f"send the child \"adw orchestrator: run the decide pass, round <N>\" and answer its next round; "
                     f"when it comes back empty again, every question is the owner's (§4)", 4)
             if answers[q] == "decided" and who != "decided":
                 die(f"refused: {q} is not decided by the decide reply: the source decided does not answer it", 4)
-            if who == "decided" and not (answers[q] == "decided" or answers[q].startswith("owner")):
+            if who == "decided" and not (answers[q] == "decided" or answers[q].startswith(("owner", "item"))):
                 die(f"refused: {q} is decided by the decide reply: answer it with the source decided, or with the "
                     f"owner's words", 4)
-            if who == "owner" and not answers[q].startswith("owner"):
+            if who == "owner" and not answers[q].startswith(("owner", "item")):
                 die(f"refused: {q} is the owner's (the decide reply says ask, ask owner or ask knowledge), and the "
                     f"answer does not quote the owner"
                     f"{': a delegation does not answer it' if answers[q].startswith('delegated') else ''}", 4)
-            if who == "ask" and not answers[q].startswith(("owner", "delegated")):
+            if who == "ask" and not answers[q].startswith(("owner", "delegated", "item")):
                 die(f"refused: {q} is the owner's, and the answer quotes neither the owner nor the owner's delegation", 4)
+        for q, source in answers.items():
+            row_line = next((l for l in lines for m in [QUESTION.match(l)] if m and m.group(1) == q), "")
+            if source.startswith("owner") and row_line and not answers_question(source, row_line):
+                die(f"refused: {q}: the quote does not answer the question: the owner types `{q}: <answer>`, or the "
+                    f"item's `#<id> <answer>`", 4)
+            if source.startswith("item"):
+                value = item_answer(a.name, q, source, lines)
+                text = re.sub(r"(?m)^\s*%s:.*$" % q, lambda _: f"{q}: {value} | {source}", text)
         if "approve" in verbs and not verbs["approve"].startswith("owner"):
             for risk in owner_risks(lines):
                 die(f"refused: approve needs the owner's words while this stands: {risk[:90]}", 4)
@@ -678,6 +688,74 @@ def cmd_ingest(a):
         print(f"item #{r['id']} {a.name} {r['q'].split()[0]} {r['kind']} {r['state']}: {r['text']}")
     if not out:
         print("no items")
+
+
+ITEM_GRANTS = lambda: os.path.join(dispatch.HOME, "item-grants")
+# `all defaults` settles only these: every other kind needs a line of its own.
+BY_ALL = ("knowledge",)
+
+
+def cmd_resolve(a):
+    """Spend this session's item grants. The answer is the owner's line, never a file the model wrote."""
+    need_mode()
+    folder = os.path.join(ITEM_GRANTS(), session() or "none")
+    names = sorted(os.listdir(folder), key=lambda n: (n == "all", int(n) if n.isdigit() else 0)) \
+        if os.path.isdir(folder) else []
+    refused = []
+    for name in names:
+        path = os.path.join(folder, name)
+        try:
+            with open(path, encoding="utf-8") as f:
+                grant = json.load(f)
+            os.remove(path)  # spent before it is used: a grant settles once
+            fresh = 0 <= time.time() - grant["at"] <= GRANT_MAX_AGE
+            answer = str(grant["answer"])
+        except (OSError, ValueError, KeyError, TypeError):
+            refused.append(f"#{name}: the grant cannot be read")
+            continue
+        if not fresh:
+            refused.append(f"#{name}: the line is older than 30 minutes: the owner types it again")
+            continue
+        open_items = {r["id"]: r for r in itemstore.items("open")}
+        if name == "all":
+            picked = [(r, r["default"]) for r in open_items.values() if r["kind"] in BY_ALL]
+        elif int(name) in open_items:
+            r = open_items[int(name)]
+            picked = [(r, r["default"] if answer.strip().lower() in ("default", "default.") else answer)]
+        else:
+            refused.append(f"#{name}: no open item with that number")
+            continue
+        for r, value in picked:
+            done = itemstore.settle(r["id"], "answered", value, "all defaults" if name == "all" else grant["line"])
+            print(f"answered #{done['id']} {done['run']} {done['q'].split()[0]}: {value}")
+    if not names:
+        print("nothing to resolve: a line `#<id> <answer>` or `all defaults` that the owner types here")
+    if refused:
+        die("refused: " + "; ".join(refused), 4)
+
+
+def item_answer(name, q, source, lines):
+    """The owner's stored answer behind `item #<id>`, for this run's question as the surface shows it now."""
+    number = int(source.split("#")[1])
+    row = next((r for r in itemstore.items() if r["id"] == number), None)
+    line = next((l for l in lines for m in [QUESTION.match(l)] if m and m.group(1) == q), None)
+    if row is None or row["run"] != name or row["q"] != q or line is None or question_parts(line)[0] != row["text"]:
+        die(f"refused: {q}: item #{number} is not this question of {name}", 4)
+    if row["state"] != "answered":
+        die(f"refused: {q}: item #{number} is {row['state']}, not answered", 4)
+    return row["answer"]
+
+
+QUOTED = re.compile(r'^owner\s+["“](.+)["”]')
+NAMES_AN_ANSWER = re.compile(r"(?<![\w#])(yes|no|default|approve|Q\d+|#\d+)(?![\w])", re.I)
+
+
+def answers_question(source, row_line):
+    """An owner quote answers its question: it says yes, no, default, approve or the question's number, or it
+    is words of the question's own options. A quote of anything else is context."""
+    quote = QUOTED.match(source).group(1)
+    flat = lambda t: " ".join(t.lower().split()).strip(" .!?")
+    return bool(NAMES_AN_ANSWER.search(quote)) or (len(flat(quote)) >= 3 and flat(quote) in flat(row_line or ""))
 
 
 # --- panes ---------------------------------------------------------------------------------
@@ -1057,6 +1135,7 @@ def main(argv=None):
     s.add_argument("--pr", default="")  # OWNER/REPO#N, for the evidence line
     s.add_argument("--result", default="")  # the child's Result or report path
     s.set_defaults(fn=cmd_ingest)
+    sub.add_parser("resolve").set_defaults(fn=cmd_resolve)
     s = sub.add_parser("signal")
     s.add_argument("name")
     group = s.add_mutually_exclusive_group(required=True)
