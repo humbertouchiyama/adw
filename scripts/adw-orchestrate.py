@@ -584,7 +584,7 @@ def cmd_answer(a):
             row_line = next((l for l in lines for m in [QUESTION.match(l)] if m and m.group(1) == q), "")
             if source.startswith("owner") and row_line and not answers_question(source, row_line):
                 die(f"refused: {q}: the quote does not answer the question: the owner types `{q}: <answer>`, or the "
-                    f"item's `#<id> <answer>`", 4)
+                    f"item's `#<id> yes|no|default` or `#<id>: <text>`", 4)
             if source.startswith("item"):
                 value = item_answer(a.name, q, source, lines)
                 text = re.sub(r"(?m)^\s*%s:.*$" % q, lambda _: f"{q}: {value} | {source}", text)
@@ -609,7 +609,7 @@ def cmd_answer(a):
                 + f"\n{text.strip()}\n")
     record(a.name, address, status="answered", round=a.round)
     if questions:
-        settle_quoted(a.name, lines, answers)
+        settle_quoted(a.name, lines, answers, verbs)
     print(f"send to: {row['child_address']}")
     print(f"adw orchestrator answers: {path} round {a.round}")
 
@@ -661,6 +661,10 @@ def ingest(name, row, lines, reply, pr="", result=""):
             text, default = question_parts(line)
             # a row the decide pass did not classify is never `knowledge`: it may be money
             found.append({"q": q, "text": text, "default": default, "kind": kinds.get(q, "unsorted")})
+    done, _ = gate.decided(reply)
+    for r in itemstore.items("open"):  # asked in an earlier round, decided by this one: no longer the owner's
+        if r["run"] == name and r["q"] in done:
+            itemstore.settle(r["id"], "closed", "", "decided by the decide reply")
     for l in lines:
         if l.startswith("⚠ owner:"):
             text = l.split(":", 1)[1].strip()
@@ -711,14 +715,23 @@ def answerable(item, address):
     return not holder or holder == address or not holder_on(holder)
 
 
-def settle_quoted(name, lines, answers):
-    """An owner quote that answered a `knowledge` question resolves its item (spec §4)."""
+def settle_quoted(name, lines, answers, verbs):
+    """An owner quote that answered a `knowledge` question resolves its item (spec §4), and the owner's
+    `approve` resolves the run's `⚠ owner:` items. Any other answered question stays open, and says so."""
+    if verbs.get("approve", "").startswith("owner"):
+        for r in itemstore.items("open"):
+            if (r["run"], r["kind"]) == (name, "risk"):
+                itemstore.settle(r["id"], "answered", "approve", verbs["approve"])
     for q, source in answers.items():
         line = next((l for l in lines for m in [QUESTION.match(l)] if m and m.group(1) == q), None)
         if source.startswith("owner") and line:
             for r in itemstore.items("open"):
-                if (r["run"], r["q"], r["text"], r["kind"]) == (name, q, question_parts(line)[0], "knowledge"):
+                if (r["run"], r["q"], r["text"]) != (name, q, question_parts(line)[0]):
+                    continue
+                if r["kind"] == "knowledge":
                     itemstore.settle(r["id"], "answered", QUOTED.match(source).group(1), source)
+                else:
+                    print(f"item #{r['id']} stays open: the owner answers it by number")
 
 
 def cmd_resolve(a):
@@ -763,7 +776,7 @@ def cmd_resolve(a):
             done = itemstore.settle(r["id"], "answered", value, "all defaults" if name == "all" else grant["line"])
             print(f"answered #{done['id']} {done['run']} {done['q'].split()[0]}: {value}")
     if not names:
-        print("nothing to resolve: a line `#<id> <answer>` or `all defaults` that the owner types here")
+        print("nothing to resolve: a line `#<id> yes|no|default` or `#<id>: <text>` or `all defaults` that the owner types here")
     if refused:
         die("refused: " + "; ".join(refused), 4)
 
@@ -773,7 +786,7 @@ def item_answer(name, q, source, lines):
     number = int(source.split("#")[1])
     row = next((r for r in itemstore.items() if r["id"] == number), None)
     line = next((l for l in lines for m in [QUESTION.match(l)] if m and m.group(1) == q), None)
-    if row is None or row["run"] != name or row["q"] != q or line is None or question_parts(line)[0] != row["text"]:
+    if row is None or row["run"] != name or row["q"] != q or line is None or question_parts(line) != (row["text"], row["default"]):
         die(f"refused: {q}: item #{number} is not this question of {name}", 4)
     if row["state"] != "answered":
         die(f"refused: {q}: item #{number} is {row['state']}, not answered", 4)

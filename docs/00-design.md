@@ -2632,7 +2632,7 @@ A new entry; nothing above is rewritten. Delivery item 2 of
 `docs/specs/2026-12-19-orchestrator-board-design.md`. Questions reached the owner mixed with other messages, and
 an answer was a quote the model copied, so the owner could not tell what was theirs or what it held up. Now
 `adw-orchestrate.py ingest` writes each owner question and `⚠ owner:` line as a numbered item, `board` shows
-runs and items in one pane, and the owner answers `#<id> <answer>`: the hook records the typed line and
+runs and items in one pane, and the owner answers `#<id> yes|no|default` or `#<id>: <text>`: the hook records the typed line and
 `resolve` settles it, so the answer's words never come from a file the model wrote. An owner quote must now
 answer its question. A decide reply may name a kind (`ask owner money: <reason>`).
 

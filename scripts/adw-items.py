@@ -163,7 +163,7 @@ def render(name, runs, rows, now):
             out.append(f"      {_one_line(r['text'])}{default}")
             if r.get("evidence"):
                 out.append(f"      evidence: {_one_line(r['evidence'])}")
-    gone = [r for r in rows if r["state"] == "answered" and r["kind"] in ("money", "data", "production", "risk")
+    gone = [r for r in rows if r["state"] == "answered" and r["kind"] in ("money", "data", "production", "risk", "unsorted")
             and now.timestamp() - _epoch(r.get("ts")) < RECENT]
     if gone:
         out.append("GOES TO PRODUCTION WITH THE NEXT main MERGE")

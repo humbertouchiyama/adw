@@ -1368,6 +1368,19 @@ class TestResolve(IngestBase):
             self.assertIn("Q1: only the admin | item #1", f.read())
 
 
+class TestItemsClose(IngestBase):
+    def states(self):
+        rows = {r["id"]: r for r in self.stored()}
+        return {i: r["state"] for i, r in sorted(rows.items())}
+
+    def test_a_later_decided_row_closes_its_item(self):
+        self.ok("ingest", "kid")
+        with open(os.path.join(self.home, "surfaces", "kid", "decide.txt"), "w") as f:
+            f.write(self.DECIDE.replace("Q2 | ask owner", "Q2 | decided: fees"))
+        self.ok("ingest", "kid")
+        self.assertEqual(self.states(), {1: "open", 2: "closed", 3: "open"})
+
+
 class TestQuoteAnswersTheQuestion(unittest.TestCase):
     ROW = "Q1 — Who may edit a fee? default: only the admin"
 

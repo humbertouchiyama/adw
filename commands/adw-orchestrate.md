@@ -166,9 +166,9 @@ then takes only `owner "…"` or `item #<id>` sources for them.
 
 **Exit 4 that says `answers no question`, `is not decided by the decide reply`, `is decided by the decide
 reply`, `the surface shows no such question` or `decided answers only a question`, or `Q<n> has no answer` for a
-question the decide reply marks `decided` and items 1 to 7 do not cover**: your answers file is wrong. Fix it and send it again; escalate nothing.
+question the decide reply marks `decided` and items 1 to 7 do not cover, or `is not this question of`**: your answers file is wrong. Fix it and send it again; escalate nothing.
 
-**Exit 4 that says `does not answer the question`, or names an `item #<id>`**: do not run `signal`. Tell the
+**Exit 4 that says `does not answer the question`, or `is open, not answered`**: do not run `signal`. Tell the
 owner, now, the question and that they type `#<id> <yes|no|default>` or `#<id>: <text>`; then §5 "By number".
 
 **Any other exit 4**: the message names what is the owner's. Escalate it (§5). Send nothing for that surface until
@@ -201,7 +201,7 @@ above; a text in another form prints `recorded no key`, and no owner quote can a
 
 **By number.** When the owner types `#<id> yes|no|default`, `#<id>: <text>` or `all defaults`, run
 `python3 "$ORCH" resolve` first. It settles only what the owner typed, for your own children and orphaned ones
-(`all defaults` settles `knowledge` items with a default only) and prints `answered #<id>
+(`all defaults` settles `knowledge` items with a default only; an orphaned child is yours to answer only after `adopt`) and prints `answered #<id>
 <name> Q<n>: <answer>`. Answer that question in the answers file with `Q<n>: <answer> | item #<id>`; the script
 writes the stored words. An exit 4 names the line it did not take: say so. An item answers a question only, never
 a verb: `approve`, `merge <PR>`, `signoff` and the e2e levels keep their owner quote. A `⚠ owner:` item has no
