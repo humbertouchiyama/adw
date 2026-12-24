@@ -62,8 +62,9 @@ def fmt(metric_id: str, v: float | None) -> str:
 def cell(metric_id: str, mv: MetricValue) -> str:
     if mv.status == "no data":
         return "no data"
-    s = fmt(metric_id, mv.value)
-    return s + f" (n {mv.n} < {REGISTRY[metric_id].min_n})" if mv.status == "below minimum" else s
+    if mv.status == "below minimum":   # not printed beside a baseline; metrics.json keeps the value
+        return f"no data (n {mv.n} < {REGISTRY[metric_id].min_n})"
+    return fmt(metric_id, mv.value)
 
 
 def change(a: MetricValue, b: MetricValue) -> float | None:
@@ -151,15 +152,19 @@ def report_md(run: Run, verdicts: dict, t: dict) -> str:
            f"{t['bad_lines']} · unknown record types {sum(t['unknown_types'].values())} · unpriced model messages {t['unknown_models']} (counted as $0).",
            "", "## Verdicts", ""]
     if run.predictions:
-        out += ["| PR | metric | predicts | baseline | after | verdict | note |", "|---|---|---|---|---|---|---|"]
+        out += ["| PR | for | metric | predicts | baseline | after | verdict | note |", "|---|---|---|---|---|---|---|---|"]
+        results = {v.key: v for v in run.verdicts}
         for p in run.predictions:
             e = verdicts[p.key]
             note = "; ".join(x for x in [
                 f"record {e['record']} ({e['record_date']})" if e["record"] else "",
                 f"restated {e['restated']}" if e["restated"] else "", e["cause"] or "", *e["confounders"],
                 f"{e['unknown_shas']} unknown contract shas" if e["unknown_shas"] else ""] if x)
-            out.append(f"| #{p.pr} | `{p.metric}` | {p.direction} {amount_text(p)} by {p.by} | {fmt(p.metric, e['baseline'])} "
-                       f"(n {e['n_baseline']}) | {fmt(p.metric, e['after'])} (n {e['n_after']}) | {e['verdict']} | {note} |")
+            target = f"`{p.for_path}`{' §' + p.section if p.section else ''}"
+            sides = " | ".join(cell(p.metric, mv) + (f" (n {mv.n})" if mv.status == "ok" else "")
+                               for mv in (results[p.key].baseline, results[p.key].after))
+            out.append(f"| #{p.pr} | {target} | `{p.metric}` | {p.direction} {amount_text(p)} by {p.by} | {sides} "
+                       f"| {e['verdict']} | {note} |")
     else:
         out.append("No predicts lines yet.")
     lost = orphans(run)
@@ -248,7 +253,7 @@ def metric_rows(run: Run, keep) -> list:
         if not keep(m):
             continue
         w, p = run.win[mid], run.pri[mid]
-        c = change(w, p)
+        c = None if "below minimum" in (w.status, p.status) else change(w, p)
         rows.append(f"| `{mid}` | {cell(mid, w)} | {cell(mid, p)} | {'—' if c is None else f'{c:+.0f}%'} | {w.n} |")
     return rows
 

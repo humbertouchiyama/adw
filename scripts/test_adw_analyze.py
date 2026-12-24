@@ -398,6 +398,30 @@ class ReportFixes(unittest.TestCase):
         self.assertIn(mid, self.issue(mid, (20.0, 1000), (40.0, 1000)))
 
 
+class ReadableTables(Fixture):
+    def test_below_minimum_prints_no_data_and_json_keeps_the_value(self):
+        self.assertEqual(self.run_reader().returncode, 0)
+        mid = "outcome.fix_cycles_per_pr.v1"
+        row = next(x for x in self.out("report.md").splitlines() if x.startswith(f"| `{mid}`"))
+        self.assertEqual(row, f"| `{mid}` | no data (n 1 < 20) | no data | — | 1 |")
+        e = json.loads(self.out("metrics.json"))["metrics"][mid]
+        self.assertEqual((e["window"], e["status_window"]), (0.0, "below minimum"))
+
+    def test_the_verdict_table_names_what_the_line_is_for_and_hides_small_samples(self):
+        prs = self.gh.data["prs"]
+        prs["o/adw"][0]["body"] = ("predicts  outcome.fix_cycles_per_pr.v1 down 30% by 2026-11-20 for "
+                                   "commands/adw-build.md §3.4")
+        prs["o/app"][0]["body"] = ""   # no contract sha: the PR falls on the after side by its date
+        self.gh.set(prs=prs)
+        self.assertEqual(self.run_reader().returncode, 0)
+        table = self.out("report.md").split("## Verdicts")[1].split("## Delete candidates")[0]
+        self.assertIn("| PR | for | metric |", table)
+        row = next(x for x in table.splitlines() if x.startswith("| #9 "))
+        self.assertIn("| `commands/adw-build.md` §3.4 |", row)
+        self.assertIn("no data (n 1 < 20)", row)
+        self.assertNotIn("0.00", row)
+
+
 class MetricsJsonMeaning(Fixture):
     def test_every_metric_has_its_meaning(self):
         r = self.run_reader()
