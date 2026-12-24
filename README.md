@@ -227,7 +227,7 @@ the change rather than approve it. Passes like this have found blocking defects.
 `/reviewing-contract-prs <PR number>` runs the whole procedure: an anchor check, the version check,
 the test suite, three review lanes, and a refuter that attacks their findings. A small PR (docs, commands or
 tests, 40 changed lines or fewer, no hook or script) runs one lane, and a refuter only for a Blocking. A later
-review of the same PR runs one delta lane. With `apply` it also fixes what survived, pushes, and reviews again, at most twice;
+review of the same PR runs one delta lane. With `apply` it also fixes what survived, pushes, and reviews again, for as long as each round makes progress;
 it never merges. GitHub runs the tests and both checks on every PR (`.github/workflows/checks.yml`).
 
 Every PR that changes what the plugin ships raises `version` in `.claude-plugin/plugin.json` (see
