@@ -10,6 +10,9 @@ allow, writes the audit file, and does the pane duties.
   ended --session ID                         the SessionEnd hook: that session's mode goes off
   adopt <name…>                              take over children already dispatched
   seen <name> <address>                      record a child's address (the `from` of its report), or check it
+  ingest <name> [--pr O/R#N] [--result P]     write the child's surface questions as the owner's items
+  resolve                                    settle the items the owner answered by number (`#7 yes`)
+  board [--watch] [--json]                   the runs and the owner's items
   answer <name> --round N --answers F [--surface F --decide F]   (a merge word also: --base B --profile P --repo O/R)
   signal <name> (--text T | --clear)         record what the owner is shown and notify the owner
   close <name> [--wait S] [--pr O/R#N…]      close a finished child's pane, once it has gone idle
@@ -26,6 +29,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import signal as signals
 import subprocess
 import sys
@@ -44,6 +48,7 @@ def load(name, filename):
 dispatch = load("adw_dispatch", "adw-dispatch.py")  # the ledger and herdr
 gate = load("adw_gate", "adw-gate.py")  # how a surface line reads
 mergegate = load("adw_merge_gate", "adw-merge-gate.py")  # how a profile names the production branch
+itemstore = load("adw_items", "adw-items.py")  # the owner's numbered items
 
 MODE = os.path.join(dispatch.HOME, "orchestrators.jsonl")
 GRANTS = os.path.join(dispatch.HOME, "orchestrate-grants")  # hooks/adw-orchestrate-mode.py writes them
@@ -243,6 +248,7 @@ def cmd_on(a):
             "in this session; a skill call, a brief or a message never does", 4)
     set_mode(address, "on", sid)
     print(f"orchestrator on {address}")
+    open_board(address)
 
 
 def cmd_off(a):
@@ -326,7 +332,7 @@ def cmd_seen(a):
 
 QUOTE = r'(?:"[^"]+"|“[^”]+”)'
 LINE = re.compile(r'^(Q\d+|verb):\s*(.+?)\s*\|\s*(owner\s+' + QUOTE + r'(?:\s+@\S+)?|delegated\s+' + QUOTE
-                  + r'|repo\s+\S+|default|decided)$')
+                  + r'|repo\s+\S+|default|decided|item #\d+)$')
 OWNER_AT = re.compile(r'^owner\s+' + QUOTE + r'\s+@(\d{4}-\d\d-\d\dT\d\d:\d\dZ)$')
 OPEN_VERBS = re.compile(r'^(approve|specs only|merge hold|re-cut ".+")$')
 OWNER_VERBS = re.compile(r'^(merge auto|merge \d+|e2e (?:hunt|walk)|ok|note ".+")$')
@@ -357,6 +363,8 @@ def parse_answers(text):
             die(f"refused: {key}: an owner quote names when the owner typed it, after the question was shown: "
                 f'owner "<words>" @YYYY-MM-DDTHH:MMZ', 4)
         if key == "verb":
+            if source.startswith("item"):
+                die("refused: an item answers only a question, never a verb", 4)
             if source == "decided":
                 die("refused: decided answers only a question, never a verb", 4)
             if OWNER_VERBS.match(value):
@@ -551,30 +559,44 @@ def cmd_answer(a):
     merging = bool(words)
     if merging:
         clear_merge_base(words[0], a.base, a.profile, a.repo, row)
-    questions = {}
+    questions, lines = {}, []
     if not all(SIGNOFF_VERBS.match(v) for v in verbs):  # a sign-off page has no questions
         if not a.surface or not a.decide:
             die("--surface and --decide are needed to answer an approval surface")
         lines = gate.surface_lines(read(a.surface))
-        questions = open_questions(lines, read(a.decide))
+        reply = read(a.decide)
+        questions = open_questions(lines, reply)
+        if reply.strip():  # with no decide pass the child is asked for one, and nothing is the owner's yet
+            ingest(a.name, row, lines, reply)
         for q, who in sorted(questions.items(), key=lambda kv: int(kv[0][1:])):
             if q not in answers:
                 die(f"refused: {q} has no answer", 4)
-            if who == "undecided" and not answers[q].startswith("owner"):
+            if who == "undecided" and not answers[q].startswith(("owner", "item")):
                 die(f"refused: decide.txt is empty, but the surface shows {' '.join(sorted(questions, key=lambda x: int(x[1:])))}: "
                     f"send the child \"adw orchestrator: run the decide pass, round <N>\" and answer its next round; "
                     f"when it comes back empty again, every question is the owner's (§4)", 4)
             if answers[q] == "decided" and who != "decided":
                 die(f"refused: {q} is not decided by the decide reply: the source decided does not answer it", 4)
-            if who == "decided" and not (answers[q] == "decided" or answers[q].startswith("owner")):
+            if who == "decided" and not (answers[q] == "decided" or answers[q].startswith(("owner", "item"))):
                 die(f"refused: {q} is decided by the decide reply: answer it with the source decided, or with the "
                     f"owner's words", 4)
-            if who == "owner" and not answers[q].startswith("owner"):
+            if who == "owner" and not answers[q].startswith(("owner", "item")):
                 die(f"refused: {q} is the owner's (the decide reply says ask, ask owner or ask knowledge), and the "
                     f"answer does not quote the owner"
                     f"{': a delegation does not answer it' if answers[q].startswith('delegated') else ''}", 4)
-            if who == "ask" and not answers[q].startswith(("owner", "delegated")):
+            if who == "ask" and not answers[q].startswith(("owner", "delegated", "item")):
                 die(f"refused: {q} is the owner's, and the answer quotes neither the owner nor the owner's delegation", 4)
+        for q, source in answers.items():
+            row_line = next((l for l in lines for m in [QUESTION.match(l)] if m and m.group(1) == q), "")
+            ids = {r["id"] for r in itemstore.items()
+                   if row_line and (r["run"], r["q"]) == (a.name, q)
+                   and (r["text"], r["default"]) == question_parts(row_line)}
+            if source.startswith("owner") and row_line and not answers_question(source, row_line, ids):
+                die(f"refused: {q}: the quote does not answer the question: the owner types `{q}: <answer>`, or the "
+                    f"item's `#<id> yes|no|default` or `#<id>: <text>`", 4)
+            if source.startswith("item"):
+                value = item_answer(a.name, q, source, lines)
+                text = re.sub(r"(?m)^\s*%s:.*$" % q, lambda _: f"{q}: {value} | {source}", text)
         if "approve" in verbs and not verbs["approve"].startswith("owner"):
             for risk in owner_risks(lines):
                 die(f"refused: approve needs the owner's words while this stands: {risk[:90]}", 4)
@@ -595,8 +617,271 @@ def cmd_answer(a):
                 f"# orchestrator {address} · {stamp()}\n" + (f"# base {a.base}\n" if merging else "")
                 + f"\n{text.strip()}\n")
     record(a.name, address, status="answered", round=a.round)
+    if lines:
+        settle_quoted(a.name, lines, answers, verbs)
     print(f"send to: {row['child_address']}")
     print(f"adw orchestrator answers: {path} round {a.round}")
+
+
+# --- the owner's items ----------------------------------------------------------------------
+
+DEFAULT = re.compile(r"\s+default:\s*")
+
+
+def repo_of(row):
+    """OWNER/REPO of the child's origin, or the ledger's folder name when it has none."""
+    home = row.get("repo_path") or ""
+    if home:
+        p = subprocess.run(["git", "-C", home, "remote", "get-url", "origin"], capture_output=True, text=True)
+        m = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", p.stdout.strip())
+        if p.returncode == 0 and m:
+            return m.group(1)
+    return row.get("repo", "?")
+
+
+def screens_url(pr):
+    """The URL of the PR's screenshot comment, or `none`: evidence only, so a failure never delays an item."""
+    m = UNTIL.match(pr)
+    if not m:
+        return "none"
+    try:
+        p = subprocess.run(["gh", "pr", "view", m.group(2), "-R", m.group(1), "--json", "comments"],
+                           capture_output=True, text=True, timeout=30)
+        found = [c["url"] for c in json.loads(p.stdout)["comments"] if c["body"].startswith("<!-- adw-screens ")]
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError, AttributeError):
+        return "none"
+    return found[-1] if p.returncode == 0 and found else "none"
+
+
+def question_parts(line):
+    """(text, default) of a surface question row."""
+    body = line[QUESTION.match(line).end():].strip()
+    parts = DEFAULT.split(body, 1)
+    return parts[0].strip(), parts[1].strip() if len(parts) > 1 else ""
+
+
+def ingest(name, row, lines, reply, pr="", result=""):
+    """One item per question only the owner may answer and per `⚠ owner:` line. A second run adds nothing."""
+    kinds = gate.ask_kinds(reply)
+    found = []
+    for q, who in open_questions(lines, reply).items():
+        line = next((l for l in lines for m in [QUESTION.match(l)] if m and m.group(1) == q), None)
+        if who != "decided" and line:
+            text, default = question_parts(line)
+            # a row the decide pass did not classify is never `knowledge`: it may be money
+            found.append({"q": q, "text": text, "default": default, "kind": kinds.get(q, "unsorted")})
+    done, _ = gate.decided(reply)
+    shown = {m.group(1): question_parts(l)[0] for l in lines for m in [QUESTION.match(l)] if m}
+    for r in itemstore.items("open"):
+        # A plain question a later pass decided is no longer the owner's. One with a kind stays: a `decided`
+        # row under items 1 to 7 of the contract's §4 is still the owner's.
+        if r["run"] == name and r["q"] in done and shown.get(r["q"]) == r["text"] \
+                and r["kind"] in ("knowledge", "unsorted"):
+            itemstore.settle(r["id"], "closed", "", itemstore.DECIDED)
+    for l in lines:
+        if l.startswith("⚠ owner:"):
+            text = l.split(":", 1)[1].strip()
+            found.append({"q": "risk " + text, "text": text, "default": "", "kind": "risk"})
+    if not found:
+        return []
+    evidence = ""
+    if pr or result:
+        url = "https://github.com/%s/pull/%s" % UNTIL.match(pr).groups() if UNTIL.match(pr) else "none"
+        evidence = f"{url} · screens {screens_url(pr)} · result {result or 'none'}"
+    common = {"run": name, "pr": pr, "repo": repo_of(row), "base": row.get("feature") or f"run/{name}",
+              "evidence": evidence, "source": "surface", "orchestrator": row.get("orchestrator", ""),
+              "session": session() or ""}
+    order = lambda i: (0, int(i["q"][1:])) if i["q"].startswith("Q") else (1, 0)
+    return [itemstore.add({**common, **i}) for i in sorted(found, key=order)]
+
+
+def surface_of(name):
+    """(surface lines, decide reply). A surface with no decide.txt has an empty reply."""
+    folder = os.path.join(SURFACES, name)
+    decide = os.path.join(folder, "decide.txt")
+    return gate.surface_lines(read(os.path.join(folder, "surface.txt"))), read(decide) if os.path.exists(decide) else ""
+
+
+def cmd_ingest(a):
+    row = mine(a.name, need_mode())
+    if a.pr and not UNTIL.match(a.pr):
+        die(f"not OWNER/REPO#N: {a.pr}", 2)
+    lines, reply = surface_of(a.name)
+    if not any(QUESTION.match(l) or ROW_LIKE.match(l) or l.startswith("⚠ owner:") for l in lines):
+        return print("no items")  # a merge-word surface asks no question
+    out = ingest(a.name, row, lines, reply, a.pr, a.result)
+    for r in out:
+        print(f"item #{r['id']} {a.name} {r['q'].split()[0]} {r['kind']} {r['state']}: {r['text']}")
+    if not out:
+        print("no items")
+
+
+ITEM_GRANTS = lambda: os.path.join(dispatch.HOME, "item-grants")
+# `all defaults` settles only these: every other kind needs a line of its own.
+BY_ALL = ("knowledge",)
+
+
+def answerable(item, address):
+    """An item of this orchestrator's child, or of a child no live orchestrator holds: whoever settles an
+    item must be able to send its answer."""
+    holder = (children().get(item["run"]) or {}).get("orchestrator")
+    return not holder or holder == address or not holder_on(holder)
+
+
+def settle_quoted(name, lines, answers, verbs):
+    """An owner quote that answered a `knowledge` question resolves its item (spec §4), and the owner's
+    `approve` resolves the run's `⚠ owner:` items. Any other answered question stays open, and says so."""
+    if verbs.get("approve", "").startswith("owner"):
+        for r in itemstore.items("open"):
+            if (r["run"], r["kind"]) == (name, "risk"):
+                itemstore.settle(r["id"], "answered", "approve", verbs["approve"])
+    for q, source in answers.items():
+        line = next((l for l in lines for m in [QUESTION.match(l)] if m and m.group(1) == q), None)
+        if source.startswith("owner") and line:
+            for r in itemstore.items("open"):
+                if (r["run"], r["q"], r["text"]) != (name, q, question_parts(line)[0]):
+                    continue
+                if r["kind"] == "knowledge":
+                    itemstore.settle(r["id"], "answered", QUOTED.match(source).group(1), source)
+                else:
+                    print(f"item #{r['id']} stays open: the owner answers it by number")
+
+
+def cmd_resolve(a):
+    """Spend this session's item grants. The answer is the owner's line, never a file the model wrote."""
+    address = need_mode()
+    folder = os.path.join(ITEM_GRANTS(), session() or "none")
+    names = sorted(os.listdir(folder), key=lambda n: (n == "all", int(n) if n.isdigit() else 0)) \
+        if os.path.isdir(folder) else []
+    refused = []
+    for name in names:
+        path = os.path.join(folder, name)
+        try:
+            with open(path, encoding="utf-8") as f:
+                grant = json.load(f)
+            os.remove(path)  # spent before it is used: a grant settles once
+            fresh = 0 <= time.time() - grant["at"] <= GRANT_MAX_AGE
+            answer = str(grant["answer"])
+        except (OSError, ValueError, KeyError, TypeError):
+            refused.append(f"#{name}: the grant cannot be read")
+            continue
+        if not fresh:
+            refused.append(f"#{name}: the line is older than 30 minutes: the owner types it again")
+            continue
+        open_items = {r["id"]: r for r in itemstore.items("open")}
+        if name == "all":
+            picked = [(r, r["default"]) for r in open_items.values()
+                      if r["kind"] in BY_ALL and r["default"] and answerable(r, address)]
+        elif int(name) in open_items:
+            r = open_items[int(name)]
+            is_default = answer.strip().lower() in ("default", "default.")
+            if not answerable(r, address):
+                refused.append(f"#{name}: {r['run']} belongs to another orchestrator: type it in that pane")
+                continue
+            if is_default and not r["default"]:
+                refused.append(f"#{name}: it has no default: the owner types `#{name}: <answer>`")
+                continue
+            picked = [(r, r["default"] if is_default else answer)]
+        else:
+            refused.append(f"#{name}: no open item with that number")
+            continue
+        for r, value in picked:
+            done = itemstore.settle(r["id"], "answered", value, "all defaults" if name == "all" else grant["line"])
+            print(f"answered #{done['id']} {done['run']} {done['q'].split()[0]}: {value}")
+    if not names:
+        print("nothing to resolve: a line `#<id> yes|no|default` or `#<id>: <text>` or `all defaults` that the owner types here")
+    if refused:
+        die("refused: " + "; ".join(refused), 4)
+
+
+def item_answer(name, q, source, lines):
+    """The owner's stored answer behind `item #<id>`, for this run's question as the surface shows it now."""
+    number = int(source.split("#")[1])
+    row = next((r for r in itemstore.items() if r["id"] == number), None)
+    line = next((l for l in lines for m in [QUESTION.match(l)] if m and m.group(1) == q), None)
+    if row is None or row["run"] != name or row["q"] != q or line is None or question_parts(line) != (row["text"], row["default"]):
+        die(f"refused: {q}: item #{number} is not this question of {name}", 4)
+    if row["state"] != "answered":
+        die(f"refused: {q}: item #{number} is {row['state']}, not answered", 4)
+    return row["answer"]
+
+
+QUOTED = re.compile(r'^owner\s+["“](.+)["”]')
+NAMES_AN_ANSWER = re.compile(r"(?<![\w#])(yes|no|default|approve|Q\d+)(?![\w])", re.I)
+ITEM_NUMBER = re.compile(r"(?<![\w#])#(\d+)(?!\w)")
+
+
+def answers_question(source, row_line, ids=()):
+    """An owner quote answers its question: it says yes, no, default, approve, the question's `Q<n>` or one of
+    its item numbers `ids`, or it
+    is words of the question's own options. A quote of anything else is context."""
+    quote = QUOTED.match(source).group(1)
+    flat = lambda t: " ".join(t.lower().split()).strip(" .!?")
+    numbers = [int(n) for n in ITEM_NUMBER.findall(quote)]
+    if numbers:  # `#1 default` answers item 1's question and no other
+        return all(n in ids for n in numbers)
+    return bool(NAMES_AN_ANSWER.search(quote)) or (len(flat(quote)) >= 3 and flat(quote) in flat(row_line or ""))
+
+
+def board_text(address):
+    runs = {n: r for n, r in children().items() if r.get("orchestrator") == address}
+    rows = itemstore.items()
+    return itemstore.render(ADDRESS.match(address).group(1), runs, rows, dispatch.now()), runs, rows
+
+
+def stamps():
+    return [os.stat(f).st_mtime_ns if os.path.exists(f) else 0 for f in (dispatch.LEDGER, itemstore.path())]
+
+
+def cmd_board(a):
+    """Read only, so it needs no mode: the board pane is a plain shell that names its orchestrator."""
+    address = a.orchestrator or me()
+    if not ADDRESS.match(address):
+        die(f"not an address: {address}", 2)
+    end = time.time() + a.timeout
+    seen = None
+    while True:
+        current = stamps()
+        if current != seen:
+            seen = current
+            try:
+                text, runs, rows = board_text(address)
+            except itemstore.StoreError as e:
+                if not a.watch:
+                    raise
+                text, runs, rows = str(e), {}, []
+            if a.json:
+                folder = os.path.join(dispatch.HOME, "board")
+                os.makedirs(folder, exist_ok=True)
+                with open(os.path.join(folder, ADDRESS.match(address).group(1) + ".json"), "w", encoding="utf-8") as f:
+                    json.dump({"at": stamp(), "runs": list(runs.values()), "items": rows}, f, ensure_ascii=False)
+            print(("\033[2J\033[H" if a.watch else "") + text, flush=True)
+        if not a.watch or time.time() >= end:
+            return
+        time.sleep(a.interval)
+
+
+def open_board(address):
+    """One herdr pane beside the orchestrator that reprints the board. Best effort: the mode is on without it."""
+    pane = os.environ.get("HERDR_PANE_ID")
+    if os.environ.get("HERDR_ENV") != "1" or not pane:
+        return
+    label = "board " + ADDRESS.match(address).group(1)
+    ok, data, _ = dispatch.herdr("pane", "list")
+    panes = dispatch.dig(data, "result", "panes")
+    if not ok or not isinstance(panes, list):
+        return print("board pane not opened: herdr did not list the panes")
+    if any(isinstance(p, dict) and p.get("label") == label for p in panes):
+        return
+    ok, data, raw = dispatch.herdr("pane", "split", "--pane", pane, "--direction", "right", "--no-focus")
+    new = dispatch.dig(data, "result", "pane", "pane_id")
+    if not ok or not isinstance(new, str):
+        return print(f"board pane not opened: {raw[:120]}")
+    dispatch.herdr("pane", "rename", new, label)
+    command = " ".join(shlex.quote(x) for x in (sys.executable, os.path.realpath(__file__), "board", "--watch",
+                                                  "--orchestrator", address))
+    ok, _, raw = dispatch.herdr("pane", "run", new, command)
+    print("board pane opened" if ok else f"board pane not started: {raw[:120]}")
 
 
 # --- panes ---------------------------------------------------------------------------------
@@ -1031,6 +1316,19 @@ def main(argv=None):
     s.add_argument("--profile")  # with a merge word: the target repo's profile folder
     s.add_argument("--repo")  # with a merge word: OWNER/REPO, where the script reads the PR's base fresh
     s.set_defaults(fn=cmd_answer)
+    s = sub.add_parser("ingest")
+    s.add_argument("name")
+    s.add_argument("--pr", default="")  # OWNER/REPO#N, for the evidence line
+    s.add_argument("--result", default="")  # the child's Result or report path
+    s.set_defaults(fn=cmd_ingest)
+    s = sub.add_parser("board")
+    s.add_argument("--watch", action="store_true")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--orchestrator", default="")  # the board pane: whose runs to show
+    s.add_argument("--interval", type=int, default=5)
+    s.add_argument("--timeout", type=int, default=7 * 24 * 60 * 60)
+    s.set_defaults(fn=cmd_board)
+    sub.add_parser("resolve").set_defaults(fn=cmd_resolve)
     s = sub.add_parser("signal")
     s.add_argument("name")
     group = s.add_mutually_exclusive_group(required=True)
@@ -1061,7 +1359,10 @@ def main(argv=None):
     group.add_argument("--done", action="store_true")
     s.set_defaults(fn=cmd_wait)
     a = p.parse_args(argv)
-    a.fn(a)
+    try:
+        a.fn(a)
+    except itemstore.StoreError as e:
+        die(str(e))
 
 
 if __name__ == "__main__":

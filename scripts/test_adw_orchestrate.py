@@ -12,6 +12,8 @@ import time
 import unittest
 from importlib import util as _u
 
+for _name in ("HERDR_ENV", "HERDR_PANE_ID"):  # a test run from inside herdr never opens a real board pane
+    os.environ.pop(_name, None)
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "adw-orchestrate.py")
 
@@ -79,7 +81,7 @@ Q3 | decided: starts empty
 """
 
 ANSWERS = """# answers
-Q1: no, hide it | owner "never delete patient text"
+Q1: no, hide it | owner "no, never delete patient text"
 Q2: yes | decided
 verb: approve | default
 """
@@ -364,11 +366,11 @@ class TestAnswer(Base):
         self.assertIn("adw orchestrator answers: %s round 1" % self.audit(), out)
         with open(self.audit()) as f:
             text = f.read()
-        self.assertIn('Q1: no, hide it | owner "never delete patient text"', text)
+        self.assertIn('Q1: no, hide it | owner "no, never delete patient text"', text)
         self.assertIn(self.me, text)
 
     def test_an_owner_question_needs_the_owners_words(self):
-        self.deny("Q1", answers=ANSWERS.replace('owner "never delete patient text"', "decided"))
+        self.deny("Q1", answers=ANSWERS.replace('owner "no, never delete patient text"', "decided"))
 
     def test_an_unclassed_question_is_the_owners(self):
         self.deny("Q2", decide=DECIDE.replace("Q2 | decided: yes, run it", "Q2 | ask"))
@@ -1413,6 +1415,204 @@ class TestOneWatch(Base):
         p.terminate()
         p.wait(5)
         self.assertFalse(os.path.exists(self.record_path()))  # SIGTERM still releases the record
+
+
+class IngestBase(Base):
+    SURFACE = ("needs you  2\n  Q1 — Who may edit a fee? default: only the admin\n  Q2 — Which name? default: fees\n"
+               "  Q3 — Cap refunds? default: yes\n⚠ owner: writes money rows\n").replace("needs you  2", "needs you  3")
+    DECIDE = "Q1 | ask owner money: a fee changes\nQ2 | ask owner\nQ3 | decided: yes\n"
+
+    def setUp(self):
+        super().setUp()
+        self.row("kid", orchestrator=self.me, child_address="uds:/tmp/cc-socks/5.sock")
+        self.turn_on()
+        folder = os.path.join(self.home, "surfaces", "kid")
+        os.makedirs(folder)
+        for name, text in (("surface.txt", self.SURFACE), ("decide.txt", self.DECIDE)):
+            with open(os.path.join(folder, name), "w") as f:
+                f.write(text)
+
+    def stored(self):
+        with open(os.path.join(self.home, "items", "items.jsonl")) as f:
+            return [json.loads(l) for l in f]
+
+
+class TestIngest(IngestBase):
+    def test_each_owner_question_and_risk_is_one_item_once(self):
+        first = self.ok("ingest", "kid")
+        self.assertEqual(self.ok("ingest", "kid"), first)
+        self.assertEqual([(r["id"], r["q"], r["kind"], r["money"], r["default"]) for r in self.stored()],
+                         [(1, "Q1", "money", True, "only the admin"), (2, "Q2", "unsorted", False, "fees"),
+                          (3, "risk writes money rows", "risk", False, "")])
+
+    def test_a_failing_gh_still_writes_the_item(self):
+        self.ok("ingest", "kid", "--pr", "o/r#9", "--result", "/tmp/r.md")
+        self.assertEqual(self.stored()[0]["evidence"],
+                         "https://github.com/o/r/pull/9 · screens none · result /tmp/r.md")
+
+    def test_another_orchestrators_child_is_refused(self):
+        self.row("stranger")
+        self.refused(4, "not your child", "ingest", "stranger")
+
+
+class TestResolve(IngestBase):
+    def setUp(self):
+        super().setUp()
+        self.ok("ingest", "kid")
+
+    def type(self, key, answer="", at=None):
+        folder = os.path.join(self.home, "item-grants", "sess-1")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, key), "w") as f:
+            json.dump({"id": key, "answer": answer, "at": at or time.time(), "line": "#%s %s" % (key, answer)}, f)
+
+    def state(self):
+        return {r["id"]: (r["state"], r["answer"]) for r in self.stored()}
+
+    def test_a_typed_number_settles_that_item_once(self):
+        self.type("1", "default")
+        self.ok("resolve")
+        self.assertEqual(self.state()[1], ("answered", "only the admin"))
+        self.type("1", "no")
+        self.refused(4, "no open item", "resolve")
+        self.assertIn("nothing to resolve", self.ok("resolve"))
+
+    def decide(self, text):
+        with open(os.path.join(self.home, "surfaces", "kid", "decide.txt"), "w") as f:
+            f.write(text)
+
+    def test_all_defaults_settles_only_knowledge(self):
+        self.type("all")
+        self.ok("resolve")
+        self.assertEqual({v[0] for v in self.state().values()}, {"open"})  # Q2 is unsorted: no kind was named
+        self.decide(self.DECIDE.replace("Q2 | ask owner", "Q2 | ask knowledge"))
+        self.ok("ingest", "kid")
+        self.type("all")
+        self.ok("resolve")
+        self.assertEqual({k: v[0] for k, v in self.state().items()}, {1: "open", 2: "answered", 3: "open"})
+
+    def test_another_orchestrators_item_is_not_settled(self):
+        other = self.socket(os.getppid())
+        with open(os.path.join(self.home, "orchestrators.jsonl"), "a") as f:
+            f.write(json.dumps({"ts": "t", "address": other, "session": "sess-2", "state": "on"}) + "\n")
+        self.row("kid", orchestrator=other)
+        self.type("1", "yes")
+        self.refused(4, "another orchestrator", "resolve")
+        self.assertEqual(self.state()[1][0], "open")
+
+    def test_a_merge_word_surface_writes_nothing(self):
+        folder = os.path.join(self.home, "surfaces", "kid")
+        os.remove(os.path.join(folder, "decide.txt"))
+        with open(os.path.join(folder, "surface.txt"), "w") as f:
+            f.write("PR 12 waits for merge: checks green\n")
+        self.assertIn("no items", self.ok("ingest", "kid"))
+
+    def test_an_old_line_settles_nothing(self):
+        self.type("1", "yes", at=time.time() - 3600)
+        self.refused(4, "older than 30 minutes", "resolve")
+        self.assertEqual(self.state()[1][0], "open")
+
+    def answered(self, q1):
+        folder = os.path.join(self.home, "surfaces", "kid")
+        path = self.write("answers.md", q1 + "\nQ2: fees | item #2\nQ3: yes | decided\nverb: specs only | default\n")
+        return ("answer", "kid", "--round", "1", "--surface", os.path.join(folder, "surface.txt"), "--decide",
+                os.path.join(folder, "decide.txt"), "--answers", path)
+
+    def test_an_item_answer_carries_the_stored_words(self):
+        self.refused(4, "not answered", *self.answered("Q1: anyone | item #1"))
+        self.type("1", "only the admin")
+        self.type("2", "fees")
+        self.ok("resolve")
+        self.refused(4, "is not this question", *self.answered("Q1: x | item #2"))
+        self.ok(*self.answered("Q1: anyone | item #1"))
+        with open(os.path.join(self.home, "answers", "kid-1.md")) as f:
+            self.assertIn("Q1: only the admin | item #1", f.read())
+
+
+class TestItemsClose(IngestBase):
+    def states(self):
+        rows = {r["id"]: r for r in self.stored()}
+        return {i: r["state"] for i, r in sorted(rows.items())}
+
+    def test_a_later_decided_row_closes_its_item(self):
+        self.ok("ingest", "kid")
+        with open(os.path.join(self.home, "surfaces", "kid", "decide.txt"), "w") as f:
+            f.write(self.DECIDE.replace("Q2 | ask owner", "Q2 | decided: fees"))
+        self.ok("ingest", "kid")
+        self.assertEqual(self.states(), {1: "open", 2: "closed", 3: "open"})
+
+    def decide(self, old, new):
+        with open(os.path.join(self.home, "surfaces", "kid", "decide.txt"), "w") as f:
+            f.write(self.DECIDE.replace(old, new))
+        self.ok("ingest", "kid")
+
+    def test_a_kinded_item_survives_a_decided_row(self):
+        self.ok("ingest", "kid")
+        self.decide("Q1 | ask owner money: a fee changes", "Q1 | decided: yes")
+        self.assertEqual(self.states()[1], "open")
+
+    def test_a_question_asked_again_is_listed_again(self):
+        self.ok("ingest", "kid")
+        self.decide("Q2 | ask owner", "Q2 | decided: fees")
+        self.decide("", "")
+        self.assertEqual(self.states(), {1: "open", 2: "closed", 3: "open", 4: "open"})
+
+
+class TestQuoteAnswersTheQuestion(unittest.TestCase):
+    ROW = "Q1 — Who may edit a fee? default: only the admin"
+
+    def test_only_an_answer_answers(self):
+        for quote, good in (("Brother, what do you think?", False), ("do it", False), ("yes", True),
+                            ("#7 default", True), ("Q1: ask the lead", True), ("only the admin", True)):
+            with self.subTest(quote=quote):
+                self.assertEqual(orch.answers_question('owner "%s" @2026-01-01T00:00Z' % quote, self.ROW, {7}), good)
+        self.assertFalse(orch.answers_question('owner "#1 default" @2026-01-01T00:00Z', self.ROW, {7}))
+
+
+class TestBoard(Base):
+    def test_the_board_lists_my_runs_and_a_torn_store_fails(self):
+        self.row("kid", orchestrator=self.me)
+        self.row("stranger")
+        out = self.ok("board", "--orchestrator", self.me, "--json")
+        self.assertIn("kid", out)
+        self.assertNotIn("stranger", out)
+        self.assertIn("YOURS  none", out)
+        os.makedirs(os.path.join(self.home, "items"))
+        with open(os.path.join(self.home, "items", "items.jsonl"), "w") as f:
+            f.write("{torn")
+        self.refused(1, "store unreadable", "board", "--orchestrator", self.me)
+
+    def test_watch_reprints_and_ends_at_its_timeout(self):
+        self.assertIn("YOURS  none", self.ok("board", "--orchestrator", self.me, "--watch", "--timeout", "0"))
+
+
+class TestBoardPane(unittest.TestCase):
+    def opened(self, labels):
+        calls, old, env = [], orch.dispatch.herdr, dict(os.environ)
+
+        def fake(*args):
+            calls.append(args)
+            if args[:2] == ("pane", "list"):
+                return True, {"result": {"panes": [{"label": l} for l in labels]}}, ""
+            return True, {"result": {"pane": {"pane_id": "w1:p9"}}}, ""
+
+        def restore():
+            orch.dispatch.herdr = old
+            os.environ.clear()
+            os.environ.update(env)
+        orch.dispatch.herdr = fake
+        os.environ.update(HERDR_ENV="1", HERDR_PANE_ID="w1:p1")
+        self.addCleanup(restore)
+        orch.open_board("uds:/tmp/x/42.sock")
+        return calls
+
+    def test_it_opens_one_pane_that_watches_this_orchestrator(self):
+        calls = self.opened([])
+        self.assertEqual([c[:2] for c in calls], [("pane", "list"), ("pane", "split"), ("pane", "rename"), ("pane", "run")])
+        self.assertIn("board --watch --orchestrator uds:/tmp/x/42.sock", calls[-1][3])
+
+    def test_a_board_that_is_there_is_not_opened_twice(self):
+        self.assertEqual(len(self.opened(["board 42"])), 1)
 
 
 if __name__ == "__main__":

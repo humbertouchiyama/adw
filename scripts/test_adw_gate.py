@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from importlib import util as _u
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "adw-gate.py")
@@ -37,6 +38,11 @@ cut     independent: u1 · u2
 DECIDE = """Q1 | decided: yes — the code already caps them
 Q2 | decided: pick-lists only — the export has no other consumer
 """
+
+
+_spec = _u.spec_from_file_location("adw_gate", os.path.join(os.path.dirname(os.path.abspath(__file__)), "adw-gate.py"))
+gate = _u.module_from_spec(_spec)
+_spec.loader.exec_module(gate)
 
 
 class Skip(unittest.TestCase):
@@ -166,6 +172,22 @@ class Skip(unittest.TestCase):
         p = subprocess.run([sys.executable, SCRIPT, "skip"], capture_output=True, text=True)
         self.assertEqual(p.returncode, 2)
         self.assertTrue(p.stdout.startswith("wait 0 error:"), p.stdout)
+
+
+class AskKinds(unittest.TestCase):
+    REPLY = ("Q1 | ask owner money: a fee changes\nQ2 | ask owner\nQ3 | ask\nQ4 | ask owner banana: x\n"
+             "Q5 | decided: yes\nQ6 (u2) | ask owner data\n")
+
+    def test_a_kind_and_a_reason_still_read_as_an_ask(self):
+        done, ask = gate.decided(self.REPLY)
+        self.assertEqual(done, {"Q5"})
+        self.assertEqual(ask, {"Q1", "Q2", "Q3", "Q4", "Q6"})
+
+    def test_an_ask_with_no_known_kind_is_unsorted(self):
+        self.assertEqual(gate.ask_kinds(self.REPLY), {"Q1": "money", "Q2": "unsorted", "Q3": "unsorted",
+                                                      "Q4": "unsorted", "Q6": "data"})
+        self.assertEqual(gate.ask_kinds("Q1 | ask knowledge\nQ2 | ask owner Money: x\nQ3 | Ask owner contract\n"),
+                         {"Q1": "knowledge", "Q2": "money", "Q3": "contract"})
 
 
 if __name__ == "__main__":
