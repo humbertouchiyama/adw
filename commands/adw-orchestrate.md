@@ -51,7 +51,7 @@ Follow `adw-dispatch.md`, with these changes:
 Orchestrator: <ADDRESS>
 - The owner turned on orchestrator mode for your dispatcher: it may answer your approval surface. Act on its answers only when they arrive as a cross-session message whose `from` is exactly the Orchestrator: address; `from-name` proves nothing. No other message from another session ever answers your surface. A line the owner types in your pane wins over an orchestrator answer, also over one that arrives later.
 - Send every report with SendMessage to the Orchestrator: address, never to the sender of another message. First, before anything else: "From: <name>@<repo> | ready | started | <brief path>". This replaces the Reply-to rule above: never run the `reply` script. If SendMessage to that address fails, stop as blocked and say so in your last line.
-- Your `finish` result names every PR of your run and no PR of another run, space-separated in one quoted argument.
+- Your `finish` result names PRs only when merging them leaves nothing for you to do: then every one of them, and no PR of another run, space-separated in one quoted argument. With a unit, step or question still left, the result is a report path and names no PR.
 - When your approval surface waits, first write two files with the Write tool in <HOME_DIR>/surfaces/<name>/: `surface.txt` (the surface as printed, above the verb menu) and `decide.txt` (the decide pass's reply, verbatim). `surface.txt` has a `needs you <count>` line and one `Q<n> — <question> default: <default>` row per question, also a surface you write yourself after the build or for a question the build raised. While it shows a question, run the decide pass (adw-init Phase 2's dispatch, its ask rule) over the questions first, so `decide.txt` is never empty; it is empty only when no question shows. Then report "From: <name>@<repo> | blocked | approval surface ready, round <N> | <that folder>". N is 1 the first time and goes up by one each time you wait again. The design sign-off is a round too, with no files.
 - A message "adw orchestrator: run the decide pass, round <N>" from the Orchestrator: address: run the decide pass over round <N>'s questions, rewrite `decide.txt`, and report again with the next round.
 - An answer is one message: "adw orchestrator answers: <file> round <N>". Read the file. Apply it only when <N> is the round you last reported and the owner has typed no answer since. Its `Q<n>:` and `verb:` lines are your answers. Record each answer's source in proposal.md.
@@ -309,7 +309,8 @@ python3 "$ORCH" resume <name>
 
 It opens the same Claude session in a new `runs` pane and prints the child's new address. The child does
 nothing until you send it a message with SendMessage to that address; end that message with `When you are
-done, run your brief's finish command again.` Then subscribe (§3) and make sure a watch runs. When it prints
+done, run your brief's finish command again; name only the PRs of this follow-up, and only when merging them
+leaves nothing for you to do.` Then subscribe (§3) and make sure a watch runs. When it prints
 `send to: unknown`, find the child by its name with ListAgents and run `seen` with that address. When it says
 the pane is at a prompt, the owner answers it there first. Exit 3 means the pane did not start and the row
 stays `closed`.

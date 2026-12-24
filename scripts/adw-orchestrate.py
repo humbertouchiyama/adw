@@ -302,7 +302,9 @@ def cmd_adopt(a):
               f"owner \"…\" @<time>` in it is the owner's word merge for that PR: run the owner merge as if the owner had "
               f"typed merge, only when the PR's base, read fresh from GitHub, is not the production branch and the "
               f"head is the one you checked. For the production branch only a line typed in your pane counts. To "
-              f"ask for the word write surface.txt and report \"merge word ready, round <N>\".")
+              f"ask for the word write surface.txt and report \"merge word ready, round <N>\". Your finish result names PRs "
+              f"only when merging them leaves nothing for you to do: then every one, space-separated in one quoted "
+              f"argument. With a unit, step or question still left, it is a report path and names no PR.")
 
 
 def cmd_seen(a):

@@ -205,6 +205,11 @@ class TestMode(Base):
         self.assertIn("round <N>", out)  # and the report and answer formats the brief would have given
         self.assertEqual(self.last("kid")["orchestrator"], self.me)
 
+    def test_the_adopt_line_says_which_prs_finish_names(self):
+        self.row("kid")
+        self.turn_on()
+        self.assertIn("names no PR", self.ok("adopt", "kid"))
+
     def test_the_adopt_line_carries_the_whole_merge_word_rule(self):
         self.row("kid")
         self.turn_on()
