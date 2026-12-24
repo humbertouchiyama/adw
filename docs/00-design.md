@@ -2626,3 +2626,20 @@ write `full` or `small` in the argument, and `small` is refused where the paths 
 agent, a gate or other script, a workflow and the anchor checker stay full, because one wrong word there breaks a
 gate for every repo. A small review refutes only its Blocking claims; its Warnings print marked unrefuted.
 
+
+### 2026-12-23 — a finished pane closes, and its session can be resumed (plugin version 2.13.0)
+
+A new entry; nothing above is rewritten. `close` and `watch` took only a `done` last status as finished, so a child
+left `blocked` on a merge word, whose PRs the owner merged on GitHub, kept its pane for good, and panes piled up.
+The owner decided: close a finished pane, and reopen the session when it is needed.
+
+- **All PRs merged is finished.** `close` accepts it from any status; the PRs are those in the ledger result plus
+  `--pr`, each read from GitHub, and no answer counts as not merged. `watch` does it alone only for a `blocked`
+  child whose last row is its own `finish`; a `merge <PR>` escalation of one of those PRs no longer keeps the pane.
+  A question escalation still does.
+- **The risk taken.** A result that names only some of a child's PRs can close it early. The session stays, so the
+  cost is one `resume`.
+- **The session id.** `launch` records it and `close` reads it again from herdr (`/clear` gives a new one).
+  `resume` runs `claude --resume` in a new `runs` pane from the repo path, sends nothing, and writes the row only
+  after the agent is up.
+- This replaces 2.11.0's "the orchestrator runs `close` only on the owner's word" for a finished child.

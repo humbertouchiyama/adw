@@ -1,5 +1,5 @@
 ---
-description: "Turn this session into the orchestrator of its dispatched runs: it answers their approval surfaces when it is sure, sends the owner the rest, and closes finished panes. Usage: /adw:orchestrate [adopt <child…> | status | off]"
+description: "Turn this session into the orchestrator of its dispatched runs: it answers their approval surfaces when it is sure, sends the owner the rest, and closes finished panes (and resumes them). Usage: /adw:orchestrate [adopt <child…> | status | off]"
 argument-hint: "[adopt <child…> | status | off]"
 ---
 
@@ -258,9 +258,10 @@ python3 "$ORCH" watch --timeout 86400
   you dispatch, send an answer or a start message, run `wait`, or a child reports. Then follow §7 for each
   `done` child.
 
-`watch` closes a `done` child whose last ledger row is its own `finish`, after two idle samples in a row.
-It never closes one you answered or told to wait since its `finish`, one escalated since its last answer,
-nor one that wrote a surface after its `finish`. To know whether a watch runs, use the background task you started; never
+`watch` closes a child whose last ledger row is its own `finish`, after two idle samples in a row: a `done`
+one, or a `blocked` one whose result names PRs that are all merged. It never closes one you answered or told
+to wait since its `finish`, one escalated since its last answer (for a `blocked` child, a `merge <PR>`
+escalation of a PR in its result does not count), nor one that wrote a surface after its `finish`. To know whether a watch runs, use the background task you started; never
 `pgrep` (it matches another orchestrator's watch).
 
 **Start a child when a PR lands.** When the owner says a child starts once a PR merges, run
@@ -272,17 +273,38 @@ wait the owner called off.
 
 ## 7. A child finishes
 
+A child is **finished** when its `finish` says `done` with a result, or when all of its PRs are merged,
+whatever its last status says (for example `blocked` on a merge word, and the owner merged on GitHub).
+**Close a finished child's pane as soon as you know it.** Its session stays: `resume` opens it again.
+
 On a child's `done` report, make sure a watch runs (§6), and tell the owner at once, in one line:
-`<name> is done; watch closes its pane unless it still waits for something`. `watch` closes a `done` child
-whose last ledger row is its own `finish`, and no other. When you answer, escalate or `wait` a child after its
-`done` report, or it reports a surface after it, `watch` will not close it: tell the owner then, once:
-`<name> is done; its pane stays open`. After a watch ends `quiet`, run `status`; for each child still `done`
-(not `closed`) you have not said that of, tell the owner once: `<name> is done; its pane stays open`. Its pane may wait for an answer or
-the owner's merge word: never close it on your own. Run `python3 "$ORCH" close <name>` only when the owner
-tells you to close that child; when it waits at a surface or a merge word, say so and close it only when the
-owner says to again. The child reports `done` before its turn ends, so
-`close` waits up to 100 seconds for the pane to go idle, and writes a `closed` ledger row. A refusal (exit 4) keeps the pane: print why and
-tell the owner. Never close a pane another way.
+`<name> is done; watch closes its pane unless it still waits for something`. When `watch` will not close a
+finished child (you answered or escalated it since its `finish`, it wrote a surface after it, it never ran
+`finish`, or its result names no PR), close it yourself:
+
+```
+python3 "$ORCH" close <name> [--pr <OWNER/REPO>#<PR> …]
+```
+
+`--pr` names each PR of the child that its ledger result does not (from its reports and your merge words).
+Name every one: the script asks GitHub and closes only when all of them are merged. A child that is not
+`done` and has an open PR, or no PR at all, is not finished: keep its pane, unless the owner tells you to
+close a `done` one. A child that waits until a PR merges (§6) is not finished either. Run `status` after a
+watch ends `quiet`; for each child still `done` (not `closed`) with its pane kept, tell the owner once:
+`<name> is done; its pane stays open`. The child reports `done` before its turn ends, so `close` waits up to
+100 seconds for the pane to go idle, and writes a `closed` ledger row with the child's session id. A refusal
+(exit 4) keeps the pane: print why and tell the owner. Never close a pane another way.
+
+**Resume a closed child** when you or the owner need it again (a follow-up, a question about its work):
+
+```
+python3 "$ORCH" resume <name>
+```
+
+It opens the same Claude session in a new `runs` pane and prints the child's new address. The child does
+nothing until you send it a message with SendMessage to that address; then subscribe (§3) and make sure a
+watch runs. Its `Orchestrator:` address is the one in its brief: after your session restarted, `adopt` it
+first. Exit 3 means the pane did not start and the row stays `closed`.
 
 ## 8. Merges into the default base
 

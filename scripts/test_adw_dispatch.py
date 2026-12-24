@@ -375,7 +375,7 @@ class Launch(Base):
         self.launch()
         order = [" ".join(c[:2]) for c in self.calls() if c[:2] in (
             ["pane", "run"], ["agent", "get"], ["agent", "wait"], ["agent", "rename"])]
-        self.assertEqual(order, ["pane run", "agent get", "agent rename"])
+        self.assertEqual(order, ["pane run", "agent get", "agent rename", "agent get"])
 
     def test_the_pane_label_comes_before_the_run_and_its_failure_is_ignored(self):
         r = self.launch(FAKE_FAIL="pane rename")
