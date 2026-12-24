@@ -110,7 +110,16 @@ code, commit nothing, push nothing and post nothing on the PR. The relay:
    finish the build. Then it starts §21's Launch with `<N>`, `$VSHA`, `<D>/cases.md`,
    `--screens <D>/screens.md` when that file is not empty, and the walk's devices its brief names (the
    tokens §21's Devices row maps the cases' `Device` lines to), and keeps every value §21's Wait test, Result, Evidence, Audit and
-   Abandon rows name, as literals. **`<start>`** is the `<epoch>` of the runner's `adw-lock: taken
+   Abandon rows name, as literals. **When that launch starts its walker in a herdr pane, this command
+   starts it**, in place of the runner's own `herdr` lines (split, rename, `pane run`, `agent start`),
+   whatever its instructions say; `<cwd>` and `<brief file>` are the ones the runner gives its walker:
+   ```bash
+   python3 "<plugin>/scripts/adw-e2e-pane.py" start --agent "e2e-<slug>" --cwd "<cwd>" --brief "<brief file>"
+   ```
+   It prints `started <pane_id>`. `not started: <why>` is a launch that stopped (below): run no other
+   command to start the walker. **A denied command ends the launch too**, in this step or any other: do
+   not reach its result with another command, tool or agent. Run §21's Abandon and step 6 when something
+   launched, then return `smoke not run — denied: <the command's first words>`, with the denial's text. **`<start>`** is the `<epoch>` of the runner's `adw-lock: taken
    <epoch>` line, so a walk that waited for the lock does not spend its own Max minutes; a runner
    that prints no lock line takes `date +%s`, printed once just before Launch. **Queued:** a runner
    that prints `adw-lock: held by <s> since <e>` has not started its walk. Run §21's Abandon (it
@@ -149,7 +158,7 @@ code, commit nothing, push nothing and post nothing on the PR. The relay:
    file shows the driver lost mid-walk, the first line of the return is `smoke not runnable: <what
    the file says>`, and the rest follows it.
 6. Closes the sweep's pane. Every return of steps 3 to 5 that follows a Launch (a result, `DEADLINE`, a
-   failed probe, a failed wait) runs this first: after §21's Abandon when the return runs it, before the
+   failed probe, a failed wait, a denial) runs this first: after §21's Abandon when the return runs it, before the
    return itself. One Bash call:
    ```bash
    python3 "<plugin>/scripts/adw-e2e-pane.py" close --agent "e2e-<slug>"
