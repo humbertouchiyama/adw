@@ -1380,6 +1380,22 @@ class TestItemsClose(IngestBase):
         self.ok("ingest", "kid")
         self.assertEqual(self.states(), {1: "open", 2: "closed", 3: "open"})
 
+    def decide(self, old, new):
+        with open(os.path.join(self.home, "surfaces", "kid", "decide.txt"), "w") as f:
+            f.write(self.DECIDE.replace(old, new))
+        self.ok("ingest", "kid")
+
+    def test_a_kinded_item_survives_a_decided_row(self):
+        self.ok("ingest", "kid")
+        self.decide("Q1 | ask owner money: a fee changes", "Q1 | decided: yes")
+        self.assertEqual(self.states()[1], "open")
+
+    def test_a_question_asked_again_is_listed_again(self):
+        self.ok("ingest", "kid")
+        self.decide("Q2 | ask owner", "Q2 | decided: fees")
+        self.decide("", "")
+        self.assertEqual(self.states(), {1: "open", 2: "closed", 3: "open", 4: "open"})
+
 
 class TestQuoteAnswersTheQuestion(unittest.TestCase):
     ROW = "Q1 — Who may edit a fee? default: only the admin"
@@ -1388,7 +1404,8 @@ class TestQuoteAnswersTheQuestion(unittest.TestCase):
         for quote, good in (("Brother, what do you think?", False), ("do it", False), ("yes", True),
                             ("#7 default", True), ("Q1: ask the lead", True), ("only the admin", True)):
             with self.subTest(quote=quote):
-                self.assertEqual(orch.answers_question('owner "%s" @2026-01-01T00:00Z' % quote, self.ROW), good)
+                self.assertEqual(orch.answers_question('owner "%s" @2026-01-01T00:00Z' % quote, self.ROW, {7}), good)
+        self.assertFalse(orch.answers_question('owner "#1 default" @2026-01-01T00:00Z', self.ROW, {7}))
 
 
 class TestBoard(Base):

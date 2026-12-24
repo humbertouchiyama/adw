@@ -553,7 +553,7 @@ def cmd_answer(a):
     merging = bool(words)
     if merging:
         clear_merge_base(words[0], a.base, a.profile, a.repo, row)
-    questions = {}
+    questions, lines = {}, []
     if not all(SIGNOFF_VERBS.match(v) for v in verbs):  # a sign-off page has no questions
         if not a.surface or not a.decide:
             die("--surface and --decide are needed to answer an approval surface")
@@ -582,7 +582,10 @@ def cmd_answer(a):
                 die(f"refused: {q} is the owner's, and the answer quotes neither the owner nor the owner's delegation", 4)
         for q, source in answers.items():
             row_line = next((l for l in lines for m in [QUESTION.match(l)] if m and m.group(1) == q), "")
-            if source.startswith("owner") and row_line and not answers_question(source, row_line):
+            ids = {r["id"] for r in itemstore.items()
+                   if row_line and (r["run"], r["q"]) == (a.name, q)
+                   and (r["text"], r["default"]) == question_parts(row_line)}
+            if source.startswith("owner") and row_line and not answers_question(source, row_line, ids):
                 die(f"refused: {q}: the quote does not answer the question: the owner types `{q}: <answer>`, or the "
                     f"item's `#<id> yes|no|default` or `#<id>: <text>`", 4)
             if source.startswith("item"):
@@ -608,7 +611,7 @@ def cmd_answer(a):
                 f"# orchestrator {address} · {stamp()}\n" + (f"# base {a.base}\n" if merging else "")
                 + f"\n{text.strip()}\n")
     record(a.name, address, status="answered", round=a.round)
-    if questions:
+    if lines:
         settle_quoted(a.name, lines, answers, verbs)
     print(f"send to: {row['child_address']}")
     print(f"adw orchestrator answers: {path} round {a.round}")
@@ -662,9 +665,13 @@ def ingest(name, row, lines, reply, pr="", result=""):
             # a row the decide pass did not classify is never `knowledge`: it may be money
             found.append({"q": q, "text": text, "default": default, "kind": kinds.get(q, "unsorted")})
     done, _ = gate.decided(reply)
-    for r in itemstore.items("open"):  # asked in an earlier round, decided by this one: no longer the owner's
-        if r["run"] == name and r["q"] in done:
-            itemstore.settle(r["id"], "closed", "", "decided by the decide reply")
+    shown = {m.group(1): question_parts(l)[0] for l in lines for m in [QUESTION.match(l)] if m}
+    for r in itemstore.items("open"):
+        # A plain question a later pass decided is no longer the owner's. One with a kind stays: a `decided`
+        # row under items 1 to 7 of the contract's §4 is still the owner's.
+        if r["run"] == name and r["q"] in done and shown.get(r["q"]) == r["text"] \
+                and r["kind"] in ("knowledge", "unsorted"):
+            itemstore.settle(r["id"], "closed", "", itemstore.DECIDED)
     for l in lines:
         if l.startswith("⚠ owner:"):
             text = l.split(":", 1)[1].strip()
@@ -794,14 +801,19 @@ def item_answer(name, q, source, lines):
 
 
 QUOTED = re.compile(r'^owner\s+["“](.+)["”]')
-NAMES_AN_ANSWER = re.compile(r"(?<![\w#])(yes|no|default|approve|Q\d+|#\d+)(?![\w])", re.I)
+NAMES_AN_ANSWER = re.compile(r"(?<![\w#])(yes|no|default|approve|Q\d+)(?![\w])", re.I)
+ITEM_NUMBER = re.compile(r"(?<![\w#])#(\d+)(?!\w)")
 
 
-def answers_question(source, row_line):
-    """An owner quote answers its question: it says yes, no, default, approve or the question's number, or it
+def answers_question(source, row_line, ids=()):
+    """An owner quote answers its question: it says yes, no, default, approve, the question's `Q<n>` or one of
+    its item numbers `ids`, or it
     is words of the question's own options. A quote of anything else is context."""
     quote = QUOTED.match(source).group(1)
     flat = lambda t: " ".join(t.lower().split()).strip(" .!?")
+    numbers = [int(n) for n in ITEM_NUMBER.findall(quote)]
+    if numbers:  # `#1 default` answers item 1's question and no other
+        return all(n in ids for n in numbers)
     return bool(NAMES_AN_ANSWER.search(quote)) or (len(flat(quote)) >= 3 and flat(quote) in flat(row_line or ""))
 
 

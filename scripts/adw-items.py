@@ -20,6 +20,9 @@ FIELDS = ("run", "pr", "q", "repo", "base", "kind", "text", "default", "if_silen
           "orchestrator", "session")
 
 
+DECIDED = "decided by the decide reply"  # closed this way, a question asked again is a new item
+
+
 class StoreError(Exception):
     pass
 
@@ -71,7 +74,7 @@ def add(row):
     def change(rows):
         same = [r for r in rows.values() if (r["run"], r["q"]) == (row.get("run"), row.get("q"))]
         for r in reversed(sorted(same, key=lambda r: r["id"])):
-            if (r["text"], r["default"]) == (row.get("text"), row.get("default", "")) and r["source"] != "replaced":
+            if (r["text"], r["default"]) == (row.get("text"), row.get("default", "")) and r["source"] not in ("replaced", DECIDED):
                 more = {k: row[k] for k in ("pr", "evidence") if row.get(k) and row[k] != r.get(k)}
                 if r["kind"] in ("knowledge", "unsorted") and row.get("kind") not in (None, "", r["kind"], "unsorted"):
                     more.update(kind=row["kind"], money=row["kind"] == "money", blocks=BLOCKS.get(row["kind"], "develop"))

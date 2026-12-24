@@ -168,6 +168,8 @@ then takes only `owner "…"` or `item #<id>` sources for them.
 reply`, `the surface shows no such question` or `decided answers only a question`, or `Q<n> has no answer` for a
 question the decide reply marks `decided` and items 1 to 7 do not cover, or `is not this question of`**: your answers file is wrong. Fix it and send it again; escalate nothing.
 
+After `is not this question of`, run `ingest` again and cite the number it prints for that question.
+
 **Exit 4 that says `does not answer the question`, or `is open, not answered`**: do not run `signal`. Tell the
 owner, now, the question and that they type `#<id> <yes|no|default>` or `#<id>: <text>`; then §5 "By number".
 
@@ -198,6 +200,10 @@ For each owner item:
 Step 1 is what lets you quote the owner for that item: `signal` records it. Write the text exactly as
 above; a text in another form prints `recorded no key`, and no owner quote can answer that item. The design sign-off is
 `signal <name> --text "<name> signoff"`.
+
+**A round already sent is closed.** `answer` may print `item #<id> stays open`: tell the owner that number. When
+they type it later, `resolve` records it and nothing else: write no answers file for that round. When their words
+differ from what you sent, tell them what the child already has and ask what to do.
 
 **By number.** When the owner types `#<id> yes|no|default`, `#<id>: <text>` or `all defaults`, run
 `python3 "$ORCH" resolve` first. It settles only what the owner typed, for your own children and orphaned ones
