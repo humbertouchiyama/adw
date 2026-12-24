@@ -2638,7 +2638,8 @@ The owner decided: close a finished pane, and reopen the session when it is need
   child whose last row is its own `finish`; a `merge <PR>` escalation of one of those PRs no longer keeps the pane.
   A question escalation still does.
 - **The risk taken.** A result that names only some of a child's PRs can close it early. The session stays, so the
-  cost is one `resume`. A child launched before this version, for which herdr reports no session, cannot be
+  cost is one `resume`. A child's brief and the `adopt` line say that a `finish`
+  result names PRs only when merging them leaves nothing to do. A child launched before this version, for which herdr reports no session, cannot be
   resumed; `close` and `watch` say so. A `resume` drops the old result, so merged PRs do not close the
   follow-up.
 - **The session id.** `launch` records it and `close` reads it again from herdr (`/clear` gives a new one).
