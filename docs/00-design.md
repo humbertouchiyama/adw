@@ -2700,3 +2700,7 @@ moved into the store. The releases the spec called 2.12.0 to 2.14.0 are 2.15.0 a
 
 Whether a queued or Remote Control line reaches the hook is not yet tested. A line that does not leaves the item
 open, and the owner types it again when the session is idle.
+
+Cohort metrics (the v2 intent medians and the finished share) take a `predicts` deadline 28 to 35 days after
+the merge and are judged 14 days past it. This narrows the 49-day limit of the 2026-10-27 spec, so the baseline
+stays inside transcript retention even after a late or skipped weekly run.

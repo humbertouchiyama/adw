@@ -275,7 +275,7 @@ deadline is at most 49 days after it, and the metric is a full id with its versi
 report's Metrics table prints it (`friction.denials_per_1k_calls.v1`): a rate, ratio or median from
 `scripts/adw_analyze/metrics.py`. Do not predict an id the table marks `(superseded, do not predict)`.
 The metrics over intents that started in the window (`outcome.intents_finished_share.v1` and the `.v2`
-intent medians) need a deadline 28 to 42 days after the merge, and are judged 14 days past it. The weekly report judges each line after its deadline (worked,
+intent medians) need a deadline 28 to 35 days after the merge, and are judged 14 days past it. The weekly report judges each line after its deadline (worked,
 failed or no data, with any confounders listed beside it), and a failed fix is listed for deletion. The reports go to the
 owner's private reports repo, never to this one.
 

@@ -20,7 +20,7 @@ from .transcripts import ts_seconds
 MAX_DAYS = 49
 # A cohort verdict waits COHORT_AGE_DAYS past the deadline. The after span must be long enough to hold one,
 # and the baseline must still be inside the 90 days of transcripts when the weekly run reaches it.
-COHORT_MIN_DAYS, COHORT_MAX_DAYS = 2 * COHORT_AGE_DAYS, 42
+COHORT_MIN_DAYS, COHORT_MAX_DAYS = 2 * COHORT_AGE_DAYS, 35
 LEAD = r"^\s*(?:[-*]\s+)?`?predicts\s"
 START = re.compile(LEAD)
 LINE = re.compile(LEAD + r"*(?P<metric>[a-z0-9_.-]+)\s+(?P<dir>down|up)\s+(?P<amt>to-zero|\d+(?:\.\d+)?%?)"

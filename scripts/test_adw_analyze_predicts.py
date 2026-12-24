@@ -56,16 +56,16 @@ class Parse(unittest.TestCase):
         [p] = read("predicts  cost.usd_per_merged_pr.v1 down 10% by 2026-11-27 for commands/adw-build.md")
         self.assertIsInstance(p, Prediction)
 
-    def test_a_cohort_metric_needs_a_deadline_of_28_to_42_days(self):
+    def test_a_cohort_metric_needs_a_deadline_of_28_to_35_days(self):
         def line(mid, by):
             [x] = read(f"predicts  {mid} up 10% by {by} for commands/adw-build.md")
             return x
         ids = ("outcome.intents_finished_share.v1", "owner.wait_hours_per_intent_median.v2",
                "owner.prompts_per_intent_median.v2", "time.intent_lead_hours_median.v2", "cost.usd_per_intent_median.v2")
         for mid in ids:
-            for by in ("2026-11-06", "2026-11-21"):
-                self.assertEqual(line(mid, by).reason, "cohort metric needs a deadline of 28 to 42 days", (mid, by))
-            for by in ("2026-11-07", "2026-11-20"):
+            for by in ("2026-11-06", "2026-11-14"):
+                self.assertEqual(line(mid, by).reason, "cohort metric needs a deadline of 28 to 35 days", (mid, by))
+            for by in ("2026-11-07", "2026-11-13"):
                 self.assertIsInstance(line(mid, by), Prediction, (mid, by))
         self.assertIsInstance(line("cost.usd_per_merged_pr.v1", "2026-10-20"), Prediction)
 
