@@ -51,6 +51,8 @@ DENIALS = [
     ("classifier gave no verdict", "classifier_no_verdict"),
     ("built-in Claude Code safety", "builtin_safety"),
 ]
+# What scripts/adw-dispatch.py types into a pane: a child's report line (its REPLY_MARK) and the launch prompt.
+DISPATCHED = re.compile(r"\[adw-dispatch child report|Read \S+ in full, then execute it\.\s*$")
 IDLE_NOTICE = "Compacted while idle"
 SOURCE = re.compile(r"^[a-z_]{1,32}$")
 TYPE = re.compile(r"^[a-z][a-z-]{0,39}$")
@@ -95,6 +97,7 @@ class SessionFacts:
     tool_errors_only: collections.Counter = field(default_factory=collections.Counter)   # errors that are not denials
     denials: collections.Counter = field(default_factory=collections.Counter)
     human_prompts: list = field(default_factory=list)
+    dispatched_prompts: list = field(default_factory=list)   # those of them a script typed, not the owner
     interrupts: list = field(default_factory=list)
     pr_links: list = field(default_factory=list)
     captures: collections.Counter = field(default_factory=collections.Counter)
@@ -338,6 +341,8 @@ def read_user(s, o, ts, last_assistant, pending, tool_names) -> None:
     human = (o.get("origin") or {}).get("kind") == "human" or o.get("promptSource") == "typed"
     if human and not o.get("isMeta") and not has_result:
         s.human_prompts.append((ts, last_assistant))
+        if DISPATCHED.match(text.lstrip()):
+            s.dispatched_prompts.append((ts, last_assistant))
         capture(text, s.captures)
         if text.lstrip().startswith("/adw-analyze"):
             s.ran_analyzer = True

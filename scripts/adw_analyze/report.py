@@ -7,7 +7,7 @@ import os
 from dataclasses import dataclass, field
 
 from .facts import WAIT_CAP_H, Facts, Slice
-from .metrics import REGISTRY, TRANSCRIPT_GROUPS, MetricValue, holds, uncovered
+from .metrics import REGISTRY, MetricValue, from_transcripts, holds, uncovered
 from .pricing import PRICES, PRICES_AS_OF
 from .verdicts import record_entry
 
@@ -117,7 +117,7 @@ def metrics_json(run: Run, verdicts: dict, t: dict) -> dict:
         ms[mid] = {"window": w.value, "prior": p.value, "n_window": w.n, "n_prior": p.n, "status_window": w.status,
                    "status_prior": p.status, "breakdown": w.breakdown, "definition": REGISTRY[mid].definition,
                    "kind": REGISTRY[mid].kind, "min_n": REGISTRY[mid].min_n,
-                   "source": "transcripts" if REGISTRY[mid].group in TRANSCRIPT_GROUPS else "github"}
+                   "source": "transcripts" if from_transcripts(REGISTRY[mid]) else "github"}
     return {
         "schema": 1, "until": run.until, "window": list(run.window), "prior": list(run.prior),
         "prices": {"as_of": PRICES_AS_OF, "per_mtok_in_out_cacheread": PRICES, "cache_write_5m_x_in": 1.25,

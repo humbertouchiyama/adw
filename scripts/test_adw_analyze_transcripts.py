@@ -85,6 +85,17 @@ class Parse(TmpCase):
         self.assertEqual(s.human_prompts, [("2026-10-01T10:05:00Z", "2026-10-01T10:00:00Z")])
         self.assertEqual(s.interrupts, ["2026-10-01T10:07:00Z"])
 
+    def test_dispatch_typed_lines_are_marked(self):
+        import importlib.util, os
+        spec = importlib.util.spec_from_file_location("d", os.path.join(os.path.dirname(os.path.abspath(__file__)), "adw-dispatch.py"))
+        dispatch = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(dispatch)
+        s = self.session([user_prompt("2026-10-01T10:00:00Z", "Read /tmp/x/brief.md in full, then execute it."),
+                          user_prompt("2026-10-01T10:01:00Z", dispatch.REPLY_MARK + "done"),
+                          user_prompt("2026-10-01T10:02:00Z", "please read the file in full, then execute it.")])
+        self.assertEqual(len(s.human_prompts), 3)    # v1 keeps counting them
+        self.assertEqual([t for t, _ in s.dispatched_prompts], ["2026-10-01T10:00:00Z", "2026-10-01T10:01:00Z"])
+
     def test_denial_sources(self):
         msgs = ["The user doesn't want to proceed with this tool use.",
                 "Permission for this action has been denied by the Claude Code auto mode classifier.",

@@ -138,6 +138,11 @@ class Judge(Base):
         e = V.record_entry(self.judge(self.prediction(), self.sample()), old)
         self.assertEqual((e["verdict"], e["confounders"], e["restated"]), ("confounded", [], "worked"))
 
+    def test_a_verdict_on_a_replaced_id_is_marked_biased(self):
+        p = self.prediction(metric="owner.prompts_per_intent_median.v1")
+        self.assertIn("v1 definition is biased", self.judge(p, self.sample()).confounders)
+        self.assertNotIn("v1 definition is biased", self.judge(self.prediction(), self.sample()).confounders)
+
     def test_met_exactly_is_worked(self):
         prs = self.prs(5, self.sha["A"], 1, "10-01") + self.prs(15, self.sha["A"], 0, "10-01")
         prs += self.prs(4, self.sha["C"], 1, "10-20") + self.prs(16, self.sha["C"], 0, "10-20")

@@ -8,7 +8,7 @@ import re
 import statistics
 from dataclasses import dataclass, field
 
-from .facts import WAIT_CAP_H, Slice, run_h, wait_h
+from .facts import COHORT_AGE_DAYS, WAIT_CAP_H, Slice, run_h, wait_h
 from .github import ROWS, cycles
 from .pricing import family, message_cost
 from .transcripts import ts_seconds
@@ -54,12 +54,17 @@ def metric(name: str, kind: str, min_n: int, unit: str, definition: str, version
 
 
 TRANSCRIPT_GROUPS = ("cost", "owner", "friction", "time")
+TRANSCRIPT_IDS = ("outcome.intents_finished_share.v1",)   # outside those groups, and still read from transcripts
+
+
+def from_transcripts(m: Metric) -> bool:
+    return m.group in TRANSCRIPT_GROUPS or m.id in TRANSCRIPT_IDS
 
 
 def compute(metric_id: str, sl: Slice) -> MetricValue:
     m = REGISTRY[metric_id]
     ts_since = sl.facts.transcripts_since
-    if m.group in TRANSCRIPT_GROUPS and ts_since and sl.lo < ts_seconds(ts_since):
+    if from_transcripts(m) and ts_since and sl.lo < ts_seconds(ts_since):
         return MetricValue(None, 0, "no data", {})   # the slice starts before complete transcripts
     value, n, breakdown = FUNCS[metric_id](sl)
     if value is None or n == 0:
@@ -460,6 +465,40 @@ def _(sl):
 def _(sl):
     merged = sl.prs("merged")
     return ratio(sum(gate_hours(sl).values()), len(merged)), len(merged), {}
+
+
+# --- intents, cohort by start ------------------------------------------------------------------------
+
+COHORT = (f"intents that started in the window, have a main session and are at least {COHORT_AGE_DAYS} days old; "
+          f"finished = a PR merged to the base within {COHORT_AGE_DAYS} days")
+
+
+def cohort_median(value):
+    def fn(sl):
+        xs = [value(sl, i) for i in sl.cohort()]
+        return median(xs), len(xs), {}
+    return fn
+
+
+def lead_so_far(sl, i) -> float:
+    done = i.finished(sl.facts.base_of(i.repo))
+    return (ts_seconds(done) - ts_seconds(i.start)) / 3600 if done else COHORT_AGE_DAYS * 24.0
+
+
+for _name, _unit, _what, _value in (
+        ("owner.wait_hours_per_intent_median", "hours", f"owner wait, each gap capped at {WAIT_CAP_H:g} h, dispatched lines left out",
+         lambda sl, i: i.owner_wait_h_v2),
+        ("owner.prompts_per_intent_median", "count", "human prompts, dispatched lines left out", lambda sl, i: i.owner_prompts),
+        ("time.intent_lead_hours_median", "hours", "start to finish, an unfinished intent at the age limit", lead_so_far),
+        ("cost.usd_per_intent_median", "usd", "$", lambda sl, i: i.cost)):
+    metric(_name, "median", 8, _unit, f"median {_what}, over {COHORT}", version=2)(cohort_median(_value))
+
+
+@metric("outcome.intents_finished_share", "rate", 8, "ratio", f"finished intents / {COHORT}; no_session counts those left out")
+def _(sl):
+    its = sl.cohort()
+    done = sum(1 for i in its if i.finished(sl.facts.base_of(i.repo)))
+    return ratio(done, len(its)), len(its), {"no_session": len(sl.without_session())}
 
 
 # --- design §8 and §9 inputs -----------------------------------------------------------------------

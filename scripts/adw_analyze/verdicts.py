@@ -17,7 +17,7 @@ from typing import Callable
 
 from .config import Repo
 from .facts import Facts, Slice
-from .metrics import MetricValue, compute
+from .metrics import REGISTRY, MetricValue, compute
 from .predicts import Prediction
 from .transcripts import ts_seconds
 
@@ -126,6 +126,9 @@ def judge(p: Prediction, facts: Facts, all_predictions: list[Prediction], is_aft
     base_sl = Slice(facts, start, end, side=("before", p.merge_sha), **common)
     after, baseline = compute(p.metric, after_sl), compute(p.metric, base_sl)
     v = Verdict(key=p.key, verdict="", baseline=baseline, after=after, unknown_shas=after_sl.unknown_shas | base_sl.unknown_shas)
+    name, _, version = p.metric.rpartition(".v")
+    if f"{name}.v{int(version) + 1}" in REGISTRY:
+        v.confounders.append(f"v{version} definition is biased")
     if ts_seconds(facts.until) < ts_seconds(deadline(p)):
         v.verdict = "too early"
         return v
