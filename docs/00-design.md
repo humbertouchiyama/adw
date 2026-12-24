@@ -830,7 +830,8 @@ its unbuilt units in the halting sub-PR's body (§4.1).
 A new entry; nothing above is rewritten. `reviewing-contract-prs apply` stopped after two fix cycles. The owner
 called the number arbitrary and removed it: a run stopped with real findings open and waited for a person to say
 "again". It now stops when no Blocking or Warning survives, when the verdict is `incomplete`, on a gate it cannot
-fix, or on a finding that needs the owner.
+fix, when a cycle makes no progress (a fixed Blocking still open, or no fewer Blockings; Warnings alone get one
+pass), or when nothing left can be fixed without the owner.
 
 ## 5. Observability
 

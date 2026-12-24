@@ -249,8 +249,10 @@ A cycle fixes the report and reviews again:
 7. `git -C <root> worktree remove <wt>`. That is one cycle; the next one makes its worktree afresh at the
    new head.
 
-Cycles have no fixed limit: they go on until a stop named above applies, or until a cycle has nothing it can fix
-(what is left needs the owner's choice, or no edit to this PR fixes it).
+Cycles have no fixed number: they go on while they make progress. After a cycle, stop when a stop named above
+applies, when a `Blocking` it fixed is still open, when it left as many `Blocking`s as the report before it or
+more, or when neither that report nor the new one has a `Blocking` (Warnings get one fix pass of their own). Stop
+too when a cycle has nothing it can fix (what is left needs the owner's choice, or no edit to this PR fixes it).
 A stop after 5.3 made `<wt>` ends with `git -C <root> worktree remove <wt>`;
 if it refuses because of uncommitted edits, keep `<wt>` and print its path. **Except** a stop with a commit
 in `<wt>` that was never pushed (a gate still fails, a `repo-profile §8` path under `post`, or `git push` is
