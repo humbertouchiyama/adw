@@ -9,7 +9,9 @@ numbers in the report are for citing, not for looking up.
    whether the move is real or an artifact: a definition, a sample below its minimum, a change in how
    much work happened, an attribution error, or a transcript format change (unknown record types).
 2. For every verdict, check that the baseline and after samples measure what the predicting PR's
-   `for` text claims to fix. A prediction that names an easy metric is a finding.
+   `for` text claims to fix. A prediction that names an easy metric is a finding. A verdict's
+   `confounders` do not change it: say for each `worked` or `failed` one whether a listed confounder
+   could explain the move instead of the fix.
 3. Before you call two numbers inconsistent, read each metric's `definition`, `source`, `n_window` and
    `n_prior` in `metrics.json`. A definition that says "them", "those" or "the same" means the
    population its metric id names. For a share of $ or wall time, `n` counts the sessions or main

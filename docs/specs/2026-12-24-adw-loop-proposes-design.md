@@ -41,11 +41,13 @@ ever reach `failed`.
 - Denials with no classifier verdict are real: a hook changed the input after the permission review.
   Split them by cause (hook rewrite, and its collateral calls).
 - The compaction classifier is correct. The missing part is environment change: record the harness
-  versions, models and a hash of the compaction and hook settings per window, and list changes as
-  confounders.
+  versions, models and a hash of the compaction and hook settings per window, and list changes in the report.
+  A verdict gets an `environment changed` confounder when the models seen in the after span differ
+  from those in the baseline span, or the settings hash differs from the previous report's.
 - Intent metrics, as new versioned ids: cohort by intent start; finished means a merged PR to the base
   branch; an unfinished intent counts as above the age limit; intents with no main session are
-  excluded and counted; lines typed by dispatch are not human prompts. A verdict on an old id is
+  excluded and counted (an intent exists only once it opened a PR); lines typed by dispatch are not
+  human prompts. A verdict on an old id is
   printed as biased.
 - Tool errors exclude denials (new id).
 - Known record types are added; an unknown type that carries usage or a message still alarms.

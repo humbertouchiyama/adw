@@ -833,6 +833,14 @@ called the number arbitrary and removed it: a run stopped with real findings ope
 fix, when a cycle makes no progress (a fixed Blocking still open, or no fewer Blockings; Warnings alone get one
 pass), or when nothing left can be fixed without the owner.
 
+### 2026-12-24 — a confounder no longer erases a verdict, and the weekly loop posts to Slack
+
+A new entry; nothing above is rewritten. Two `predicts` lines on one metric, or a change on a watch path, made a
+verdict `confounded`, so no fix could ever be `failed`. A verdict is now `worked`, `failed` or `no data`, with its
+confounders listed beside it, and the owner decides on removal. The owner also never saw the reports: the weekly job
+now posts five lines to Slack through an incoming webhook (one `curl`, no model, the URL in a local file). Design:
+`docs/specs/2026-12-24-adw-loop-proposes-design.md`.
+
 ## 5. Observability
 
 ### 5.1 Metrics, and where each actually comes from

@@ -111,14 +111,17 @@ def analyze(reports: str, repos: list, args) -> int:
     predictions = [x for xs in lines.values() for x in xs if x.kind == "prediction"]
     rejected = [x for xs in lines.values() for x in xs if x.kind == "rejected"]
     watch = git_watch_changed(repos)
+    now_env = environment(Slice(facts, *window).sessions(), args.settings)
+    before = previous_environment(reports)
+    old_hash, new_hash = (before[1].get("settings_hash") if before else None), now_env["settings_hash"]
+    settings_changed = bool(old_hash and new_hash and old_hash != new_hash)
     run = Run(until=until, window=window, prior=prior, facts=facts,
               win={m: compute(m, Slice(facts, *window)) for m in REGISTRY},
               pri={m: compute(m, Slice(facts, *prior)) for m in REGISTRY},
-              predictions=predictions, verdicts=[judge(p, facts, predictions, is_after, watch) for p in predictions],
+              predictions=predictions, verdicts=[judge(p, facts, predictions, is_after, watch, settings_changed) for p in predictions],
               records=read_records(reports), rejected=rejected, legacy=load_legacy(reports),
               sources_hash=sources_hash(reports),
-              environment=environment(Slice(facts, *window).sessions(), args.settings),
-              previous_environment=previous_environment(reports),
+              environment=now_env, previous_environment=before,
               report_url=report_url(reports, until[:10]))
     tmp = os.path.join(reports, f".{until[:10]}.tmp")
     shutil.rmtree(tmp, ignore_errors=True)

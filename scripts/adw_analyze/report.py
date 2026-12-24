@@ -181,7 +181,8 @@ def report_md(run: Run, verdicts: dict, t: dict) -> str:
     out += waste_md(run)
     out += ["", "## Metrics", "", "| id | window | prior | change | n |", "|---|---|---|---|---|"]
     out += metric_rows(run, lambda m: m.group not in (SELF_REPORT, LOOP))
-    bds = [(mid, run.win[mid].breakdown) for mid in REGISTRY if run.win[mid].breakdown]
+    bds = [(mid, run.win[mid].breakdown) for mid in REGISTRY
+           if run.win[mid].breakdown and run.win[mid].status != "below minimum"]
     if bds:
         out += ["", "Breakdowns (window):", ""]
         for mid, bd in bds:
@@ -255,7 +256,9 @@ def metric_rows(run: Run, keep) -> list:
             continue
         w, p = run.win[mid], run.pri[mid]
         c = None if "below minimum" in (w.status, p.status) else change(w, p)
-        rows.append(f"| `{mid}` | {cell(mid, w)} | {cell(mid, p)} | {'—' if c is None else f'{c:+.0f}%'} | {w.n} |")
+        name, _, version = mid.rpartition(".v")
+        old = " (superseded, do not predict)" if f"{name}.v{int(version) + 1}" in REGISTRY else ""
+        rows.append(f"| `{mid}`{old} | {cell(mid, w)} | {cell(mid, p)} | {'—' if c is None else f'{c:+.0f}%'} | {w.n} |")
     return rows
 
 
@@ -297,7 +300,8 @@ def issue_md(run: Run, verdicts: dict) -> str:
         rows.append(f"- {small} more left out: under {MIN_MOVE_EVENTS} events in both windows (see report.md)")
     out += rows or ["- none"]
     out += ["", "Delete candidates:"]
-    out += [f"- #{pr} `{path}` — `{metric}`" for pr, path, _, metric, _ in delete_candidates(run, verdicts)] or ["- none"]
+    out += [f"- #{pr} `{path}` — `{metric}`" + (f" (confounders: {'; '.join(conf)})" if conf else "")
+            for pr, path, _, metric, conf in delete_candidates(run, verdicts)] or ["- none"]
     out += ["", "critical pass: pending", "leak scan: pending", "", f"Report: `{run.date}/report.md`", ""]
     return "\n".join(out)
 
@@ -314,7 +318,8 @@ def slack_txt(run: Run, verdicts: dict, rows: list) -> str:
         return f"{r['cause']} ({r['events']} events)" if r else "none"
 
     reached = [f"#{p.pr} {verdicts[p.key]['verdict']}" for p in run.predictions if verdicts[p.key]["of_record"]]
-    drop = [f"#{pr} {path}" for pr, path, *_ in delete_candidates(run, verdicts)]
+    drop = [f"#{pr} {path}" + (f" ({'; '.join(conf)})" if conf else "")
+            for pr, path, _, _, conf in delete_candidates(run, verdicts)]
     return "\n".join([f"ADW analysis {run.date}. Top waste: {named(rows[0] if rows else None)}",
                       f"Owner action: {named(next((r for r in rows if r['owner_action']), None))}",
                       f"Verdicts: {first_few(reached)}", f"Delete candidates: {first_few(drop)}", run.report_url, ""])

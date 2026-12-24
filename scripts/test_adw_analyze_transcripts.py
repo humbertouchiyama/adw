@@ -117,13 +117,14 @@ class Parse(TmpCase):
         lead = "The server-side auto mode classifier gave no verdict for Bash: "
         msgs = [lead + "a hook changed this call's input after the model wrote it, so the review was of different input.",
                 lead + "another call in this response was changed by a hook after auto mode reviewed it.",
+                lead + "another call in this response was changed after auto mode reviewed it, or could not be confirmed unchanged.",
                 lead + "the request failed."]
         recs = []
         for i, m in enumerate(msgs):
             recs.append(assistant(f"2026-10-01T10:00:0{i}Z", f"m{i}", tools=[tool_use(f"t{i}", "Bash", command="x")]))
             recs.append(tool_result(f"2026-10-01T10:00:0{i}Z", f"t{i}", m, is_error=True))
         s = self.session(recs)
-        self.assertEqual(dict(s.denials), {"hook_rewrite": 1, "hook_rewrite_collateral": 1, "classifier_no_verdict": 1})
+        self.assertEqual(dict(s.denials), {"hook_rewrite": 1, "hook_rewrite_collateral": 2, "classifier_no_verdict": 1})
         self.assertEqual(dict(s.tool_errors_only), {})
 
     def test_denials_are_not_tool_errors_in_v2(self):
@@ -176,8 +177,16 @@ class Parse(TmpCase):
             tool_result("2026-10-01T10:01:30Z", "t1", "BUILD SUCCESSFUL"),
             assistant("2026-10-01T10:02:00Z", "m2", tools=[tool_use("t2", "Bash", command="./gradlew allTests", run_in_background=True)]),
             tool_result("2026-10-01T10:02:01Z", "t2", "started")])
-        self.assertEqual(s.gate_calls, [("gate 4", "2026-10-01T10:00:00Z", 90.0)])
+        self.assertEqual(s.gate_calls, [("gate 4", "2026-10-01T10:00:00Z", 90.0, False)])
         self.assertEqual(s.background_gate_calls, 1)
+
+    def test_a_failed_gate_run_is_marked_and_a_denied_one_is_not(self):
+        s = self.session([
+            assistant("2026-10-01T10:00:00Z", "m1", tools=[tool_use("t1", "Bash", command="./gradlew allTests"),
+                      tool_use("t2", "Bash", command="./gradlew allTests")]),
+            tool_result("2026-10-01T10:00:10Z", "t1", "Exit code 1", is_error=True),
+            tool_result("2026-10-01T10:00:20Z", "t2", "The user doesn't want to proceed", is_error=True)])
+        self.assertEqual([failed for *_, failed in s.gate_calls], [True, False])
 
     def test_bad_lines(self):
         s = self.session([user_prompt("2026-10-01T10:00:00Z"), assistant("2026-10-01T10:00:01Z", "m1"),

@@ -453,7 +453,7 @@ def _(sl):
 def gate_hours(sl):
     bd = {}
     for s in sl.sessions():
-        for g, _, sec in s.gate_calls:
+        for g, _, sec, _ in s.gate_calls:
             bd[g] = bd.get(g, 0.0) + sec / 3600
     return bd
 
@@ -474,6 +474,11 @@ def _(sl):
 
 COHORT = (f"intents that started in the window, have a main session and are at least {COHORT_AGE_DAYS} days old; "
           f"finished = a PR merged to the base within {COHORT_AGE_DAYS} days")
+
+
+# these wait for their intents to age, so a verdict on them comes later (verdicts.judge, predicts.check)
+COHORT_IDS = ("owner.wait_hours_per_intent_median.v2", "owner.prompts_per_intent_median.v2",
+              "time.intent_lead_hours_median.v2", "cost.usd_per_intent_median.v2", "outcome.intents_finished_share.v1")
 
 
 def cohort_median(value):
@@ -497,7 +502,7 @@ for _name, _unit, _what, _value in (
     metric(_name, "median", 8, _unit, f"median {_what}, over {COHORT}", version=2)(cohort_median(_value))
 
 
-@metric("outcome.intents_finished_share", "rate", 8, "ratio", f"finished intents / {COHORT}; no_session counts those left out")
+@metric("outcome.intents_finished_share", "rate", 8, "ratio", f"finished intents / {COHORT}; an intent exists only once it opened a PR; no_session counts those left out")
 def _(sl):
     its = sl.cohort()
     done = sum(1 for i in its if i.finished(sl.facts.base_of(i.repo)))
@@ -524,8 +529,8 @@ def waste(sl) -> list[dict]:
             add(f"tool error: {tool}", n)
         if s.is_main:
             add("limit compaction", sum(1 for _, k in s.compactions if k == "limit"), True)
-        for gate, _, sec in s.gate_calls:
-            add(f"gate: {gate}", 1)
+        for gate, _, sec, failed in s.gate_calls:
+            add(f"gate: {gate}", int(failed))   # the events are failed runs; the hours are all runs
             hours[f"gate: {gate}"] = hours.get(f"gate: {gate}", 0.0) + sec / 3600
     names = dict(HOLD_CONDITIONS)
     for n, count in holds(sl).items():

@@ -61,7 +61,7 @@ def fixture():
         session("m1", out=1_000_000, first="2026-10-05T08:00:00Z", last="2026-10-06T12:00:00Z",
                 prompts=[("2026-10-05T09:00:00Z", "2026-10-05T08:30:00Z"), ("2026-10-05T20:00:00Z", "2026-10-05T00:00:00Z")],
                 captures={"alpha": 25}, compactions=[("2026-10-05T11:00:00Z", "limit"), ("2026-10-05T12:00:00Z", "idle")],
-                tool_calls={"Bash": 600}, denials={"auto_mode_classifier": 3}, gates=[("gate 4", "2026-10-05T10:00:00Z", 3600.0)]),
+                tool_calls={"Bash": 600}, denials={"auto_mode_classifier": 3}, gates=[("gate 4", "2026-10-05T10:00:00Z", 3600.0, False)]),
         session("m1", agent="s1", model="claude-sonnet-5-5", out=600_000, peak=300_000, tool_calls={"Bash": 400}),
         session("m2", out=150_000, first="2026-10-07T08:00:00Z", last="2026-10-07T09:00:00Z",
                 prompts=[("2026-10-07T08:10:00Z", "2026-10-07T08:05:00Z")], captures={"beta": 30}),

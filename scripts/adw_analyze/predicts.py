@@ -13,10 +13,14 @@ from dataclasses import dataclass
 from typing import Callable
 
 from .github import PR
-from .metrics import REGISTRY
+from .facts import COHORT_AGE_DAYS
+from .metrics import COHORT_IDS, REGISTRY
 from .transcripts import ts_seconds
 
 MAX_DAYS = 49
+# A cohort verdict waits COHORT_AGE_DAYS past the deadline. The after span must be long enough to hold one,
+# and the baseline must still be inside the 90 days of transcripts when the weekly run reaches it.
+COHORT_MIN_DAYS, COHORT_MAX_DAYS = 2 * COHORT_AGE_DAYS, 42
 LEAD = r"^\s*(?:[-*]\s+)?`?predicts\s"
 START = re.compile(LEAD)
 LINE = re.compile(LEAD + r"*(?P<metric>[a-z0-9_.-]+)\s+(?P<dir>down|up)\s+(?P<amt>to-zero|\d+(?:\.\d+)?%?)"
@@ -99,6 +103,8 @@ def check(m: re.Match, pr: PR, path_exists: Callable[[str, str], bool], repos: s
     if not path_exists(pr.merge_sha or "", m.group("path")):
         return "path not at merge commit"
     days = (ts_seconds(m.group("by") + "T00:00:00Z") - ts_seconds(pr.merged)) / 86400
+    if metric.id in COHORT_IDS and not COHORT_MIN_DAYS <= days <= COHORT_MAX_DAYS:
+        return f"cohort metric needs a deadline of {COHORT_MIN_DAYS} to {COHORT_MAX_DAYS} days"
     if days < 0:
         return "deadline before merge"
     if days > MAX_DAYS:

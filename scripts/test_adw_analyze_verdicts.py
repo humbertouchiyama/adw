@@ -159,6 +159,51 @@ class Judge(Base):
         self.assertEqual(V.baseline_start(self.prediction()), "2026-09-19T00:00:00Z")
 
 
+class Cohort(Base):
+    MID = "outcome.intents_finished_share.v1"
+
+    def test_too_early_until_the_cohort_has_aged_past_the_deadline(self):
+        p = self.prediction(metric=self.MID)
+        self.assertEqual(self.judge(p, self.sample(), until="2026-11-13T00:00:00Z").verdict, "too early")
+        self.assertNotEqual(self.judge(p, self.sample(), until="2026-11-14T00:00:00Z").verdict, "too early")
+        self.assertEqual(self.judge(self.prediction(), self.sample(), until="2026-11-01T00:00:00Z").verdict, "worked")
+
+    def test_the_after_span_still_ends_at_the_deadline(self):
+        p = self.prediction(metric=self.MID)
+        self.assertEqual(V.spans(p, self.facts(self.sample(), until="2026-11-20T00:00:00Z"))[1], "2026-10-31T00:00:00Z")
+
+
+class Environment(Base):
+    def facts_with(self, before, after):
+        from adw_analyze.pricing import Usage
+        from adw_analyze.transcripts import SessionFacts
+        sessions = []
+        for i, (ts, model) in enumerate([(day("10-01"), m) for m in before] + [(day("10-20"), m) for m in after]):
+            s = SessionFacts(path=f"/p/{i}.jsonl", project_dir="-app", session_id=str(i), first_ts=ts, last_ts=ts)
+            s.usage = {"m": Usage(model=model, ts=ts)}
+            sessions.append(s)
+        return F.assemble([APP, ADW], {"app": sessions}, self.sample(), [], until="2026-11-01T00:00:00Z")
+
+    def confounders(self, before, after, **kw):
+        p = self.prediction()
+        return V.judge(p, self.facts_with(before, after), [p], self.is_after, NEVER, **kw).confounders
+
+    def test_models_that_differ_between_the_spans(self):
+        self.assertEqual(self.confounders(["claude-opus-5-5"], ["claude-sonnet-5-5"]), ["environment changed: models"])
+        self.assertEqual(self.confounders(["claude-opus-5-5"], ["claude-opus-5-5"]), [])
+        self.assertEqual(self.confounders([], ["claude-opus-5-5"]), [])   # nothing to compare with
+
+    def test_a_settings_hash_that_differs_from_the_previous_report(self):
+        self.assertEqual(self.confounders([], [], settings_changed=True), ["environment changed: settings"])
+
+    def test_a_record_keeps_its_confounders_and_gains_only_the_bias_mark(self):
+        v = V.Verdict("k", "worked", None, None, confounders=["v1 definition is biased", "environment changed: settings"])
+        rec = {"verdict": "failed", "date": "2026-11-02", "confounders": ["overlaps #8"]}
+        self.assertEqual(V.record_entry(v, {"k": rec})["confounders"], ["overlaps #8", "v1 definition is biased"])
+        del rec["confounders"]
+        self.assertEqual(V.record_entry(v, {"k": rec})["confounders"], ["v1 definition is biased"])
+
+
 class Records(Base):
     def test_record_vs_restated(self):
         reports = self.mkdir("reports")

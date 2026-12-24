@@ -106,14 +106,21 @@ class E2E(Fixture):
         self.assertEqual(self.run_reader().returncode, 0)
         deletes = self.out("report.md").split("## Delete candidates")[1].split("\n## ")[0]
         self.assertIn("overlaps #8", deletes)
+        issue = self.out("issue.md").split("Delete candidates:")[1]
+        self.assertIn("(confounders: overlaps #8)", issue)
+        self.assertIn("(overlaps #8)", self.out("slack.txt"))
+        self.assertLessEqual(len(self.out("slack.txt").splitlines()), 5)
 
     def test_waste_is_above_the_metrics(self):
+        write_session(self.projects, "-app", "w1", [
+            assistant("2026-10-20T08:00:00Z", "w", tools=[tool_use("g1", "Bash", command="./gradlew test")]),
+            tool_result("2026-10-20T08:00:30Z", "g1", "Exit code 1", is_error=True)])
         self.assertEqual(self.run_reader().returncode, 0)
         report = self.out("report.md")
         self.assertLess(report.index("## Waste, ranked"), report.index("## Metrics"))
-        rows = json.loads(self.out("metrics.json"))["waste"]
-        self.assertIn("gate: gate 4", [r["cause"] for r in rows])
-        self.assertIn(rows[0]["cause"], report.split("## Waste, ranked")[1].split("## Metrics")[0])
+        rows = {r["cause"]: r["events"] for r in json.loads(self.out("metrics.json"))["waste"]}
+        self.assertEqual(rows, {"tool error: Bash": 1, "gate: gate 4": 1})
+        self.assertIn("| gate: gate 4 | 1 |", report.split("## Waste, ranked")[1].split("## Metrics")[0])
 
     def test_a_contract_pr_without_predicts_is_named(self):
         prs = self.gh.data["prs"]
@@ -170,6 +177,21 @@ class E2E(Fixture):
         self.assertIn("no data", row)
 
 
+class EnvironmentOnVerdicts(Fixture):
+    def test_a_changed_settings_hash_marks_the_verdicts(self):
+        self.write_json(os.path.join(self.reports, "2026-10-20", "metrics.json"),
+                        {"environment": {"cc_versions": [], "models": [], "settings_hash": "0" * 12}})
+        self.git("add", ".", cwd=self.reports)
+        self.git("commit", "-q", "-m", "old", cwd=self.reports)
+        self.write_json(os.path.join(self.tmp, "settings.json"), {"model": "opus"})
+        prs = self.gh.data["prs"]
+        prs["o/adw"][0]["body"] = "predicts  outcome.fix_cycles_per_pr.v1 down 30% by 2026-10-20 for commands/adw-build.md"
+        self.gh.set(prs=prs)
+        self.assertEqual(self.run_reader().returncode, 0)
+        [v] = json.loads(self.out("metrics.json"))["verdicts"].values()
+        self.assertIn("environment changed: settings", v["confounders"])
+
+
 class Waste(unittest.TestCase):
     def slice(self, sessions, prs=()):
         from adw_analyze import facts as F
@@ -187,8 +209,9 @@ class Waste(unittest.TestCase):
                                              "hook_rewrite_collateral": 7}),
                             tool_errors_only=Counter({"Bash": 5}), tool_errors=Counter({"Bash": 18}),
                             compactions=[(ts, "limit"), (ts, "limit"), (ts, "idle")],
-                            gate_calls=[("gate 4", ts, 1800.0), ("gate 4", ts, 1800.0), ("gate 4", ts, 1800.0),
-                                        ("gate 4", ts, 1800.0)])
+                            gate_calls=[("gate 4", ts, 1800.0, True), ("gate 4", ts, 1800.0, True), ("gate 4", ts, 1800.0, True),
+                                        ("gate 4", ts, 1800.0, True), ("gate 4", ts, 1800.0, False),
+                                        ("gate 5", ts, 1800.0, False)])
 
     def test_ranked_by_events(self):
         from adw_analyze.metrics import waste
@@ -202,7 +225,7 @@ class Waste(unittest.TestCase):
         self.assertEqual({r["cause"] for r in rows if r["owner_action"]},
                          {"denial: hook_rewrite_collateral", "denial: classifier_no_verdict", "denial: hook_rewrite",
                           "limit compaction"})
-        self.assertEqual({r["cause"]: r["hours"] for r in rows if r["hours"] is not None}, {"gate: gate 4": 2.0})
+        self.assertEqual({r["cause"]: r["hours"] for r in rows if r["hours"] is not None}, {"gate: gate 4": 2.5})
 
     def test_no_events(self):
         from adw_analyze.metrics import waste
@@ -442,13 +465,14 @@ class SlackText(Fixture):
                    section=None) for n in range(1, 8)]
         run = N(date=UNTIL, predictions=preds, records={}, report_url="u")
         verdicts = {p.key: {"of_record": True, "verdict": "failed", "confounders": []} for p in preds}
+        verdicts["1"]["confounders"] = ["overlaps #8", "environment changed: models"]
         lines = slack_txt(run, verdicts, waste).splitlines()
         self.assertEqual(len(lines), 5)
         self.assertEqual(lines[0], f"ADW analysis {UNTIL}. Top waste: tool error: Bash (9 events)")
         self.assertEqual(lines[1], "Owner action: limit compaction (2 events)")
         self.assertIn("#1 failed", lines[2])
         self.assertIn("+4 more", lines[2])
-        self.assertIn("#1 commands/adw-build.md", lines[3])
+        self.assertIn("#1 commands/adw-build.md (overlaps #8; environment changed: models)", lines[3])
 
     def test_no_waste_still_writes_the_message(self):
         from types import SimpleNamespace as N
@@ -468,6 +492,26 @@ class SlackText(Fixture):
         r = self.run_cli(*args)
         self.assertEqual(r.returncode, 4)
         self.assertRegex(r.stdout, r"slack\.txt:\d+ secret")
+
+
+class BreakdownsAndSupersededIds(Fixture):
+    def test_a_below_minimum_metric_prints_no_breakdown(self):
+        self.assertEqual(self.run_reader().returncode, 0)
+        report = self.out("report.md")
+        m = json.loads(self.out("metrics.json"))["metrics"]
+        small = [k for k, v in m.items() if v["breakdown"] and v["status_window"] == "below minimum"]
+        self.assertTrue(small)
+        for mid in small:
+            self.assertNotIn(f"- `{mid}`:", report)
+        self.assertIn("- `cost.total_usd.v1`:", report)
+
+    def test_superseded_ids_are_marked_in_the_metrics_table(self):
+        self.assertEqual(self.run_reader().returncode, 0)
+        rows = {x.split("`")[1]: x for x in self.out("report.md").splitlines() if x.startswith("| `")}
+        self.assertIn("(superseded, do not predict)", rows["owner.prompts_per_intent_median.v1"])
+        self.assertIn("(superseded, do not predict)", rows["friction.tool_errors_per_1k_calls.v1"])
+        self.assertNotIn("superseded", rows["owner.prompts_per_intent_median.v2"])
+        self.assertNotIn("superseded", rows["outcome.failed_rate.v1"])
 
 
 class MetricsJsonMeaning(Fixture):

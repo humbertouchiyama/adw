@@ -47,7 +47,7 @@ DENIALS = [
     ("denied by the Claude Code auto mode", "auto_mode_classifier"),
     # the two hook causes also say "no verdict", so they come first
     ("a hook changed this call's input", "hook_rewrite"),
-    ("another call in this response was changed by a hook", "hook_rewrite_collateral"),
+    ("another call in this response was changed", "hook_rewrite_collateral"),   # with or without "by a hook"
     ("classifier gave no verdict", "classifier_no_verdict"),
     ("built-in Claude Code safety", "builtin_safety"),
 ]
@@ -137,10 +137,14 @@ def settings_hash(path: str) -> str | None:
     return hashlib.sha256(json.dumps(kept, sort_keys=True).encode()).hexdigest()[:12]
 
 
+def models_of(sessions: list) -> set:
+    return {safe(u.model, MODEL) for s in sessions for u in s.usage.values()}
+
+
 def environment(sessions: list, settings_path: str) -> dict:
     """What can move a number besides the contract: harness versions, models, settings."""
     versions = {v for s in sessions for v in s.cc_versions}
-    models = {safe(u.model, MODEL) for s in sessions for u in s.usage.values()}
+    models = models_of(sessions)
     return {"cc_versions": sorted(versions, key=lambda v: tuple(map(int, v.split(".")))), "models": sorted(models),
             "settings_hash": settings_hash(settings_path)}
 
@@ -321,12 +325,14 @@ def read_user(s, o, ts, last_assistant, pending, tool_names) -> None:
                 continue
             has_result = True
             tid = b.get("tool_use_id")
+            src = denial_source(result_text(b)) if b.get("is_error") else None
             if tid in pending and ts:
                 gate, start = pending.pop(tid)
-                s.gate_calls.append((gate, start, ts_seconds(ts) - ts_seconds(start)))
+                # a denied call never ran, so it is not a failed run
+                failed = bool(b.get("is_error")) and not src and pdc.get("decision") != "reject"
+                s.gate_calls.append((gate, start, ts_seconds(ts) - ts_seconds(start), failed))
             if b.get("is_error"):
                 s.tool_errors[tool_key(tool_names.get(tid))] += 1
-                src = denial_source(result_text(b))
                 if src:
                     s.denials[src] += 1
                     marked += 1

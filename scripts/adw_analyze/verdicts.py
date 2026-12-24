@@ -16,12 +16,14 @@ from datetime import datetime, timezone
 from typing import Callable
 
 from .config import Repo
-from .facts import Facts, Slice
-from .metrics import REGISTRY, MetricValue, compute
+from .facts import COHORT_AGE_DAYS, Facts, Slice
+from .metrics import COHORT_IDS, REGISTRY, MetricValue, compute
 from .predicts import Prediction
-from .transcripts import ts_seconds
+from .transcripts import models_of, ts_seconds
 
 BASELINE_CAP_DAYS = 28
+SETTINGS_CHANGED = "environment changed: settings"
+BIASED = re.compile(r"v\d+ definition is biased")
 EPS = 1e-9  # rates built from small counts land exactly on the predicted amount
 DATED = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -119,7 +121,7 @@ def met(p: Prediction, b: float, a: float) -> bool | None:
 
 
 def judge(p: Prediction, facts: Facts, all_predictions: list[Prediction], is_after: Callable[[str, str], bool | None],
-          watch_changed: Callable[[str | None, str, str], bool]) -> Verdict:
+          watch_changed: Callable[[str | None, str, str], bool], settings_changed: bool = False) -> Verdict:
     start, end = spans(p, facts)
     common = dict(is_after=is_after, split_at=p.merged, repo=p.repo)
     after_sl = Slice(facts, p.merged, end, side=("after", p.merge_sha), **common)
@@ -129,7 +131,8 @@ def judge(p: Prediction, facts: Facts, all_predictions: list[Prediction], is_aft
     name, _, version = p.metric.rpartition(".v")
     if f"{name}.v{int(version) + 1}" in REGISTRY:
         v.confounders.append(f"v{version} definition is biased")
-    if ts_seconds(facts.until) < ts_seconds(deadline(p)):
+    aging = COHORT_AGE_DAYS * 86400 if p.metric in COHORT_IDS else 0   # the spans still end at the deadline
+    if ts_seconds(facts.until) < ts_seconds(deadline(p)) + aging:
         v.verdict = "too early"
         return v
     if facts.since and ts_seconds(start) < ts_seconds(facts.since):
@@ -140,6 +143,11 @@ def judge(p: Prediction, facts: Facts, all_predictions: list[Prediction], is_aft
     cause = watch_changed(p.repo, start, deadline(p))
     if cause:
         v.confounders.append(cause)
+    seen, before = models_of(after_sl.sessions()), models_of(base_sl.sessions())
+    if seen and before and seen != before:
+        v.confounders.append("environment changed: models")
+    if settings_changed:
+        v.confounders.append(SETTINGS_CHANGED)
     if baseline.status != "ok" or after.status != "ok":
         v.verdict = "no data"
         return v
@@ -184,7 +192,11 @@ def read_records(reports_dir: str) -> dict[str, dict]:
 def record_entry(v: Verdict, records: dict[str, dict]) -> dict:
     rec = records.get(v.key)
     if rec:
-        confounders = list(dict.fromkeys((rec.get("confounders") or []) + v.confounders))
+        # the record's own list stands; a later run adds only that its definition has since been replaced
+        kept = rec.get("confounders")
+        if kept is None:
+            kept = [c for c in v.confounders if c != SETTINGS_CHANGED]
+        confounders = list(dict.fromkeys(kept + [c for c in v.confounders if BIASED.fullmatch(c)]))
         return {"confounders": confounders, "verdict": rec["verdict"], "of_record": False, "record": rec["verdict"], "record_date": rec["date"],
                 "restated": v.verdict if v.verdict != rec["verdict"] else None, "cause": v.cause}
     return {"verdict": v.verdict, "of_record": v.verdict != "too early", "record": None, "record_date": None,
