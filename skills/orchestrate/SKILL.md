@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: "Turn this session into the orchestrator of its dispatched runs: it answers their approval surfaces when it is sure, sends the owner the rest, and closes finished panes. Usage: /adw:orchestrate [adopt <child…> | status | off]"
+description: "Turn this session into the orchestrator of its dispatched runs: it answers their approval surfaces when it is sure, sends the owner the rest, and closes finished panes (and resumes them). Usage: /adw:orchestrate [adopt <child…> | status | off]"
 argument-hint: "[adopt <child…> | status | off]"
 ---
 

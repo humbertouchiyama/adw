@@ -221,6 +221,122 @@ def child_address(shell_pid):
     return None
 
 
+def open_pane(name, repo_path, beside, direction, orchestrator, fail):
+    """A new pane with a ready shell, in `repo_path`: in the `runs` tab for an orchestrator's child, else
+    split off `beside`. Returns its id; `fail(why)` exits."""
+    pane = None
+    if orchestrator:
+        target, slot = runs_slot(beside, repo_path)
+        if target is None:
+            pane = slot
+        else:
+            beside, direction = target, slot
+    if pane is None:
+        # --pane, never --current: the owner has usually focused another workspace by now.
+        ok, data, raw = herdr(
+            "pane", "split", "--pane", beside, "--direction", direction, "--no-focus",
+            "--cwd", repo_path, "--env", "PATH=" + os.environ.get("PATH", ""))
+        if not ok:
+            fail(f"pane split: {raw}")
+        pane = dig(data, "result", "pane", "pane_id")
+        if not isinstance(pane, str):
+            fail(f"pane split gave no pane id: {raw}")
+    # Best effort: a label on the bare shell (herdr >= 0.9 accepts it). It is cosmetic, the
+    # ledger does not read it, so a herdr without `pane rename` is not a failure.
+    herdr("pane", "rename", pane, name)
+    # herdr 0.9.5 types `pane run` text before a slow shell is ready and the Enter is lost:
+    # wait until the shell has printed something, then type.
+    for _ in range(30):
+        ok, _, shown = herdr("pane", "read", pane, "--lines", "3")
+        if ok and shown.strip():
+            break
+        time.sleep(0.5)
+    time.sleep(3)  # the prompt is drawn after the first output (zsh plugins load late)
+    return pane
+
+
+def start_agent(pane, line, timeout_ms, fail):
+    """Type `line` into the shell of `pane` and wait for its agent. Returns (status, shell pid)."""
+    ok, _, raw = herdr("pane", "run", pane, line)
+    if not ok:
+        fail(f"pane run: {raw}", close=pane)
+    # `pane run` sends the line and its Enter, yet on herdr 0.9.5 the line was seen typed and not
+    # submitted. Press Enter again only while the shell still holds the foreground: once the
+    # launcher runs, an Enter lands in its UI and can accept a dialog (trust this folder).
+    time.sleep(1)
+    ok, data, _ = herdr("pane", "process-info", "--pane", pane)
+    shell = dig(data, "result", "process_info", "shell_pid")
+    if ok and isinstance(shell, int) and \
+            dig(data, "result", "process_info", "foreground_process_group_id") == shell:
+        herdr("pane", "send-keys", pane, "Enter")
+    # Poll `agent get`: it answers at once, also while the pane has no agent yet.
+    status = None
+    deadline = time.time() + timeout_ms / 1000
+    while time.time() < deadline:
+        ok, data, _ = herdr("agent", "get", pane)
+        status = dig(data, "result", "agent", "agent_status") if ok else None
+        if status not in (None, "unknown"):
+            break
+        time.sleep(1)
+    if status == "idle":  # a fresh agent may still be starting its first turn
+        herdr("agent", "wait", pane, "--until", "working", "--timeout", "15000")
+        ok, data, _ = herdr("agent", "get", pane)
+        status = dig(data, "result", "agent", "agent_status") if ok else status
+    if status in (None, "unknown"):
+        _, _, tail = herdr("pane", "read", pane, "--lines", "15")
+        fail(f"no agent detected in {pane}. Last lines:\n{tail}", close=pane)
+    return status, shell
+
+
+def find_address(pane, shell):
+    """The child's messaging address, looked for during ADDRESS_WAIT seconds, or None."""
+    deadline, found = time.time() + ADDRESS_WAIT, None
+    while True:
+        if isinstance(shell, bool) or not isinstance(shell, int):
+            ok, data, _ = herdr("pane", "process-info", "--pane", pane)
+            shell = dig(data, "result", "process_info", "shell_pid") if ok else None
+        if isinstance(shell, int) and not isinstance(shell, bool):
+            found = child_address(shell)
+        if found or time.time() >= deadline:
+            break
+        time.sleep(0.5)
+    return found
+
+
+def claude_session(pane):
+    """The id `claude --resume` takes, as herdr reports it for the agent in `pane` (or under that name)."""
+    ok, data, _ = herdr("agent", "get", pane)
+    session = dig(data, "result", "agent", "agent_session") if ok else None
+    value = dig(session, "value")
+    if dig(session, "agent") == "claude" and dig(session, "kind") == "id" and isinstance(value, str) \
+            and re.fullmatch(r"[A-Za-z0-9._-]{1,128}", value):
+        return value
+    return None
+
+
+def resume(row, beside, timeout_ms=60000):
+    """Open the closed child's session again in a new `runs` pane. Returns (pane, address or None, agent status).
+    Writes no
+    ledger row: the caller does, only after the session is up."""
+    name, repo_path = row["name"], row.get("repo_path") or ""
+    if not os.path.isdir(repo_path):
+        die(f"repo path not found: {repo_path}")
+
+    def fail(why, close=None):
+        if close:
+            herdr("pane", "close", close)
+        die(f"FAILED {name}: {why}", 3)
+
+    pane = open_pane(name, repo_path, beside, "right", True, fail)
+    line = (f"{row.get('launcher') or 'claude'} --model {shlex.quote(row.get('model') or 'sonnet')} "
+            f"--name {shlex.quote(name)} --resume {shlex.quote(row['session_id'])}")
+    status, shell = start_agent(pane, line, timeout_ms, fail)
+    ok, _, raw = herdr("agent", "rename", pane, name)
+    if not ok:
+        fail(f"agent rename {pane}: {raw}", close=pane)
+    return pane, find_address(pane, shell), status
+
+
 def cmd_launch(a):
     need_herdr()
     if a.orchestrator and not a.orchestrator.startswith("uds:"):
@@ -240,7 +356,7 @@ def cmd_launch(a):
         "repo": os.path.basename(a.repo_path.rstrip("/")), "repo_path": a.repo_path,
         "from": a.sender, "from_pane": os.environ.get("HERDR_PANE_ID", ""),
         "task": a.task, "reply": a.reply, "model": a.model,
-        "status": "dispatched", "brief": a.brief, "ref": "",
+        "status": "dispatched", "brief": a.brief, "ref": "", "launcher": a.launcher,
     }
     if a.orchestrator:
         row["orchestrator"] = a.orchestrator
@@ -251,67 +367,13 @@ def cmd_launch(a):
         append_row(dict(row, status="failed", ref=why[:200]))
         die(f"FAILED {a.name}: {why}", 3)
 
-    pane, direction = None, a.direction
-    if a.orchestrator:
-        target, slot = runs_slot(beside, a.repo_path)
-        if target is None:
-            pane = slot
-        else:
-            beside, direction = target, slot
-    if pane is None:
-        # --pane, never --current: the owner has usually focused another workspace by now.
-        ok, data, raw = herdr(
-            "pane", "split", "--pane", beside, "--direction", direction, "--no-focus",
-            "--cwd", a.repo_path, "--env", "PATH=" + os.environ.get("PATH", ""))
-        if not ok:
-            fail(f"pane split: {raw}")
-        pane = dig(data, "result", "pane", "pane_id")
-        if not isinstance(pane, str):
-            fail(f"pane split gave no pane id: {raw}")
-    # Best effort: a label on the bare shell (herdr >= 0.9 accepts it). It is cosmetic, the
-    # ledger does not read it, so a herdr without `pane rename` is not a failure.
-    herdr("pane", "rename", pane, a.name)
-    # herdr 0.9.5 types `pane run` text before a slow shell is ready and the Enter is lost:
-    # wait until the shell has printed something, then type.
-    for _ in range(30):
-        ok, _, shown = herdr("pane", "read", pane, "--lines", "3")
-        if ok and shown.strip():
-            break
-        time.sleep(0.5)
-    time.sleep(3)  # the prompt is drawn after the first output (zsh plugins load late)
+    pane = open_pane(a.name, a.repo_path, beside, a.direction, a.orchestrator, fail)
     prompt = f"Read {a.brief} in full, then execute it."
     # --name titles the Claude session (prompt box, /resume, terminal title). Without it Claude
     # titles the session from the brief, and that title is what the pane border shows.
     line = (f"{a.launcher} --model {shlex.quote(a.model)} --name {shlex.quote(a.name)} "
             f"{shlex.quote(prompt)}")
-    ok, _, raw = herdr("pane", "run", pane, line)
-    if not ok:
-        fail(f"pane run: {raw}", close=pane)
-    # `pane run` sends the line and its Enter, yet on herdr 0.9.5 the line was seen typed and not
-    # submitted. Press Enter again only while the shell still holds the foreground: once the
-    # launcher runs, an Enter lands in its UI and can accept a dialog (trust this folder).
-    time.sleep(1)
-    ok, data, _ = herdr("pane", "process-info", "--pane", pane)
-    shell = dig(data, "result", "process_info", "shell_pid")
-    if ok and isinstance(shell, int) and \
-            dig(data, "result", "process_info", "foreground_process_group_id") == shell:
-        herdr("pane", "send-keys", pane, "Enter")
-    # Poll `agent get`: it answers at once, also while the pane has no agent yet.
-    status = None
-    deadline = time.time() + a.timeout_ms / 1000
-    while time.time() < deadline:
-        ok, data, _ = herdr("agent", "get", pane)
-        status = dig(data, "result", "agent", "agent_status") if ok else None
-        if status not in (None, "unknown"):
-            break
-        time.sleep(1)
-    if status == "idle":  # a fresh agent may still be starting its first turn
-        herdr("agent", "wait", pane, "--until", "working", "--timeout", "15000")
-        ok, data, _ = herdr("agent", "get", pane)
-        status = dig(data, "result", "agent", "agent_status") if ok else status
-    if status in (None, "unknown"):
-        _, _, tail = herdr("pane", "read", pane, "--lines", "15")
-        fail(f"no agent detected in {pane}. Last lines:\n{tail}", close=pane)
+    status, shell = start_agent(pane, line, a.timeout_ms, fail)
     # The agent name is how the ledger and `status` find this pane. herdr 0.9 refuses to name a
     # bare shell (agent_not_found), so it is applied only now that an agent exists. No name, no
     # launch: an unnamed child must not stay half-registered.
@@ -325,18 +387,12 @@ def cmd_launch(a):
         fail(f"the child in {pane} is `{status}`, not `working`. The pane is left open: "
              f"answer its prompt there, or close it. Last lines:\n{tail}")
     if a.orchestrator:  # the child's address, so its first report needs no extra ledger row (`seen` only checks it)
-        deadline, found = time.time() + ADDRESS_WAIT, None
-        while True:
-            if isinstance(shell, bool) or not isinstance(shell, int):
-                ok, data, _ = herdr("pane", "process-info", "--pane", pane)
-                shell = dig(data, "result", "process_info", "shell_pid") if ok else None
-            if isinstance(shell, int) and not isinstance(shell, bool):
-                found = child_address(shell)
-            if found or time.time() >= deadline:
-                break
-            time.sleep(0.5)
+        found = find_address(pane, shell)
         if found:
             row["child_address"] = found
+    sid = claude_session(pane)
+    if sid:
+        row["session_id"] = sid
     append_row(row)
     print(pane)
 
@@ -421,7 +477,8 @@ def cmd_finish(a):
             die(f"no ledger row for {a.name}")
         # `finished` marks the row as the child's own end: an orchestrator's later row drops it, and only
         # while it stands may `adw-orchestrate.py watch` close the pane.
-        return [dict(last[a.name], ts=now().strftime("%Y-%m-%dT%H:%MZ"), status=a.status, ref=a.ref,
+        kept = {k: v for k, v in last[a.name].items() if k != "prs"}  # an earlier close's PRs are not this result's
+        return [dict(kept, ts=now().strftime("%Y-%m-%dT%H:%MZ"), status=a.status, ref=a.ref,
                      finished=time.time())]
     update_rows(change)
     print(f"{a.name} {a.status}")

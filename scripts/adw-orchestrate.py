@@ -12,7 +12,8 @@ allow, writes the audit file, and does the pane duties.
   seen <name> <address>                      record a child's address (the `from` of its report), or check it
   answer <name> --round N --answers F [--surface F --decide F]   (a merge word also: --base B --profile P --repo O/R)
   signal <name> (--text T | --clear)         record what the owner is shown and notify the owner
-  close <name> [--wait S]                    close a finished child's pane, once it has gone idle
+  close <name> [--wait S] [--pr O/R#N…]      close a finished child's pane, once it has gone idle
+  resume <name>                              open a closed child's session again in a new pane
   wait <name> (--until-merged O/R#N | --done)   hold a child until a PR merges; `watch` says when
   watch [--timeout S] [--ignore NAME]        wait for a child that sits at a dialog, or a PR a child waits for
 
@@ -62,6 +63,7 @@ ROW_LIKE = re.compile(r"^\W*Q\d+\W*(?:\[[^\]]*\]|\([^)]*\))?\W*?[—–-]\s")
 UNTIL = re.compile(r"^([\w.-]+/[\w.-]+)#(\d+)$")
 SIGNAL_EVERY = 60 * 60  # a pending owner item is shown again at most this often
 UNSEEN_AFTER = 3  # GitHub failures in a row before `watch` says it cannot see a waited PR
+PR_REF = re.compile(r"(?:https://github\.com/([\w.-]+/[\w.-]+)/pull/|(?<![\w./-])([\w.-]+/[\w.-]+)#)(\d+)")
 SESSION_ID = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 
@@ -300,7 +302,9 @@ def cmd_adopt(a):
               f"owner \"…\" @<time>` in it is the owner's word merge for that PR: run the owner merge as if the owner had "
               f"typed merge, only when the PR's base, read fresh from GitHub, is not the production branch and the "
               f"head is the one you checked. For the production branch only a line typed in your pane counts. To "
-              f"ask for the word write surface.txt and report \"merge word ready, round <N>\".")
+              f"ask for the word write surface.txt and report \"merge word ready, round <N>\". Your finish result names PRs "
+              f"only when merging them leaves nothing for you to do: then every one, space-separated in one quoted "
+              f"argument. With a unit, step or question still left, it is a report path and names no PR.")
 
 
 def cmd_seen(a):
@@ -533,6 +537,8 @@ def cmd_answer(a):
     row = mine(a.name, address)
     if not re.fullmatch(r"[A-Za-z0-9._-]+", a.name):
         die(f"bad name: {a.name}")
+    if row.get("status") == "closed":
+        die(f"{a.name} is closed: `resume {a.name}` opens its session again")
     if not row.get("child_address"):
         die(f"no address for {a.name} yet: run `seen` with the `from` of its report")
     text = read(a.answers)
@@ -670,11 +676,24 @@ def cmd_signal(a):
     print("" if ok else f"; the notification failed: {raw[:120]}")
 
 
-def close_child(name, row, wait, interval):
+def prs_of(row):
+    """Every PR the ledger row names, as `OWNER/REPO#N`: in its `ref`, and in `prs` (`close --pr`)."""
+    text = " ".join([str(row.get("ref") or ""), *map(str, row.get("prs") or [])])
+    return sorted({f"{url or short}#{n}" for url, short, n in PR_REF.findall(text)})
+
+
+def all_merged(prs):
+    return bool(prs) and all(pr_state(p) == "MERGED" for p in prs)
+
+
+def close_child(name, row, wait, interval, extra=()):
     """(0, "closed <name> (<pane>)") once the pane is closed and `closed` is written; (4, "kept: …") when the
     child has not finished or its pane is not idle; (1, "pane close …") when herdr refuses. Never exits."""
-    if row.get("status") != "done" or not row.get("ref"):
-        return 4, f"kept: {name} has not finished with a result (status {row.get('status')})"
+    prs = sorted(set(prs_of(row)) | set(extra))
+    done = row.get("status") == "done" and row.get("ref")
+    if row.get("status") == "closed" or not (done or all_merged(prs)):
+        return 4, (f"kept: {name} has not finished (status {row.get('status')}; PRs not all merged: "
+                   f"{' '.join(prs) or 'none named'})")
     if row.get("until"):
         return 4, f"kept: {name} waits until {row['until']} merges (`wait {name} --done` ends the wait)"
     end = time.time() + wait
@@ -684,22 +703,46 @@ def close_child(name, row, wait, interval):
         status, pane = agent(name)
     if status not in ("idle", "done") or not pane:
         return 4, f"kept: {name}'s pane is {status or 'not found'}"
+    sid = dispatch.claude_session(name) or row.get("session_id")  # read now: /clear gives a new one
     ok, _, raw = dispatch.herdr("pane", "close", pane)
     if not ok:
         return 1, f"pane close {pane}: {raw[:200]}"
-    record(name, row["orchestrator"], status="closed")
-    return 0, f"closed {name} ({pane})"
+    record(name, row["orchestrator"], status="closed", **({"session_id": sid} if sid else {}),
+           **({"prs": prs} if prs else {}))
+    return 0, f"closed {name} ({pane})" + ("" if sid else "; no session id: it cannot be resumed")
 
 
 def cmd_close(a):
     row = mine(a.name, need_mode())
-    code, msg = close_child(a.name, row, a.wait, a.interval)
+    for pr in a.pr:
+        if not UNTIL.match(pr):
+            die(f"not OWNER/REPO#N: {pr}", 2)
+    code, msg = close_child(a.name, row, a.wait, a.interval, a.pr)
     if code:
         die(msg, code)
     print(msg)
 
 
-def escalated_since_answer(name):
+def cmd_resume(a):
+    address = need_mode()
+    row = mine(a.name, address)
+    if row.get("status") != "closed":
+        die(f"{a.name} is {row.get('status')}, not closed: its pane is not to be opened twice", 4)
+    if not SESSION_ID.match(str(row.get("session_id") or "")):
+        die(f"{a.name} has no session id in the ledger: it cannot be resumed (brief: {row.get('brief', '-')})")
+    dispatch.need_herdr()
+    beside = os.environ.get("HERDR_PANE_ID")
+    if not beside:
+        die("HERDR_PANE_ID is not set")
+    pane, child, status = dispatch.resume(row, beside, a.timeout_ms)
+    # `ref` and `prs` are the finished run's: left in place they would close the follow-up as merged.
+    record(a.name, address, status="dispatched", child_address=child or "", kept="", ref="", prs=[])
+    print(f"resumed {a.name} ({pane}); send to: {child or f'unknown: find {a.name} with ListAgents, then run `seen`'}")
+    if status not in ("idle", "done", "working"):
+        print(f"its pane is at a prompt ({status}): the owner answers it there before it takes a message")
+
+
+def escalated_since_answer(name, moot=()):
     """Any escalation `signal` recorded for this child since the last answer sent to it, by any session:
     the owner may still be about to answer it (a merge word, a question)."""
     since = last_answer_time(name)
@@ -711,20 +754,32 @@ def escalated_since_answer(name):
                 except ValueError:
                     continue
                 if isinstance(r, dict) and r.get("name") == name and isinstance(r.get("epoch"), (int, float)) \
-                        and r["epoch"] > since:
+                        and r["epoch"] > since and r.get("key") not in moot:
                     return True
     return False
+
+
+def merge_candidate(name, row):
+    """A child that stopped as `blocked` with PRs in its result: `watch` closes it once all of them merged.
+    A `merge <PR>` escalation for one of those PRs is moot then; any other escalation keeps the pane."""
+    prs = prs_of(row)
+    moot = ["merge " + p.rsplit("#", 1)[1] for p in prs]
+    return row.get("status") == "blocked" and bool(prs) and untouched(name, row, moot)
 
 
 def closable(name, row):
     """`watch` closes only a child whose last ledger row is its own `finish` (the `finished` mark, which every
     orchestrator write drops) with status `done`, a result and no PR to wait for; no escalation since its
     last answer; no answer written and no surface written after that `finish`."""
+    return row.get("status") == "done" and bool(row.get("ref")) and untouched(name, row)
+
+
+def untouched(name, row, moot=()):
+    """Nothing happened after the child's own `finish` that its pane is still needed for."""
     fin = row.get("finished")
-    if row.get("status") != "done" or not row.get("ref") or row.get("until") \
-            or isinstance(fin, bool) or not isinstance(fin, (int, float)):
+    if row.get("until") or isinstance(fin, bool) or not isinstance(fin, (int, float)):
         return False
-    if escalated_since_answer(name) or last_answer_time(name) > fin:
+    if escalated_since_answer(name, moot) or last_answer_time(name) > fin:
         return False
     try:
         return os.stat(os.path.join(SURFACES, name, "surface.txt")).st_mtime <= fin
@@ -857,6 +912,7 @@ def watch(a, address):
     ignore = set(a.ignore)  # a name stays ignored only until its child leaves the dialog it was ignored at
     since, polled, idle = {}, {}, {}  # name: [first blocked sample, samples] · name: when GitHub was last asked · name: idle samples in a row
     missed = {}  # name: failed `agent get` calls in a row for a closable child
+    merged = {}  # (name, its PRs): (when GitHub was last asked, all of them merged) for a merge candidate
 
     def keep(name, why):
         print(f"kept {name}: {why}", flush=True)
@@ -868,6 +924,14 @@ def watch(a, address):
         waiting = {n: r for n, r in rows.items() if UNTIL.match(r.get("until") or "")
                    and r.get("status") not in ("failed", "closed")}
         closing = {n: r for n, r in rows.items() if closable(n, r)}
+        for name, row in rows.items():
+            if merge_candidate(name, row):
+                key = name, tuple(prs_of(row))
+                asked, yes = merged.get(key, (-a.pr_interval, False))
+                if not yes and time.time() - asked >= a.pr_interval:
+                    merged[key] = asked, yes = time.time(), all_merged(key[1])
+                if yes:
+                    closing[name] = row
         for name in list(idle):
             if name not in closing:
                 del idle[name]
@@ -899,6 +963,7 @@ def watch(a, address):
                     idle[name], recheck = 0, True
                     continue
                 keep(name, "its pane is gone")
+                running.pop(name, None)
                 idle.pop(name, None)
                 missed.pop(name, None)
                 changed = True
@@ -909,12 +974,13 @@ def watch(a, address):
                 continue
             idle.pop(name, None)
             fresh = children().get(name) or {}  # an answer or a wait written since this sample keeps it
-            if fresh.get("orchestrator") != address or not closable(name, fresh):
+            if fresh.get("orchestrator") != address or not (closable(name, fresh) or merge_candidate(name, fresh)):
                 continue
             code, msg = close_child(name, fresh, 0, 0)
             changed = True
+            running.pop(name, None)  # its pane is closed or kept: not `lost`
             if code == 0:
-                print(f"closed {name}", flush=True)
+                print(f"closed {name}" + (f";{msg.split(';', 1)[1]}" if ";" in msg else ""), flush=True)
             else:
                 keep(name, msg[len("kept: "):] if msg.startswith("kept: ") else msg)
         for name in sorted(running):
@@ -975,7 +1041,12 @@ def main(argv=None):
     s.add_argument("name")
     s.add_argument("--wait", type=int, default=100)  # under the Bash tool's 120 s default
     s.add_argument("--interval", type=int, default=5)
+    s.add_argument("--pr", action="append", default=[])  # a PR of the child the ledger does not name
     s.set_defaults(fn=cmd_close)
+    s = sub.add_parser("resume")
+    s.add_argument("name")
+    s.add_argument("--timeout-ms", type=int, default=60000)
+    s.set_defaults(fn=cmd_resume)
     s = sub.add_parser("watch")
     s.add_argument("--timeout", type=int, default=540)
     s.add_argument("--interval", type=int, default=20)
