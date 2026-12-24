@@ -39,6 +39,8 @@ class Run:
     rejected: list = field(default_factory=list)
     legacy: list = field(default_factory=list)
     sources_hash: str = ""
+    environment: dict = field(default_factory=dict)
+    previous_environment: tuple | None = None
 
     @property
     def date(self) -> str:
@@ -127,6 +129,7 @@ def metrics_json(run: Run, verdicts: dict, t: dict) -> dict:
         "not_measured": [x.format(bg=t["background_gate_calls"], earliest=t["earliest_transcript"],
                                   complete=(run.facts.transcripts_since or "?")[:10]) for x in NOT_MEASURED],
         "transcripts_since": run.facts.transcripts_since,
+        "environment": run.environment,
         **t,
     }
 
@@ -170,6 +173,7 @@ def report_md(run: Run, verdicts: dict, t: dict) -> str:
     out += [f"- #{pr} `{path}`{' §' + sec if sec else ''} — `{metric}` failed"
             f"{' (confounders: ' + '; '.join(conf) + ')' if conf else ''}. The owner decides."
             for pr, path, sec, metric, conf in cands] or ["None."]
+    out += environment_md(run)
     out += ["", "## Metrics", "", "| id | window | prior | change | n |", "|---|---|---|---|---|"]
     out += metric_rows(run, lambda m: m.group not in (SELF_REPORT, LOOP))
     bds = [(mid, run.win[mid].breakdown) for mid in REGISTRY if run.win[mid].breakdown]
@@ -196,6 +200,25 @@ def report_md(run: Run, verdicts: dict, t: dict) -> str:
             for x in NOT_MEASURED]
     out += ["", "## Critical pass", "", "critical pass: pending", ""]
     return "\n".join(out)
+
+
+def environment_md(run: Run) -> list:
+    out = ["", "## Environment changes", ""]
+    if not run.previous_environment:
+        return out + ["None."]
+    date, old = run.previous_environment
+    new, lines = run.environment, []
+    for key, label in (("cc_versions", "Claude Code versions"), ("models", "models")):
+        for word, items in (("added", [x for x in new.get(key, []) if x not in old.get(key, [])]),
+                            ("gone", [x for x in old.get(key, []) if x not in new.get(key, [])])):
+            if items:
+                lines.append(f"- {label} {word}: {', '.join(items)}")
+    a, b = old.get("settings_hash"), new.get("settings_hash")
+    if a and b and a != b:
+        lines.append("- compaction, model or hook settings changed")
+    if not lines:
+        return out + ["None."]
+    return out + [f"Since the {date} report; each may move a number on its own:", ""] + lines
 
 
 def holds_md(run: Run) -> list:

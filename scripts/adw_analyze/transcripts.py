@@ -19,6 +19,7 @@ matches nothing and reads like "none fired".
 from __future__ import annotations
 
 import collections
+import hashlib
 import json
 import os
 import re
@@ -68,6 +69,10 @@ def safe(value, rx: re.Pattern) -> str:
     """Values that become output keys come from transcripts: keep only enum-shaped ones."""
     return value if isinstance(value, str) and rx.match(value) else "other"
 INTERRUPT = "[Request interrupted by user"
+VERSION = re.compile(r"\d+\.\d+\.\d+")
+MODEL = re.compile(r"^[a-z][a-z0-9.\[\]-]{0,63}$")
+SETTINGS_KEYS = ("autoCompactWindow", "model", "hooks", "modelOverrides")
+SETTINGS_ENV = re.compile(r"COMPACT|MODEL")
 
 
 @dataclass
@@ -100,6 +105,7 @@ class SessionFacts:
     peak_context: int = 0
     unknown_types: collections.Counter = field(default_factory=collections.Counter)
     unknown_models: int = 0
+    cc_versions: set = field(default_factory=set)
     bad_lines: int = 0
 
     @property
@@ -113,6 +119,27 @@ class SessionFacts:
 
 def ts_seconds(ts: str) -> float:
     return datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+
+
+def settings_hash(path: str) -> str | None:
+    """A hash of the compaction, model and hook settings only, so a change shows without a value leaving
+    the machine. None when the file cannot be read."""
+    try:
+        with open(os.path.expanduser(path)) as f:
+            data = json.load(f)
+        kept = {k: data[k] for k in SETTINGS_KEYS if k in data}
+        kept["env"] = {k: v for k, v in (data.get("env") or {}).items() if SETTINGS_ENV.search(k)}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return None
+    return hashlib.sha256(json.dumps(kept, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def environment(sessions: list, settings_path: str) -> dict:
+    """What can move a number besides the contract: harness versions, models, settings."""
+    versions = {v for s in sessions for v in s.cc_versions}
+    models = {safe(u.model, MODEL) for s in sessions for u in s.usage.values()}
+    return {"cc_versions": sorted(versions, key=lambda v: tuple(map(int, v.split(".")))), "models": sorted(models),
+            "settings_hash": settings_hash(settings_path)}
 
 
 def capture(text: str, into: collections.Counter) -> None:
@@ -197,6 +224,9 @@ def read_session(path: str, gates: dict[str, str]) -> SessionFacts:
             if o.get("gitBranch"):
                 s.branches[o["gitBranch"]] += 1
                 capture(o["gitBranch"], s.captures)
+            version = o.get("version")
+            if isinstance(version, str) and VERSION.fullmatch(version):
+                s.cc_versions.add(version)
             if o.get("cwd"):
                 cwds[o["cwd"]] += 1
                 capture(o["cwd"], s.captures)

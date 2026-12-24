@@ -17,8 +17,8 @@ from .metrics import REGISTRY, compute
 from .predicts import read_predictions
 from .report import Run, write_outputs
 from .github import fetch_prs
-from .verdicts import baseline_start, git_is_after, git_path_exists, git_watch_changed, judge, read_records
-from .transcripts import ts_seconds
+from .verdicts import DATED, baseline_start, committed, git_is_after, git_path_exists, git_watch_changed, judge, read_records
+from .transcripts import environment, ts_seconds
 
 RETENTION_DAYS = 90  # cleanupPeriodDays (spec §5.6): nothing older exists to read
 
@@ -29,6 +29,7 @@ def parse(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--until", help="window end, YYYY-MM-DD UTC (default: now)")
     p.add_argument("--days", type=int, default=28, help="window length in days (default 28)")
     p.add_argument("--projects", default="~/.claude/projects", help="Claude Code transcripts dir")
+    p.add_argument("--settings", default="~/.claude/settings.json", help="Claude Code settings, hashed into the report")
     p.add_argument("--adw", help="adw checkout used for contract-sha ancestry (default: the contract repo's checkout)")
     p.add_argument("--scan", action="store_true", help="leak-scan the dated folder named by --date")
     p.add_argument("--date", help="with --scan: the dated folder to scan")
@@ -114,7 +115,9 @@ def analyze(reports: str, repos: list, args) -> int:
               pri={m: compute(m, Slice(facts, *prior)) for m in REGISTRY},
               predictions=predictions, verdicts=[judge(p, facts, predictions, is_after, watch) for p in predictions],
               records=read_records(reports), rejected=rejected, legacy=load_legacy(reports),
-              sources_hash=sources_hash(reports))
+              sources_hash=sources_hash(reports),
+              environment=environment(Slice(facts, *window).sessions(), args.settings),
+              previous_environment=previous_environment(reports))
     tmp = os.path.join(reports, f".{until[:10]}.tmp")
     shutil.rmtree(tmp, ignore_errors=True)
     try:
@@ -140,6 +143,22 @@ def load_legacy(reports: str) -> list:
         return []
     with open(path) as f:
         return json.load(f)
+
+
+def previous_environment(reports: str) -> tuple[str, dict] | None:
+    """(date, environment) of the newest committed report that recorded one."""
+    tracked = committed(reports)
+    for name in sorted(os.listdir(reports), reverse=True):
+        if not DATED.match(name) or (tracked is not None and name not in tracked):
+            continue
+        try:
+            with open(os.path.join(reports, name, "metrics.json")) as f:
+                env = json.load(f).get("environment")
+        except (OSError, ValueError):
+            continue
+        if env:
+            return name, env
+    return None
 
 
 def sources_hash(reports: str) -> str:

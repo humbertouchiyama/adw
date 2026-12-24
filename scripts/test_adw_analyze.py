@@ -10,7 +10,7 @@ from adw_analyze.testkit import (TmpCase, assistant, pr_node, tool_result, tool_
                                  write_subagent)
 
 UNTIL = "2026-10-29"
-HEADINGS = ["## Verdicts", "## Delete candidates", "## Metrics", "## Self-report trust", "## The loop",
+HEADINGS = ["## Verdicts", "## Delete candidates", "## Environment changes", "## Metrics", "## Self-report trust", "## The loop",
             "## Legacy verdicts (information only)", "## Rejected predicts lines", "## NOT MEASURED", "## Critical pass"]
 KEY = "-----BEGIN PRIVATE KEY-----MIIEvQIBADANBgkqhkiG9w0BAQEFAASC"
 MARKER = "the owner said the staging password lives in the shared drive under ops"
@@ -52,7 +52,9 @@ class Fixture(TmpCase):
                                    "predicts  cost.total_usd.v1 down 10% by 2026-11-20 for commands/adw-build.md")]})
 
     def run_reader(self, *extra, **env):
-        return self.run_cli("--reports", self.reports, "--until", UNTIL, "--projects", self.projects, *extra, **env)
+        settings = os.path.join(self.tmp, "settings.json")
+        return self.run_cli("--reports", self.reports, "--until", UNTIL, "--projects", self.projects,
+                            "--settings", settings, *extra, **env)
 
     def out(self, name):
         with open(os.path.join(self.reports, UNTIL, name)) as f:
@@ -157,6 +159,81 @@ class E2E(Fixture):
         self.assertEqual((m["window"], m["status_window"]), (None, "no data"))
         row = next(line for line in self.out("report.md").splitlines() if "evidence.review0_with_fixreview_rate.v1" in line)
         self.assertIn("no data", row)
+
+
+class Environment(Fixture):
+    def settings(self, **data):
+        self.write_json(os.path.join(self.tmp, "settings.json"), data)
+
+    def environment(self):
+        with open(os.path.join(self.reports, UNTIL, "metrics.json")) as f:
+            return json.load(f)["environment"]
+
+    def section(self):
+        return self.out("report.md").split("## Environment changes")[1].split("\n## ")[0].strip()
+
+    def versioned(self):
+        write_session(self.projects, "-app", "v1", [
+            user_prompt("2026-10-20T08:00:00Z", version="2.1.10"),
+            assistant("2026-10-20T08:00:01Z", "v", model="claude-sonnet-5-5", version="2.1.9"),
+            user_prompt("2026-10-20T08:00:02Z", version="not a version"), user_prompt("2026-10-20T08:00:03Z", version=None)])
+
+    def hash_of(self, **data):
+        from adw_analyze.transcripts import settings_hash
+        self.settings(**data)
+        return settings_hash(os.path.join(self.tmp, "settings.json"))
+
+    def test_versions_models_and_hash_are_recorded(self):
+        self.versioned()
+        self.settings(model="opus")
+        self.assertEqual(self.run_reader().returncode, 0)
+        e = self.environment()
+        self.assertEqual(e["cc_versions"], ["2.1.9", "2.1.10"])
+        self.assertEqual(e["models"], ["claude-opus-5-5", "claude-sonnet-5-5"])
+        self.assertRegex(e["settings_hash"], r"^[0-9a-f]{12}$")
+
+    def test_hash_covers_only_compaction_model_and_hook_settings(self):
+        base = self.hash_of(model="opus", env={"A_TOKEN": "x"})
+        self.assertEqual(base, self.hash_of(model="opus", env={"A_TOKEN": "y"}, theme="dark", permissions={}))
+        for change in ({"autoCompactWindow": 1}, {"hooks": {"Stop": []}}, {"modelOverrides": {"a": "b"}},
+                       {"env": {"CLAUDE_AUTOCOMPACT_PCT": "1"}}, {"env": {"ANTHROPIC_MODEL": "x"}}):
+            self.assertNotEqual(base, self.hash_of(**{"model": "opus", **change}), change)
+
+    def test_missing_or_broken_settings_hash_to_null(self):
+        from adw_analyze.transcripts import settings_hash
+        path = os.path.join(self.tmp, "nope.json")
+        self.assertIsNone(settings_hash(path))
+        with open(path, "w") as f:
+            f.write("{")
+        self.assertIsNone(settings_hash(path))
+
+    def old_report(self, date, environment=None):
+        data = {"verdicts": {}}
+        if environment:
+            data["environment"] = environment
+        self.write_json(os.path.join(self.reports, date, "metrics.json"), data)
+        self.git("add", ".", cwd=self.reports)
+        self.git("commit", "-q", "-m", date, cwd=self.reports)
+
+    def test_first_run_prints_no_changes(self):
+        self.old_report("2026-10-15")   # committed before this change: no environment key
+        self.versioned()
+        self.assertEqual(self.run_reader().returncode, 0)
+        self.assertEqual(self.section(), "None.")
+
+    def test_changes_against_the_newest_report_that_has_the_key(self):
+        self.old_report("2026-10-01", {"cc_versions": ["1.0.0"], "models": [], "settings_hash": None})
+        self.old_report("2026-10-08", {"cc_versions": ["2.1.9"], "models": ["claude-opus-5-5"], "settings_hash": "0" * 12})
+        self.old_report("2026-10-15")
+        self.versioned()
+        self.settings(model="opus")
+        self.assertEqual(self.run_reader().returncode, 0)
+        text = self.section()
+        self.assertIn("2026-10-08", text)
+        self.assertIn("- Claude Code versions added: 2.1.10", text)
+        self.assertIn("- models added: claude-sonnet-5-5", text)
+        self.assertIn("- compaction, model or hook settings changed", text)
+        self.assertNotIn("1.0.0", text)
 
 
 class Leak(Fixture):
