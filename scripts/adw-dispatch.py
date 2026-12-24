@@ -315,7 +315,8 @@ def claude_session(pane):
 
 
 def resume(row, beside, timeout_ms=60000):
-    """Open the closed child's session again in a new `runs` pane. Returns (pane, address or None). Writes no
+    """Open the closed child's session again in a new `runs` pane. Returns (pane, address or None, agent status).
+    Writes no
     ledger row: the caller does, only after the session is up."""
     name, repo_path = row["name"], row.get("repo_path") or ""
     if not os.path.isdir(repo_path):
@@ -333,7 +334,7 @@ def resume(row, beside, timeout_ms=60000):
     ok, _, raw = herdr("agent", "rename", pane, name)
     if not ok:
         fail(f"agent rename {pane}: {raw}", close=pane)
-    return pane, find_address(pane, shell)
+    return pane, find_address(pane, shell), status
 
 
 def cmd_launch(a):
@@ -476,7 +477,8 @@ def cmd_finish(a):
             die(f"no ledger row for {a.name}")
         # `finished` marks the row as the child's own end: an orchestrator's later row drops it, and only
         # while it stands may `adw-orchestrate.py watch` close the pane.
-        return [dict(last[a.name], ts=now().strftime("%Y-%m-%dT%H:%MZ"), status=a.status, ref=a.ref,
+        kept = {k: v for k, v in last[a.name].items() if k != "prs"}  # an earlier close's PRs are not this result's
+        return [dict(kept, ts=now().strftime("%Y-%m-%dT%H:%MZ"), status=a.status, ref=a.ref,
                      finished=time.time())]
     update_rows(change)
     print(f"{a.name} {a.status}")

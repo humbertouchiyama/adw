@@ -103,7 +103,8 @@ class Base(unittest.TestCase):
         self.me = self.socket(os.getpid())
         self.env = dict(os.environ, ADW_DISPATCH_HOME=self.home, ADW_SOCKS_DIR=self.socks,
                         PATH=bin_dir + os.pathsep + os.environ["PATH"],
-                        FAKE_LOG=os.path.join(self.tmp, "herdr.log"), CLAUDE_CODE_SESSION_ID="sess-1")
+                        FAKE_LOG=os.path.join(self.tmp, "herdr.log"), CLAUDE_CODE_SESSION_ID="sess-1",
+                        FAKE_SESSION="sid-kid")
 
     def grant(self, sid="sess-1"):
         """What hooks/adw-orchestrate-mode.py writes when the owner types /adw:orchestrate."""
@@ -947,7 +948,7 @@ class TestFinishedByMerge(Base):
         with open(fake, "w") as f:
             f.write(FAKE_PR)
         os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
-        self.env.update(FAKE_SESSION="sid-kid", HERDR_ENV="1", HERDR_PANE_ID="w1:me")
+        self.env.update(HERDR_ENV="1", HERDR_PANE_ID="w1:me")
         self.prs({"Org/App#12": "MERGED"})
 
     def prs(self, states):
@@ -1035,6 +1036,37 @@ class TestFinishedByMerge(Base):
         self.refused(3, "no agent", "resume", "kid", "--timeout-ms", "100", states={})
         self.assertEqual(self.last("kid")["status"], "closed")
         self.assertEqual(self.closes(), [["pane", "close", "w1:new"]])
+
+
+    def test_a_resumed_child_is_not_closed_again_for_its_old_prs(self):
+        repo = os.path.join(self.tmp, "repo")
+        os.mkdir(repo)
+        self.kid(status="closed", repo_path=repo, session_id="sid-kid", prs=["Org/App#12"])
+        self.ok("resume", "kid", states={"w1:new": "idle"})
+        self.assertEqual((self.last("kid")["ref"], self.last("kid")["prs"]), ("", []))
+        self.refused(4, "has not finished", "close", "kid", states={"kid": "idle"})
+
+    def test_finish_drops_the_prs_of_an_earlier_close(self):
+        self.kid(prs=["Org/App#12"])
+        subprocess.run([sys.executable, os.path.join(HERE, "adw-dispatch.py"), "finish", "kid", "blocked", "/r.md"],
+                       env=self.env, check=True, capture_output=True)
+        self.assertNotIn("prs", self.last("kid"))
+
+    def test_resume_says_when_the_child_sits_at_a_prompt(self):
+        repo = os.path.join(self.tmp, "repo")
+        os.mkdir(repo)
+        self.kid(status="closed", repo_path=repo, session_id="sid-kid")
+        self.assertIn("at a prompt", self.ok("resume", "kid", states={"w1:new": "blocked"}))
+
+    def test_answer_refuses_a_closed_child(self):
+        self.kid(status="closed", child_address="uds:/tmp/cc-socks/5.sock")
+        self.refused(1, "resume", "answer", "kid", "--round", "1", "--answers", "/nowhere")
+        self.assertEqual(self.last("kid")["status"], "closed")
+
+    def test_watch_says_when_a_closed_child_cannot_be_resumed(self):
+        del self.env["FAKE_SESSION"]
+        self.kid()
+        self.assertIn("cannot be resumed", self.watch()[0])
 
 
 class TestSurfaceShapes(Base):

@@ -2634,11 +2634,13 @@ left `blocked` on a merge word, whose PRs the owner merged on GitHub, kept its p
 The owner decided: close a finished pane, and reopen the session when it is needed.
 
 - **All PRs merged is finished.** `close` accepts it from any status; the PRs are those in the ledger result plus
-  `--pr`, each read from GitHub, and no answer counts as not merged. `watch` does it alone only for a `blocked`
+  `--pr` (and those a `close` recorded), each read from GitHub, and no answer counts as not merged. `watch` does it alone only for a `blocked`
   child whose last row is its own `finish`; a `merge <PR>` escalation of one of those PRs no longer keeps the pane.
   A question escalation still does.
 - **The risk taken.** A result that names only some of a child's PRs can close it early. The session stays, so the
-  cost is one `resume`.
+  cost is one `resume`. A child launched before this version, for which herdr reports no session, cannot be
+  resumed; `close` and `watch` say so. A `resume` drops the old result, so merged PRs do not close the
+  follow-up.
 - **The session id.** `launch` records it and `close` reads it again from herdr (`/clear` gives a new one).
   `resume` runs `claude --resume` in a new `runs` pane from the repo path, sends nothing, and writes the row only
   after the agent is up.

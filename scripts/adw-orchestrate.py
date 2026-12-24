@@ -535,6 +535,8 @@ def cmd_answer(a):
     row = mine(a.name, address)
     if not re.fullmatch(r"[A-Za-z0-9._-]+", a.name):
         die(f"bad name: {a.name}")
+    if row.get("status") == "closed":
+        die(f"{a.name} is closed: `resume {a.name}` opens its session again")
     if not row.get("child_address"):
         die(f"no address for {a.name} yet: run `seen` with the `from` of its report")
     text = read(a.answers)
@@ -730,9 +732,12 @@ def cmd_resume(a):
     beside = os.environ.get("HERDR_PANE_ID")
     if not beside:
         die("HERDR_PANE_ID is not set")
-    pane, child = dispatch.resume(row, beside, a.timeout_ms)
-    record(a.name, address, status="dispatched", child_address=child or "", kept="")
-    print(f"resumed {a.name} ({pane}); send to: {child or 'unknown: run `seen` with the `from` of its next report'}")
+    pane, child, status = dispatch.resume(row, beside, a.timeout_ms)
+    # `ref` and `prs` are the finished run's: left in place they would close the follow-up as merged.
+    record(a.name, address, status="dispatched", child_address=child or "", kept="", ref="", prs=[])
+    print(f"resumed {a.name} ({pane}); send to: {child or f'unknown: find {a.name} with ListAgents, then run `seen`'}")
+    if status not in ("idle", "done", "working"):
+        print(f"its pane is at a prompt ({status}): the owner answers it there before it takes a message")
 
 
 def escalated_since_answer(name, moot=()):
@@ -905,7 +910,7 @@ def watch(a, address):
     ignore = set(a.ignore)  # a name stays ignored only until its child leaves the dialog it was ignored at
     since, polled, idle = {}, {}, {}  # name: [first blocked sample, samples] · name: when GitHub was last asked · name: idle samples in a row
     missed = {}  # name: failed `agent get` calls in a row for a closable child
-    merged = {}  # name: (when GitHub was last asked, every PR merged) for a merge candidate
+    merged = {}  # (name, its PRs): (when GitHub was last asked, all of them merged) for a merge candidate
 
     def keep(name, why):
         print(f"kept {name}: {why}", flush=True)
@@ -919,9 +924,10 @@ def watch(a, address):
         closing = {n: r for n, r in rows.items() if closable(n, r)}
         for name, row in rows.items():
             if merge_candidate(name, row):
-                asked, yes = merged.get(name, (-a.pr_interval, False))
+                key = name, tuple(prs_of(row))
+                asked, yes = merged.get(key, (-a.pr_interval, False))
                 if not yes and time.time() - asked >= a.pr_interval:
-                    merged[name] = asked, yes = time.time(), all_merged(prs_of(row))
+                    merged[key] = asked, yes = time.time(), all_merged(key[1])
                 if yes:
                     closing[name] = row
         for name in list(idle):
@@ -972,7 +978,7 @@ def watch(a, address):
             changed = True
             running.pop(name, None)  # its pane is closed or kept: not `lost`
             if code == 0:
-                print(f"closed {name}", flush=True)
+                print(f"closed {name}" + (f";{msg.split(';', 1)[1]}" if ";" in msg else ""), flush=True)
             else:
                 keep(name, msg[len("kept: "):] if msg.startswith("kept: ") else msg)
         for name in sorted(running):
