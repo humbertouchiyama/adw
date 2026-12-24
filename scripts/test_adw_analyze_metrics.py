@@ -72,6 +72,17 @@ def fixture():
     return F.assemble([APP, ADW], {"app": sessions}, prs, open_prs, until=END)
 
 
+class ToolErrorsV2(unittest.TestCase):
+    def test_v2_counts_errors_that_are_not_denials(self):
+        facts = fixture()
+        m1 = facts.sessions[0]
+        m1.tool_errors = collections.Counter({"Bash": 4})
+        m1.tool_errors_only = collections.Counter({"Bash": 1})
+        sl = F.Slice(facts, START, END)
+        self.assertAlmostEqual(compute("friction.tool_errors_per_1k_calls.v1", sl).value, 4.0)
+        self.assertAlmostEqual(compute("friction.tool_errors_per_1k_calls.v2", sl).value, 1.0)
+
+
 class Values(unittest.TestCase):
     def setUp(self):
         self.facts = fixture()
@@ -118,7 +129,7 @@ class Values(unittest.TestCase):
     def test_only_rates_ratios_medians_predictable(self):
         for m in REGISTRY.values():
             self.assertEqual(m.predictable, m.kind in ("rate", "ratio", "median"), m.id)
-            self.assertTrue(m.id.endswith(".v1"), m.id)
+            self.assertRegex(m.id, r"\.v[12]$")
 
     def test_progress_buckets(self):
         self.assertEqual(self.v("design.progress_fired.v1").value, 1)

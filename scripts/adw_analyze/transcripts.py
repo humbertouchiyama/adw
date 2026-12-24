@@ -32,7 +32,8 @@ KNOWN_TYPES = {
     "api-request-shape", "bridge-session", "last-prompt", "atis-latch", "mode", "permission-mode", "ai-title",
     "custom-title", "agent-name", "agent-color", "pr-link", "file-history-snapshot", "file-history-delta",
     "history-suppression", "relocated", "worktree-state", "tools-used", "cost-state", "summary", "progress",
-    "fork-context-ref", "artifact-autoreact-ledger", "artifact-comment-monitor",
+    "fork-context-ref", "artifact-autoreact-ledger", "artifact-comment-monitor", "call-started", "session-owner",
+    "data-flow-records", "data-flow-incomplete", "api-request-route", "derived-from", "frame-link", "continued-in",
 }
 CAPTURES = [
     re.compile(r"\.claude/worktrees/([A-Za-z0-9._+-]+)"),
@@ -43,6 +44,9 @@ CAPTURES = [
 DENIALS = [
     ("doesn't want to proceed", "user_rejected"),
     ("denied by the Claude Code auto mode", "auto_mode_classifier"),
+    # the two hook causes also say "no verdict", so they come first
+    ("a hook changed this call's input", "hook_rewrite"),
+    ("another call in this response was changed by a hook", "hook_rewrite_collateral"),
     ("classifier gave no verdict", "classifier_no_verdict"),
     ("built-in Claude Code safety", "builtin_safety"),
 ]
@@ -83,6 +87,7 @@ class SessionFacts:
     compactions: list = field(default_factory=list)
     tool_calls: collections.Counter = field(default_factory=collections.Counter)
     tool_errors: collections.Counter = field(default_factory=collections.Counter)
+    tool_errors_only: collections.Counter = field(default_factory=collections.Counter)   # errors that are not denials
     denials: collections.Counter = field(default_factory=collections.Counter)
     human_prompts: list = field(default_factory=list)
     interrupts: list = field(default_factory=list)
@@ -186,7 +191,8 @@ def read_session(path: str, gates: dict[str, str]) -> SessionFacts:
             t = o.get("type")
             ts = o.get("timestamp")
             if t not in KNOWN_TYPES:
-                s.unknown_types[safe(t, TYPE)] += 1
+                # one that carries a message or usage may hold spend the totals miss: it is named apart
+                s.unknown_types[safe(t, TYPE) + ("-with-usage" if "message" in o or "usage" in o else "")] += 1
                 continue
             if o.get("gitBranch"):
                 s.branches[o["gitBranch"]] += 1
@@ -291,6 +297,8 @@ def read_user(s, o, ts, last_assistant, pending, tool_names) -> None:
                 if src:
                     s.denials[src] += 1
                     marked += 1
+                elif pdc.get("decision") != "reject":
+                    s.tool_errors_only[tool_key(tool_names.get(tid))] += 1
     if pdc.get("decision") == "reject" and not marked:
         # a rejected call usually also carries a marker in its error text; count the denial once
         s.denials["permissionDecision:" + safe(pdc.get("source"), SOURCE)] += 1

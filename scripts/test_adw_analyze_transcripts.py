@@ -102,6 +102,45 @@ class Parse(TmpCase):
         self.assertEqual(s.tool_errors["Bash"], 5)
         self.assertEqual(sum(s.tool_calls.values()), 5)
 
+    def test_hook_rewrite_denials_are_split_from_no_verdict(self):
+        lead = "The server-side auto mode classifier gave no verdict for Bash: "
+        msgs = [lead + "a hook changed this call's input after the model wrote it, so the review was of different input.",
+                lead + "another call in this response was changed by a hook after auto mode reviewed it.",
+                lead + "the request failed."]
+        recs = []
+        for i, m in enumerate(msgs):
+            recs.append(assistant(f"2026-10-01T10:00:0{i}Z", f"m{i}", tools=[tool_use(f"t{i}", "Bash", command="x")]))
+            recs.append(tool_result(f"2026-10-01T10:00:0{i}Z", f"t{i}", m, is_error=True))
+        s = self.session(recs)
+        self.assertEqual(dict(s.denials), {"hook_rewrite": 1, "hook_rewrite_collateral": 1, "classifier_no_verdict": 1})
+        self.assertEqual(dict(s.tool_errors_only), {})
+
+    def test_denials_are_not_tool_errors_in_v2(self):
+        s = self.session([
+            assistant("2026-10-01T10:00:00Z", "m1", tools=[tool_use("t1", "Bash", command="x"),
+                      tool_use("t2", "Edit"), tool_use("t3", "Read")]),
+            tool_result("2026-10-01T10:00:01Z", "t1", "The user doesn't want to proceed", is_error=True),
+            tool_result("2026-10-01T10:00:02Z", "t2", "no marker", is_error=True,
+                        permissionDecision={"decision": "reject", "source": "config"}),
+            tool_result("2026-10-01T10:00:03Z", "t3", "boom", is_error=True)])
+        self.assertEqual(dict(s.tool_errors_only), {"Read": 1})
+        self.assertEqual(sum(s.tool_errors.values()), 3)
+
+    def test_new_record_types_are_known(self):
+        names = ("call-started", "session-owner", "data-flow-records", "data-flow-incomplete", "api-request-route",
+                 "derived-from", "frame-link", "continued-in")
+        self.assertEqual(dict(self.session([{"type": n} for n in names]).unknown_types), {})
+
+    def test_an_unknown_type_with_usage_is_marked(self):
+        s = self.session([{"type": "new-turn", "message": {}}, {"type": "new-bill", "usage": {}}, {"type": "new-note"}])
+        self.assertEqual(dict(s.unknown_types), {"new-turn-with-usage": 1, "new-bill-with-usage": 1, "new-note": 1})
+
+    def test_records_with_missing_fields_are_counted_not_crashed_on(self):
+        s = self.session([{"type": "assistant", "timestamp": "2026-10-01T10:00:00Z"},
+                          {"type": "user", "timestamp": "2026-10-01T10:00:01Z"},
+                          {"type": "user", "timestamp": "2026-10-01T10:00:02Z", "permissionDecision": None, "message": None}])
+        self.assertEqual(len(s.turn_ts), 3)
+
     def test_permission_decision_and_marker_count_once(self):
         s = self.session([
             assistant("2026-10-01T10:00:00Z", "m1", tools=[tool_use("t1", "Bash", command="x")]),

@@ -398,6 +398,12 @@ def _(sl):
     return per_1k(sl, "tool_errors")
 
 
+@metric("friction.tool_errors_per_1k_calls", "rate", 1000, "per1k",
+        "tool errors that are not permission denials per 1,000 tool calls, by tool", version=2)
+def _(sl):
+    return per_1k(sl, "tool_errors_only")
+
+
 def compactions(kind):
     def fn(sl):
         ms = mains(sl)
