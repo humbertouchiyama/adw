@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 
@@ -17,8 +18,8 @@ from .metrics import REGISTRY, compute
 from .predicts import read_predictions
 from .report import Run, write_outputs
 from .github import fetch_prs
-from .verdicts import baseline_start, git_is_after, git_path_exists, git_watch_changed, judge, read_records
-from .transcripts import ts_seconds
+from .verdicts import DATED, baseline_start, committed, git_is_after, git_path_exists, git_watch_changed, judge, read_records
+from .transcripts import environment, ts_seconds
 
 RETENTION_DAYS = 90  # cleanupPeriodDays (spec §5.6): nothing older exists to read
 
@@ -29,6 +30,7 @@ def parse(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--until", help="window end, YYYY-MM-DD UTC (default: now)")
     p.add_argument("--days", type=int, default=28, help="window length in days (default 28)")
     p.add_argument("--projects", default="~/.claude/projects", help="Claude Code transcripts dir")
+    p.add_argument("--settings", default="~/.claude/settings.json", help="Claude Code settings, hashed into the report")
     p.add_argument("--adw", help="adw checkout used for contract-sha ancestry (default: the contract repo's checkout)")
     p.add_argument("--scan", action="store_true", help="leak-scan the dated folder named by --date")
     p.add_argument("--date", help="with --scan: the dated folder to scan")
@@ -109,12 +111,18 @@ def analyze(reports: str, repos: list, args) -> int:
     predictions = [x for xs in lines.values() for x in xs if x.kind == "prediction"]
     rejected = [x for xs in lines.values() for x in xs if x.kind == "rejected"]
     watch = git_watch_changed(repos)
+    now_env = environment(Slice(facts, *window).sessions(), args.settings)
+    before = previous_environment(reports)
+    old_hash, new_hash = (before[1].get("settings_hash") if before else None), now_env["settings_hash"]
+    settings_changed = bool(old_hash and new_hash and old_hash != new_hash)
     run = Run(until=until, window=window, prior=prior, facts=facts,
               win={m: compute(m, Slice(facts, *window)) for m in REGISTRY},
               pri={m: compute(m, Slice(facts, *prior)) for m in REGISTRY},
-              predictions=predictions, verdicts=[judge(p, facts, predictions, is_after, watch) for p in predictions],
+              predictions=predictions, verdicts=[judge(p, facts, predictions, is_after, watch, settings_changed) for p in predictions],
               records=read_records(reports), rejected=rejected, legacy=load_legacy(reports),
-              sources_hash=sources_hash(reports))
+              sources_hash=sources_hash(reports),
+              environment=now_env, previous_environment=before,
+              report_url=report_url(reports, until[:10]))
     tmp = os.path.join(reports, f".{until[:10]}.tmp")
     shutil.rmtree(tmp, ignore_errors=True)
     try:
@@ -140,6 +148,29 @@ def load_legacy(reports: str) -> list:
         return []
     with open(path) as f:
         return json.load(f)
+
+
+def report_url(reports: str, date: str) -> str:
+    """The report's page on GitHub; its path in the reports repo when there is no GitHub remote."""
+    r = subprocess.run(["git", "-C", reports, "remote", "get-url", "origin"], capture_output=True, text=True)
+    m = config.GITHUB.search(r.stdout.strip()) if r.returncode == 0 else None
+    return f"https://github.com/{m.group(1)}/{m.group(2)}/blob/HEAD/{date}/report.md" if m else f"{date}/report.md"
+
+
+def previous_environment(reports: str) -> tuple[str, dict] | None:
+    """(date, environment) of the newest committed report that recorded one."""
+    tracked = committed(reports)
+    for name in sorted(os.listdir(reports), reverse=True):
+        if not DATED.match(name) or (tracked is not None and name not in tracked):
+            continue
+        try:
+            with open(os.path.join(reports, name, "metrics.json")) as f:
+                env = json.load(f).get("environment")
+        except (OSError, ValueError):
+            continue
+        if env:
+            return name, env
+    return None
 
 
 def sources_hash(reports: str) -> str:

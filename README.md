@@ -34,7 +34,7 @@ to no product. Repositories that run ADW enable it as a Claude Code plugin; they
 | `scripts/adw-visual-pack.py` | Builds the design sign-off pack: one HTML page with before, after and goal images for every visual row of a run. Run from `<plugin>/scripts/` at `adw-build` Phase 5. |
 | `scripts/adw-screens.py` | Pushes a walk's screen images to the app repo's `refs/adw-screens` and posts one PR comment with them. Run from `<plugin>/scripts/` at `adw-build` §3.8. |
 | `scripts/adw-analyze.py` | The run analysis: reads PR bodies, session transcripts and `predicts` lines, judges each line against its baseline, and writes a dated report to the owner's private reports repo. Code in `scripts/adw_analyze/`. |
-| `scripts/adw-analyze-weekly.sh` | Runs the analysis every Monday under launchd: critical pass, leak scan, commit, push, and an issue in the reports repo. |
+| `scripts/adw-analyze-weekly.sh` | Runs the analysis every Monday under launchd: critical pass, leak scan, commit, push, a Slack message, and an issue in the reports repo. |
 | `.claude/skills/adw-analyze/` | Runs the weekly analysis by hand. Used in this repo only; it is not a plugin skill. |
 | `docs/00-design.md` | The design, and a frozen archive of every contract change up to the extraction. |
 | `docs/repo-profile-EXAMPLE.md` | A filled-in `repo-profile.md` from a real repository, to copy and edit. |
@@ -216,6 +216,34 @@ is behind this repo's default branch, or origin does not answer, its one warning
 report. It cannot stop a run, and it is the only check, so the version rule below is what keeps it
 honest.
 
+## The weekly Slack message
+
+After the push, the weekly job posts the report's `slack.txt` (top waste, any owner action, verdicts,
+delete candidates, report link) to Slack; a failed run posts its date and step name. Set it up once:
+
+1. In Slack, create an app with "Incoming Webhooks" on, add a webhook to your own direct messages,
+   and copy its URL.
+2. Put the URL, alone, in `~/.config/adw/slack-webhook` and run `chmod 600` on it.
+   `ADW_SLACK_WEBHOOK_FILE` names another file; set it before `--install`, which writes it into the
+   launchd agent.
+
+3. The dead-man check in the private reports repo (`.github/workflows/stale-report.yml`) should reach
+   Slack too, since it is what speaks when this machine does not. Store the same URL as an Actions
+   secret with `gh secret set ADW_SLACK_WEBHOOK -R <owner>/<reports repo>`, then add this to the step
+   that opens the stale-report issue:
+
+   ```yaml
+   env:
+     SLACK_URL: ${{ secrets.ADW_SLACK_WEBHOOK }}
+   run: |
+     printf 'url = "%s"\n' "$SLACK_URL" | curl --fail --silent --max-time 20 --config - \
+       -H 'Content-Type: application/json' --data-binary '{"text":"ADW: no weekly report in over 10 days"}'
+   ```
+
+   Keep that step's existing `env` and `run` lines; these are added to them.
+
+With no webhook file the job logs one line and carries on.
+
 ## Changing the contract
 
 One PR here. It is live in every consuming repo once its plugin updates — no staging step, no per-repo
@@ -245,8 +273,10 @@ predicts  none — <reason>
 One line per fix the PR bundles. The amount is a change against the baseline before the merge, the
 deadline is at most 49 days after it, and the metric is a full id with its version suffix, as the
 report's Metrics table prints it (`friction.denials_per_1k_calls.v1`): a rate, ratio or median from
-`scripts/adw_analyze/metrics.py`. The weekly report judges each line after its deadline (worked,
-failed, confounded or no data), and a failed fix is listed for deletion. The reports go to the
+`scripts/adw_analyze/metrics.py`. Do not predict an id the table marks `(superseded, do not predict)`.
+The metrics over intents that started in the window (`outcome.intents_finished_share.v1` and the `.v2`
+intent medians) need a deadline 28 to 35 days after the merge, and are judged 14 days past it. The weekly report judges each line after its deadline (worked,
+failed or no data, with any confounders listed beside it), and a failed fix is listed for deletion. The reports go to the
 owner's private reports repo, never to this one.
 
 ## Provenance

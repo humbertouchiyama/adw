@@ -10,7 +10,8 @@ from adw_analyze.testkit import (TmpCase, assistant, pr_node, tool_result, tool_
                                  write_subagent)
 
 UNTIL = "2026-10-29"
-HEADINGS = ["## Verdicts", "## Delete candidates", "## Metrics", "## Self-report trust", "## The loop",
+HEADINGS = ["## Verdicts", "## Delete candidates", "## Environment changes", "## Waste, ranked",
+            "## Metrics", "## Self-report trust", "## The loop",
             "## Legacy verdicts (information only)", "## Rejected predicts lines", "## NOT MEASURED", "## Critical pass"]
 KEY = "-----BEGIN PRIVATE KEY-----MIIEvQIBADANBgkqhkiG9w0BAQEFAASC"
 MARKER = "the owner said the staging password lives in the shared drive under ops"
@@ -52,7 +53,9 @@ class Fixture(TmpCase):
                                    "predicts  cost.total_usd.v1 down 10% by 2026-11-20 for commands/adw-build.md")]})
 
     def run_reader(self, *extra, **env):
-        return self.run_cli("--reports", self.reports, "--until", UNTIL, "--projects", self.projects, *extra, **env)
+        settings = os.path.join(self.tmp, "settings.json")
+        return self.run_cli("--reports", self.reports, "--until", UNTIL, "--projects", self.projects,
+                            "--settings", settings, *extra, **env)
 
     def out(self, name):
         with open(os.path.join(self.reports, UNTIL, name)) as f:
@@ -93,6 +96,31 @@ class E2E(Fixture):
         self.assertIn("record stands", verdicts)
         self.assertIn("#7 `commands/adw-init.md` §4", deletes)
         self.assertIn("critical pass: pending", self.out("issue.md"))
+
+    def test_delete_candidates_list_their_confounders(self):
+        self.write_json(os.path.join(self.reports, "2026-10-20", "metrics.json"), {"verdicts": {"7:deadbeef": {
+            "verdict": "failed", "of_record": True, "pr": 7, "metric": "outcome.fix_cycles_per_pr.v1",
+            "for_path": "commands/adw-init.md", "section": "4", "confounders": ["overlaps #8"]}}})
+        self.git("add", ".", cwd=self.reports)
+        self.git("commit", "-q", "-m", "old report", cwd=self.reports)
+        self.assertEqual(self.run_reader().returncode, 0)
+        deletes = self.out("report.md").split("## Delete candidates")[1].split("\n## ")[0]
+        self.assertIn("overlaps #8", deletes)
+        issue = self.out("issue.md").split("Delete candidates:")[1]
+        self.assertIn("(confounders: overlaps #8)", issue)
+        self.assertIn("(overlaps #8)", self.out("slack.txt"))
+        self.assertLessEqual(len(self.out("slack.txt").splitlines()), 5)
+
+    def test_waste_is_above_the_metrics(self):
+        write_session(self.projects, "-app", "w1", [
+            assistant("2026-10-20T08:00:00Z", "w", tools=[tool_use("g1", "Bash", command="./gradlew test")]),
+            tool_result("2026-10-20T08:00:30Z", "g1", "Exit code 1", is_error=True)])
+        self.assertEqual(self.run_reader().returncode, 0)
+        report = self.out("report.md")
+        self.assertLess(report.index("## Waste, ranked"), report.index("## Metrics"))
+        rows = {r["cause"]: r["events"] for r in json.loads(self.out("metrics.json"))["waste"]}
+        self.assertEqual(rows, {"tool error: Bash": 1, "gate: gate 4": 1})
+        self.assertIn("| gate: gate 4 | 1 |", report.split("## Waste, ranked")[1].split("## Metrics")[0])
 
     def test_a_contract_pr_without_predicts_is_named(self):
         prs = self.gh.data["prs"]
@@ -147,6 +175,136 @@ class E2E(Fixture):
         self.assertEqual((m["window"], m["status_window"]), (None, "no data"))
         row = next(line for line in self.out("report.md").splitlines() if "evidence.review0_with_fixreview_rate.v1" in line)
         self.assertIn("no data", row)
+
+
+class EnvironmentOnVerdicts(Fixture):
+    def test_a_changed_settings_hash_marks_the_verdicts(self):
+        self.write_json(os.path.join(self.reports, "2026-10-20", "metrics.json"),
+                        {"environment": {"cc_versions": [], "models": [], "settings_hash": "0" * 12}})
+        self.git("add", ".", cwd=self.reports)
+        self.git("commit", "-q", "-m", "old", cwd=self.reports)
+        self.write_json(os.path.join(self.tmp, "settings.json"), {"model": "opus"})
+        prs = self.gh.data["prs"]
+        prs["o/adw"][0]["body"] = "predicts  outcome.fix_cycles_per_pr.v1 down 30% by 2026-10-20 for commands/adw-build.md"
+        self.gh.set(prs=prs)
+        self.assertEqual(self.run_reader().returncode, 0)
+        [v] = json.loads(self.out("metrics.json"))["verdicts"].values()
+        self.assertIn("environment changed: settings", v["confounders"])
+
+
+class Waste(unittest.TestCase):
+    def slice(self, sessions, prs=()):
+        from adw_analyze import facts as F
+        from adw_analyze.config import Repo
+        facts = F.assemble([Repo(name="app", slug="o/app", base="develop")], {"app": sessions}, list(prs), [],
+                           until="2026-10-29T00:00:00Z")
+        return F.Slice(facts, "2026-10-01T00:00:00Z", "2026-10-29T00:00:00Z")
+
+    def session(self):
+        from collections import Counter
+        from adw_analyze.transcripts import SessionFacts
+        ts = "2026-10-05T08:00:00Z"
+        return SessionFacts(path="/p/a.jsonl", project_dir="-app", session_id="a", first_ts=ts, last_ts=ts,
+                            denials=Counter({"hook_rewrite": 2, "classifier_no_verdict": 3, "user_rejected": 1,
+                                             "hook_rewrite_collateral": 7}),
+                            tool_errors_only=Counter({"Bash": 5}), tool_errors=Counter({"Bash": 18}),
+                            compactions=[(ts, "limit"), (ts, "limit"), (ts, "idle")],
+                            gate_calls=[("gate 4", ts, 1800.0, True), ("gate 4", ts, 1800.0, True), ("gate 4", ts, 1800.0, True),
+                                        ("gate 4", ts, 1800.0, True), ("gate 4", ts, 1800.0, False),
+                                        ("gate 5", ts, 1800.0, False)])
+
+    def test_ranked_by_events(self):
+        from adw_analyze.metrics import waste
+        from adw_analyze.testkit import make_pr
+        held = make_pr(1, "[adw a] x", "2026-10-05T10:00:00Z", block="contract   abcdef1\nmerge      hold 5")
+        rows = waste(self.slice([self.session()], [held]))
+        self.assertEqual([(r["cause"], r["events"]) for r in rows], [
+            ("denial: hook_rewrite_collateral", 7), ("tool error: Bash", 5), ("gate: gate 4", 4),
+            ("denial: classifier_no_verdict", 3), ("denial: hook_rewrite", 2), ("limit compaction", 2),
+            ("auto-merge hold: 5 · GitHub", 1), ("denial: user_rejected", 1)])
+        self.assertEqual({r["cause"] for r in rows if r["owner_action"]},
+                         {"denial: hook_rewrite_collateral", "denial: classifier_no_verdict", "denial: hook_rewrite",
+                          "limit compaction"})
+        self.assertEqual({r["cause"]: r["hours"] for r in rows if r["hours"] is not None}, {"gate: gate 4": 2.5})
+
+    def test_no_events(self):
+        from adw_analyze.metrics import waste
+        self.assertEqual(waste(self.slice([])), [])
+
+
+class Environment(Fixture):
+    def settings(self, **data):
+        self.write_json(os.path.join(self.tmp, "settings.json"), data)
+
+    def environment(self):
+        with open(os.path.join(self.reports, UNTIL, "metrics.json")) as f:
+            return json.load(f)["environment"]
+
+    def section(self):
+        return self.out("report.md").split("## Environment changes")[1].split("\n## ")[0].strip()
+
+    def versioned(self):
+        write_session(self.projects, "-app", "v1", [
+            user_prompt("2026-10-20T08:00:00Z", version="2.1.10"),
+            assistant("2026-10-20T08:00:01Z", "v", model="claude-sonnet-5-5", version="2.1.9"),
+            user_prompt("2026-10-20T08:00:02Z", version="not a version"), user_prompt("2026-10-20T08:00:03Z", version=None)])
+
+    def hash_of(self, **data):
+        from adw_analyze.transcripts import settings_hash
+        self.settings(**data)
+        return settings_hash(os.path.join(self.tmp, "settings.json"))
+
+    def test_versions_models_and_hash_are_recorded(self):
+        self.versioned()
+        self.settings(model="opus")
+        self.assertEqual(self.run_reader().returncode, 0)
+        e = self.environment()
+        self.assertEqual(e["cc_versions"], ["2.1.9", "2.1.10"])
+        self.assertEqual(e["models"], ["claude-opus-5-5", "claude-sonnet-5-5"])
+        self.assertRegex(e["settings_hash"], r"^[0-9a-f]{12}$")
+
+    def test_hash_covers_only_compaction_model_and_hook_settings(self):
+        base = self.hash_of(model="opus", env={"A_TOKEN": "x"})
+        self.assertEqual(base, self.hash_of(model="opus", env={"A_TOKEN": "y"}, theme="dark", permissions={}))
+        for change in ({"autoCompactWindow": 1}, {"hooks": {"Stop": []}}, {"modelOverrides": {"a": "b"}},
+                       {"env": {"CLAUDE_AUTOCOMPACT_PCT": "1"}}, {"env": {"ANTHROPIC_MODEL": "x"}}):
+            self.assertNotEqual(base, self.hash_of(**{"model": "opus", **change}), change)
+
+    def test_missing_or_broken_settings_hash_to_null(self):
+        from adw_analyze.transcripts import settings_hash
+        path = os.path.join(self.tmp, "nope.json")
+        self.assertIsNone(settings_hash(path))
+        with open(path, "w") as f:
+            f.write("{")
+        self.assertIsNone(settings_hash(path))
+
+    def old_report(self, date, environment=None):
+        data = {"verdicts": {}}
+        if environment:
+            data["environment"] = environment
+        self.write_json(os.path.join(self.reports, date, "metrics.json"), data)
+        self.git("add", ".", cwd=self.reports)
+        self.git("commit", "-q", "-m", date, cwd=self.reports)
+
+    def test_first_run_prints_no_changes(self):
+        self.old_report("2026-10-15")   # committed before this change: no environment key
+        self.versioned()
+        self.assertEqual(self.run_reader().returncode, 0)
+        self.assertEqual(self.section(), "None.")
+
+    def test_changes_against_the_newest_report_that_has_the_key(self):
+        self.old_report("2026-10-01", {"cc_versions": ["1.0.0"], "models": [], "settings_hash": None})
+        self.old_report("2026-10-08", {"cc_versions": ["2.1.9"], "models": ["claude-opus-5-5"], "settings_hash": "0" * 12})
+        self.old_report("2026-10-15")
+        self.versioned()
+        self.settings(model="opus")
+        self.assertEqual(self.run_reader().returncode, 0)
+        text = self.section()
+        self.assertIn("2026-10-08", text)
+        self.assertIn("- Claude Code versions added: 2.1.10", text)
+        self.assertIn("- models added: claude-sonnet-5-5", text)
+        self.assertIn("- compaction, model or hook settings changed", text)
+        self.assertNotIn("1.0.0", text)
 
 
 class Leak(Fixture):
@@ -261,6 +419,99 @@ class ReportFixes(unittest.TestCase):
         mid = "friction.denials_per_1k_calls.v1"
         self.assertNotIn(mid, self.issue(mid, (2.0, 1000), (1.0, 1000)))   # 2 and 1 events
         self.assertIn(mid, self.issue(mid, (20.0, 1000), (40.0, 1000)))
+
+
+class ReadableTables(Fixture):
+    def test_below_minimum_prints_no_data_and_json_keeps_the_value(self):
+        self.assertEqual(self.run_reader().returncode, 0)
+        mid = "outcome.fix_cycles_per_pr.v1"
+        row = next(x for x in self.out("report.md").splitlines() if x.startswith(f"| `{mid}`"))
+        self.assertEqual(row, f"| `{mid}` | no data (n 1 < 20) | no data | — | 1 |")
+        e = json.loads(self.out("metrics.json"))["metrics"][mid]
+        self.assertEqual((e["window"], e["status_window"]), (0.0, "below minimum"))
+
+    def test_the_verdict_table_names_what_the_line_is_for_and_hides_small_samples(self):
+        prs = self.gh.data["prs"]
+        prs["o/adw"][0]["body"] = ("predicts  outcome.fix_cycles_per_pr.v1 down 30% by 2026-11-20 for "
+                                   "commands/adw-build.md §3.4")
+        prs["o/app"][0]["body"] = ""   # no contract sha: the PR falls on the after side by its date
+        self.gh.set(prs=prs)
+        self.assertEqual(self.run_reader().returncode, 0)
+        table = self.out("report.md").split("## Verdicts")[1].split("## Delete candidates")[0]
+        self.assertIn("| PR | for | metric |", table)
+        row = next(x for x in table.splitlines() if x.startswith("| #9 "))
+        self.assertIn("| `commands/adw-build.md` §3.4 |", row)
+        self.assertIn("no data (n 1 < 20)", row)
+        self.assertNotIn("0.00", row)
+
+
+class SlackText(Fixture):
+    def test_at_most_five_lines_ending_in_the_report_url(self):
+        self.assertEqual(self.run_reader().returncode, 0)
+        lines = self.out("slack.txt").splitlines()
+        self.assertEqual(len(lines), 5)
+        self.assertIn("Top waste: ", lines[0])
+        self.assertTrue(lines[1].startswith("Owner action: "))
+        self.assertEqual(lines[2], "Verdicts: none")
+        self.assertEqual(lines[3], "Delete candidates: none")
+        self.assertEqual(lines[4], f"https://github.com/o/adw-analysis/blob/HEAD/{UNTIL}/report.md")
+
+    def test_owner_action_verdicts_and_candidates_are_named(self):
+        from types import SimpleNamespace as N
+        from adw_analyze.report import slack_txt
+        waste = [{"cause": "tool error: Bash", "events": 9, "hours": None, "owner_action": False},
+                 {"cause": "limit compaction", "events": 2, "hours": None, "owner_action": True}]
+        preds = [N(key=str(n), pr=n, metric="outcome.fix_cycles_per_pr.v1", for_path="commands/adw-build.md",
+                   section=None) for n in range(1, 8)]
+        run = N(date=UNTIL, predictions=preds, records={}, report_url="u")
+        verdicts = {p.key: {"of_record": True, "verdict": "failed", "confounders": []} for p in preds}
+        verdicts["1"]["confounders"] = ["overlaps #8", "environment changed: models"]
+        lines = slack_txt(run, verdicts, waste).splitlines()
+        self.assertEqual(len(lines), 5)
+        self.assertEqual(lines[0], f"ADW analysis {UNTIL}. Top waste: tool error: Bash (9 events)")
+        self.assertEqual(lines[1], "Owner action: limit compaction (2 events)")
+        self.assertIn("#1 failed", lines[2])
+        self.assertIn("+4 more", lines[2])
+        self.assertIn("#1 commands/adw-build.md (overlaps #8; environment changed: models)", lines[3])
+
+    def test_no_waste_still_writes_the_message(self):
+        from types import SimpleNamespace as N
+        from adw_analyze.report import slack_txt
+        text = slack_txt(N(date=UNTIL, predictions=[], records={}, report_url="u"), {}, [])
+        self.assertEqual(text.splitlines()[:2], [f"ADW analysis {UNTIL}. Top waste: none", "Owner action: none"])
+
+    def test_scan_flags_a_webhook_url_and_not_the_report_link(self):
+        link = f"https://github.com/o/adw-analysis/blob/HEAD/{UNTIL}/report.md"
+        write_session(self.projects, "-app", "m7", [user_prompt("2026-10-21T08:00:00Z", "see " + link)])
+        self.assertEqual(self.run_reader().returncode, 0)
+        args = ("--reports", self.reports, "--projects", self.projects, "--scan", "--date", UNTIL)
+        r = self.run_cli(*args)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        with open(os.path.join(self.reports, UNTIL, "slack.txt"), "a") as f:
+            f.write("https://hooks.slack.com/" + "services/T000/B000/XXXX\n")
+        r = self.run_cli(*args)
+        self.assertEqual(r.returncode, 4)
+        self.assertRegex(r.stdout, r"slack\.txt:\d+ secret")
+
+
+class BreakdownsAndSupersededIds(Fixture):
+    def test_a_below_minimum_metric_prints_no_breakdown(self):
+        self.assertEqual(self.run_reader().returncode, 0)
+        report = self.out("report.md")
+        m = json.loads(self.out("metrics.json"))["metrics"]
+        small = [k for k, v in m.items() if v["breakdown"] and v["status_window"] == "below minimum"]
+        self.assertTrue(small)
+        for mid in small:
+            self.assertNotIn(f"- `{mid}`:", report)
+        self.assertIn("- `cost.total_usd.v1`:", report)
+
+    def test_superseded_ids_are_marked_in_the_metrics_table(self):
+        self.assertEqual(self.run_reader().returncode, 0)
+        rows = {x.split("`")[1]: x for x in self.out("report.md").splitlines() if x.startswith("| `")}
+        self.assertIn("(superseded, do not predict)", rows["owner.prompts_per_intent_median.v1"])
+        self.assertIn("(superseded, do not predict)", rows["friction.tool_errors_per_1k_calls.v1"])
+        self.assertNotIn("superseded", rows["owner.prompts_per_intent_median.v2"])
+        self.assertNotIn("superseded", rows["outcome.failed_rate.v1"])
 
 
 class MetricsJsonMeaning(Fixture):

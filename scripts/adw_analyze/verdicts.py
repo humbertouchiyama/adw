@@ -16,12 +16,14 @@ from datetime import datetime, timezone
 from typing import Callable
 
 from .config import Repo
-from .facts import Facts, Slice
-from .metrics import MetricValue, compute
+from .facts import COHORT_AGE_DAYS, Facts, Slice
+from .metrics import COHORT_IDS, REGISTRY, MetricValue, compute
 from .predicts import Prediction
-from .transcripts import ts_seconds
+from .transcripts import models_of, ts_seconds
 
 BASELINE_CAP_DAYS = 28
+SETTINGS_CHANGED = "environment changed: settings"
+BIASED = re.compile(r"v\d+ definition is biased")
 EPS = 1e-9  # rates built from small counts land exactly on the predicted amount
 DATED = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -34,6 +36,7 @@ class Verdict:
     after: MetricValue
     cause: str | None = None
     unknown_shas: set = field(default_factory=set)
+    confounders: list = field(default_factory=list)
 
 
 def iso(seconds: float) -> str:
@@ -93,14 +96,16 @@ def spans(p: Prediction, facts: Facts) -> tuple[str, str]:
     return baseline_start(p), iso(min(ts_seconds(deadline(p)), ts_seconds(facts.until)))
 
 
-def overlapping(p: Prediction, others: list[Prediction], start: str) -> Prediction | None:
+def overlapping(p: Prediction, others: list[Prediction], start: str) -> list[Prediction]:
+    """Other PRs' lines on the same metric and repo that were live in the span. One PR's own lines are one change."""
     lo, hi = ts_seconds(start), ts_seconds(deadline(p))
+    out = []
     for o in others:
-        if o.key == p.key or o.metric != p.metric or (p.repo and o.repo and p.repo != o.repo):
+        if o.pr == p.pr or o.metric != p.metric or (p.repo and o.repo and p.repo != o.repo):
             continue
         if ts_seconds(o.merged) < hi and ts_seconds(deadline(o)) > lo:
-            return o
-    return None
+            out.append(o)
+    return out
 
 
 def met(p: Prediction, b: float, a: float) -> bool | None:
@@ -116,27 +121,33 @@ def met(p: Prediction, b: float, a: float) -> bool | None:
 
 
 def judge(p: Prediction, facts: Facts, all_predictions: list[Prediction], is_after: Callable[[str, str], bool | None],
-          watch_changed: Callable[[str | None, str, str], bool]) -> Verdict:
+          watch_changed: Callable[[str | None, str, str], bool], settings_changed: bool = False) -> Verdict:
     start, end = spans(p, facts)
     common = dict(is_after=is_after, split_at=p.merged, repo=p.repo)
     after_sl = Slice(facts, p.merged, end, side=("after", p.merge_sha), **common)
     base_sl = Slice(facts, start, end, side=("before", p.merge_sha), **common)
     after, baseline = compute(p.metric, after_sl), compute(p.metric, base_sl)
     v = Verdict(key=p.key, verdict="", baseline=baseline, after=after, unknown_shas=after_sl.unknown_shas | base_sl.unknown_shas)
-    if ts_seconds(facts.until) < ts_seconds(deadline(p)):
+    name, _, version = p.metric.rpartition(".v")
+    if f"{name}.v{int(version) + 1}" in REGISTRY:
+        v.confounders.append(f"v{version} definition is biased")
+    aging = COHORT_AGE_DAYS * 86400 if p.metric in COHORT_IDS else 0   # the spans still end at the deadline
+    if ts_seconds(facts.until) < ts_seconds(deadline(p)) + aging:
         v.verdict = "too early"
         return v
     if facts.since and ts_seconds(start) < ts_seconds(facts.since):
         v.verdict, v.cause = "no data", "baseline starts before the data read"
         return v
-    other = overlapping(p, all_predictions, start)
-    if other:
-        v.verdict, v.cause = "confounded", f"overlaps #{other.pr}"
-        return v
+    # a confounder is listed beside the verdict, never instead of it: the owner decides on removal
+    v.confounders += dict.fromkeys(f"overlaps #{o.pr}" for o in overlapping(p, all_predictions, start))
     cause = watch_changed(p.repo, start, deadline(p))
     if cause:
-        v.verdict, v.cause = "confounded", cause
-        return v
+        v.confounders.append(cause)
+    seen, before = models_of(after_sl.sessions()), models_of(base_sl.sessions())
+    if seen and before and seen != before:
+        v.confounders.append("environment changed: models")
+    if settings_changed:
+        v.confounders.append(SETTINGS_CHANGED)
     if baseline.status != "ok" or after.status != "ok":
         v.verdict = "no data"
         return v
@@ -174,14 +185,19 @@ def read_records(reports_dir: str) -> dict[str, dict]:
             continue
         for key, v in (data.get("verdicts") or {}).items():
             if v.get("of_record") and key not in out:
-                out[key] = {**{k: v.get(k) for k in ("verdict", "pr", "metric", "for_path", "section", "line")}, "date": name}
+                out[key] = {**{k: v.get(k) for k in ("verdict", "pr", "metric", "for_path", "section", "line", "confounders")}, "date": name}
     return out
 
 
 def record_entry(v: Verdict, records: dict[str, dict]) -> dict:
     rec = records.get(v.key)
     if rec:
-        return {"verdict": rec["verdict"], "of_record": False, "record": rec["verdict"], "record_date": rec["date"],
+        # the record's own list stands; a later run adds only that its definition has since been replaced
+        kept = rec.get("confounders")
+        if kept is None:
+            kept = [c for c in v.confounders if c != SETTINGS_CHANGED]
+        confounders = list(dict.fromkeys(kept + [c for c in v.confounders if BIASED.fullmatch(c)]))
+        return {"confounders": confounders, "verdict": rec["verdict"], "of_record": False, "record": rec["verdict"], "record_date": rec["date"],
                 "restated": v.verdict if v.verdict != rec["verdict"] else None, "cause": v.cause}
     return {"verdict": v.verdict, "of_record": v.verdict != "too early", "record": None, "record_date": None,
-            "restated": None, "cause": v.cause}
+            "restated": None, "cause": v.cause, "confounders": v.confounders}

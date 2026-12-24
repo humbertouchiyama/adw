@@ -8,7 +8,7 @@ import re
 import statistics
 from dataclasses import dataclass, field
 
-from .facts import WAIT_CAP_H, Slice, run_h, wait_h
+from .facts import COHORT_AGE_DAYS, WAIT_CAP_H, Slice, run_h, wait_h
 from .github import ROWS, cycles
 from .pricing import family, message_cost
 from .transcripts import ts_seconds
@@ -54,12 +54,17 @@ def metric(name: str, kind: str, min_n: int, unit: str, definition: str, version
 
 
 TRANSCRIPT_GROUPS = ("cost", "owner", "friction", "time")
+TRANSCRIPT_IDS = ("outcome.intents_finished_share.v1",)   # outside those groups, and still read from transcripts
+
+
+def from_transcripts(m: Metric) -> bool:
+    return m.group in TRANSCRIPT_GROUPS or m.id in TRANSCRIPT_IDS
 
 
 def compute(metric_id: str, sl: Slice) -> MetricValue:
     m = REGISTRY[metric_id]
     ts_since = sl.facts.transcripts_since
-    if m.group in TRANSCRIPT_GROUPS and ts_since and sl.lo < ts_seconds(ts_since):
+    if from_transcripts(m) and ts_since and sl.lo < ts_seconds(ts_since):
         return MetricValue(None, 0, "no data", {})   # the slice starts before complete transcripts
     value, n, breakdown = FUNCS[metric_id](sl)
     if value is None or n == 0:
@@ -245,6 +250,9 @@ def _(sl):
 # --- auto-merge: the merge row adw-build §3.7's gate writes on independent and final PRs -----------
 
 MERGE_ROW = re.compile(r"(merged)\b|hold (\d+|call)\b")
+HOLD_CONDITIONS = (("0", "gate error"), ("1", "flag"), ("2", "base"), ("3", "verified head"), ("4", "paths"),
+                   ("5", "GitHub"), ("6", "base trial"), ("7", "walk"), ("8", "screenshots"),
+                   ("9", "no Smoke or Screens"), ("10", "design sign-off"), ("call", "merge call"))
 AUTO_LABEL = "adw:auto-merged"
 FALSE_PASS_DAYS = 7
 
@@ -398,6 +406,12 @@ def _(sl):
     return per_1k(sl, "tool_errors")
 
 
+@metric("friction.tool_errors_per_1k_calls", "rate", 1000, "per1k",
+        "tool errors that are not permission denials per 1,000 tool calls, by tool", version=2)
+def _(sl):
+    return per_1k(sl, "tool_errors_only")
+
+
 def compactions(kind):
     def fn(sl):
         ms = mains(sl)
@@ -439,7 +453,7 @@ def _(sl):
 def gate_hours(sl):
     bd = {}
     for s in sl.sessions():
-        for g, _, sec in s.gate_calls:
+        for g, _, sec, _ in s.gate_calls:
             bd[g] = bd.get(g, 0.0) + sec / 3600
     return bd
 
@@ -454,6 +468,75 @@ def _(sl):
 def _(sl):
     merged = sl.prs("merged")
     return ratio(sum(gate_hours(sl).values()), len(merged)), len(merged), {}
+
+
+# --- intents, cohort by start ------------------------------------------------------------------------
+
+COHORT = (f"intents that started in the window, have a main session and are at least {COHORT_AGE_DAYS} days old; "
+          f"finished = a PR merged to the base within {COHORT_AGE_DAYS} days")
+
+
+# these wait for their intents to age, so a verdict on them comes later (verdicts.judge, predicts.check)
+COHORT_IDS = ("owner.wait_hours_per_intent_median.v2", "owner.prompts_per_intent_median.v2",
+              "time.intent_lead_hours_median.v2", "cost.usd_per_intent_median.v2", "outcome.intents_finished_share.v1")
+
+
+def cohort_median(value):
+    def fn(sl):
+        xs = [value(sl, i) for i in sl.cohort()]
+        return median(xs), len(xs), {}
+    return fn
+
+
+def lead_so_far(sl, i) -> float:
+    done = i.finished(sl.facts.base_of(i.repo))
+    return (ts_seconds(done) - ts_seconds(i.start)) / 3600 if done else COHORT_AGE_DAYS * 24.0
+
+
+for _name, _unit, _what, _value in (
+        ("owner.wait_hours_per_intent_median", "hours", f"owner wait, each gap capped at {WAIT_CAP_H:g} h, dispatched lines left out",
+         lambda sl, i: i.owner_wait_h_v2),
+        ("owner.prompts_per_intent_median", "count", "human prompts, dispatched lines left out", lambda sl, i: i.owner_prompts),
+        ("time.intent_lead_hours_median", "hours", "start to finish, an unfinished intent at the age limit", lead_so_far),
+        ("cost.usd_per_intent_median", "usd", "$", lambda sl, i: i.cost)):
+    metric(_name, "median", 8, _unit, f"median {_what}, over {COHORT}", version=2)(cohort_median(_value))
+
+
+@metric("outcome.intents_finished_share", "rate", 8, "ratio", f"finished intents / {COHORT}; an intent exists only once it opened a PR; no_session counts those left out")
+def _(sl):
+    its = sl.cohort()
+    done = sum(1 for i in its if i.finished(sl.facts.base_of(i.repo)))
+    return ratio(done, len(its)), len(its), {"no_session": len(sl.without_session())}
+
+
+# --- waste, ranked: what a fix could remove -------------------------------------------------------------
+
+def waste(sl) -> list[dict]:
+    """One row per cause with events, most events first. hours only where the time is measured;
+    owner_action where the fix is on the owner's machine or settings, not in a PR."""
+    events, hours, owner = {}, {}, set()
+
+    def add(cause, n, owner_action=False):
+        if n:
+            events[cause] = events.get(cause, 0) + n
+            if owner_action:
+                owner.add(cause)
+
+    for s in sl.sessions():
+        for source, n in s.denials.items():
+            add(f"denial: {source}", n, source.startswith("hook_rewrite") or source == "classifier_no_verdict")
+        for tool, n in s.tool_errors_only.items():
+            add(f"tool error: {tool}", n)
+        if s.is_main:
+            add("limit compaction", sum(1 for _, k in s.compactions if k == "limit"), True)
+        for gate, _, sec, failed in s.gate_calls:
+            add(f"gate: {gate}", int(failed))   # the events are failed runs; the hours are all runs
+            hours[f"gate: {gate}"] = hours.get(f"gate: {gate}", 0.0) + sec / 3600
+    names = dict(HOLD_CONDITIONS)
+    for n, count in holds(sl).items():
+        add(f"auto-merge hold: {n} · {names.get(n, 'other')}", count)
+    return [{"cause": c, "events": n, "hours": hours.get(c), "owner_action": c in owner}
+            for c, n in sorted(events.items(), key=lambda x: (-x[1], x[0]))]
 
 
 # --- design §8 and §9 inputs -----------------------------------------------------------------------

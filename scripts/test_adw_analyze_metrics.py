@@ -61,7 +61,7 @@ def fixture():
         session("m1", out=1_000_000, first="2026-10-05T08:00:00Z", last="2026-10-06T12:00:00Z",
                 prompts=[("2026-10-05T09:00:00Z", "2026-10-05T08:30:00Z"), ("2026-10-05T20:00:00Z", "2026-10-05T00:00:00Z")],
                 captures={"alpha": 25}, compactions=[("2026-10-05T11:00:00Z", "limit"), ("2026-10-05T12:00:00Z", "idle")],
-                tool_calls={"Bash": 600}, denials={"auto_mode_classifier": 3}, gates=[("gate 4", "2026-10-05T10:00:00Z", 3600.0)]),
+                tool_calls={"Bash": 600}, denials={"auto_mode_classifier": 3}, gates=[("gate 4", "2026-10-05T10:00:00Z", 3600.0, False)]),
         session("m1", agent="s1", model="claude-sonnet-5-5", out=600_000, peak=300_000, tool_calls={"Bash": 400}),
         session("m2", out=150_000, first="2026-10-07T08:00:00Z", last="2026-10-07T09:00:00Z",
                 prompts=[("2026-10-07T08:10:00Z", "2026-10-07T08:05:00Z")], captures={"beta": 30}),
@@ -70,6 +70,74 @@ def fixture():
     ]
     sessions[1].first_ts = sessions[1].last_ts = "2026-10-05T10:00:00Z"
     return F.assemble([APP, ADW], {"app": sessions}, prs, open_prs, until=END)
+
+
+class ToolErrorsV2(unittest.TestCase):
+    def test_v2_counts_errors_that_are_not_denials(self):
+        facts = fixture()
+        m1 = facts.sessions[0]
+        m1.tool_errors = collections.Counter({"Bash": 4})
+        m1.tool_errors_only = collections.Counter({"Bash": 1})
+        sl = F.Slice(facts, START, END)
+        self.assertAlmostEqual(compute("friction.tool_errors_per_1k_calls.v1", sl).value, 4.0)
+        self.assertAlmostEqual(compute("friction.tool_errors_per_1k_calls.v2", sl).value, 1.0)
+
+
+class IntentsV2(unittest.TestCase):
+    """Cohort by start, over a 28-day window ending 10-29: intents that started by 10-15 are old enough."""
+
+    def facts(self):
+        def intent_prs(n, slug, merged, base="develop"):
+            return pr(n, f"[adw {slug}] x", "2026-10-02T10:00:00Z", merged, state="MERGED" if merged else "OPEN", base=base)
+
+        def main(sid, slug, start, out, prompts=(), dispatched=()):
+            s = session(sid, first=start, last=start, out=out, captures={slug: 25},
+                        prompts=[(t, "2026-10-02T07:00:00Z") for t in (*prompts, *dispatched)])
+            s.dispatched_prompts = [(t, "2026-10-02T07:00:00Z") for t in dispatched]
+            return s
+
+        prs = [intent_prs(1, "done", "2026-10-03T08:00:00Z"), intent_prs(2, "stuck", None),
+               intent_prs(3, "late", "2026-10-20T08:00:00Z"), intent_prs(4, "side", "2026-10-03T08:00:00Z", base="adw/side"),
+               intent_prs(5, "nomain", "2026-10-03T08:00:00Z"), intent_prs(6, "young", "2026-10-21T08:00:00Z")]
+        sessions = [main("a", "done", "2026-10-02T08:00:00Z", 100_000, prompts=["2026-10-02T08:00:00Z"],
+                         dispatched=["2026-10-02T09:00:00Z"]),
+                    main("b", "stuck", "2026-10-02T08:00:00Z", 200_000, prompts=["2026-10-02T08:00:00Z"] * 3),
+                    main("c", "late", "2026-10-02T08:00:00Z", 300_000),
+                    main("d", "side", "2026-10-02T08:00:00Z", 400_000),
+                    main("f", "young", "2026-10-20T08:00:00Z", 500_000)]
+        return F.assemble([APP, ADW], {"app": sessions}, prs, [], until=END)
+
+    def v(self, mid):
+        return compute(mid, F.Slice(self.facts(), START, END))
+
+    def test_cohort_is_by_start_aged_and_has_a_main_session(self):
+        cohort = F.Slice(self.facts(), START, END).cohort()
+        self.assertEqual(sorted(i.slug for i in cohort), ["done", "late", "side", "stuck"])
+
+    def test_finished_share_and_the_excluded_are_counted(self):
+        r = self.v("outcome.intents_finished_share.v1")
+        self.assertEqual((r.value, r.n, r.breakdown), (0.25, 4, {"no_session": 1}))
+
+    def test_an_unfinished_intent_counts_as_the_age_limit(self):
+        r = self.v("time.intent_lead_hours_median.v2")
+        self.assertEqual((r.value, r.n), (14 * 24, 4))   # done 24 h; late, side and stuck 336 h
+
+    def test_the_other_medians_use_the_value_so_far(self):
+        self.assertEqual(self.v("cost.usd_per_intent_median.v2").n, 4)
+        self.assertAlmostEqual(self.v("cost.usd_per_intent_median.v2").value, 5.0)   # $2 $4 $6 $8
+        self.assertEqual(self.v("owner.prompts_per_intent_median.v2").value, 0.5)    # 1 3 0 0, the dispatched one left out
+        self.assertEqual(self.v("owner.wait_hours_per_intent_median.v2").n, 4)
+
+    def test_dispatched_prompts_are_not_waited_on(self):
+        done = next(i for i in F.Slice(self.facts(), START, END).cohort() if i.slug == "done")
+        self.assertEqual((done.owner_prompts, done.prompts), (1, 2))
+        self.assertAlmostEqual(done.owner_wait_h_v2, 1.0)
+
+    def test_a_slice_before_complete_transcripts_is_no_data(self):
+        facts = self.facts()
+        facts.transcripts_since = "2026-10-02T00:00:00Z"
+        r = compute("outcome.intents_finished_share.v1", F.Slice(facts, START, END))
+        self.assertEqual(r.status, "no data")
 
 
 class Values(unittest.TestCase):
@@ -118,7 +186,7 @@ class Values(unittest.TestCase):
     def test_only_rates_ratios_medians_predictable(self):
         for m in REGISTRY.values():
             self.assertEqual(m.predictable, m.kind in ("rate", "ratio", "median"), m.id)
-            self.assertTrue(m.id.endswith(".v1"), m.id)
+            self.assertRegex(m.id, r"\.v[12]$")
 
     def test_progress_buckets(self):
         self.assertEqual(self.v("design.progress_fired.v1").value, 1)

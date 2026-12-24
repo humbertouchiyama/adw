@@ -1,9 +1,11 @@
 """Tests for adw-analyze-weekly.sh against scratch repos and fake gh, claude, launchctl and reader.
 Run: cd scripts && python3 -m unittest -v test_adw_analyze_weekly"""
+import json
 import os
 import shutil
 import stat
 import subprocess
+import sys
 import unittest
 from datetime import datetime, timezone
 
@@ -14,6 +16,8 @@ WRAPPER = os.path.join(HERE, "adw-analyze-weekly.sh")
 PROMPT = os.path.join(os.path.dirname(HERE), ".claude", "skills", "adw-analyze", "critical-pass.md")
 
 FAKE_READER = r'''#!/bin/bash
+# the wrapper's own inline Python is real; only the reader is faked
+[ "$1" = "-c" ] && exec "$REAL_PYTHON" "$@"
 echo "python3 $*" >> "$STUB_LOG"
 reports=""; prev=""
 for a in "$@"; do [ "$prev" = "--reports" ] && reports="$a"; prev="$a"; done
@@ -39,6 +43,7 @@ mkdir -p "$d"
 printf '# ADW analysis\n\n## Critical pass\n\ncritical pass: pending\n' > "$d/report.md"
 printf 'Verdicts: none\n\ncritical pass: pending\nleak scan: pending\n' > "$d/issue.md"
 echo '{"schema": 1}' > "$d/metrics.json"
+printf 'line "one" \\ é\nhttps://example.invalid/report.md\n' > "$d/slack.txt"
 echo "$d"
 '''
 FAKE_CLAUDE = r'''#!/bin/bash
@@ -51,6 +56,15 @@ for a in "$@"; do case "$a" in "Edit("*) out="${a#Edit(}"; out="${out%)}";; esac
 [ -n "${FAKE_CLAUDE_SILENT:-}" ] && exit 1
 printf -- '- `cost.total_usd.v1` moved +40%%: fewer intents, not a regression.\n' > "$out"
 '''
+# never the real curl: records its arguments, its stdin (the config) and the body it was given
+FAKE_CURL = r'''#!/bin/bash
+echo "curl $*" >> "$STUB_LOG"
+printf '%s\n' "$*" >> "$STUB_LOG.curl-args"
+cat >> "$STUB_LOG.curl-config"
+prev=""
+for a in "$@"; do [ "$prev" = "--data-binary" ] && printf '%s\n' "$a" >> "$STUB_LOG.curl-bodies"; prev="$a"; done
+exit "${FAKE_CURL_EXIT:-0}"
+'''
 FAKE_LAUNCHCTL = '#!/bin/bash\necho "launchctl $*" >> "$STUB_LOG"\n'
 
 
@@ -59,7 +73,7 @@ class Weekly(TmpCase):
         super().setUp()
         self.date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         self.stubs = self.mkdir("stubs")
-        for name, body in (("python3", FAKE_READER), ("claude", FAKE_CLAUDE), ("launchctl", FAKE_LAUNCHCTL)):
+        for name, body in (("python3", FAKE_READER), ("claude", FAKE_CLAUDE), ("launchctl", FAKE_LAUNCHCTL), ("curl", FAKE_CURL)):
             p = os.path.join(self.stubs, name)
             with open(p, "w") as f:
                 f.write(body)
@@ -90,6 +104,7 @@ class Weekly(TmpCase):
         e = {**os.environ, **self.gh.env(), "HOME": self.home, "STUB_LOG": os.path.join(self.tmp, "stub.log"),
              "ADW_ANALYSIS_DIR": self.reports, "ADW_REPO": self.adw, "ADW_WEEKLY_WORKTREE": os.path.join(self.tmp, "adw weekly"),
              "ADW_WEEKLY_PATH": f"{self.stubs}:{self.gh.bin}:/usr/bin:/bin", "ADW_ANALYSIS_SLUG": "o/adw-analysis",
+             "REAL_PYTHON": sys.executable, "ADW_SLACK_WEBHOOK_FILE": os.path.join(self.tmp, "slack hook"),
              "FAKE_TDIR": os.path.join(self.tmp, "projects dir", "-app"),
              "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
         e.pop("ADW_WEEKLY_REEXEC", None)
@@ -270,6 +285,64 @@ class Weekly(TmpCase):
         local = subprocess.run(["git", "-C", self.reports, "log", "--format=%s"], capture_output=True, text=True).stdout
         self.assertEqual(local.split(), ["init"])
 
+    HOOK = "https://hooks.slack.com/" + "services/T000/B000/SECRETPART"
+
+    def hook(self, url=HOOK):
+        with open(os.path.join(self.tmp, "slack hook"), "w") as f:
+            f.write(url + "\n")
+
+    def curl_log(self, kind):
+        path = os.path.join(self.tmp, "stub.log.curl-" + kind)
+        if not os.path.exists(path):
+            return ""
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+
+    def posted(self):
+        return [json.loads(x)["text"] for x in self.curl_log("bodies").splitlines()]
+
+    def test_the_message_is_posted_byte_for_byte_after_the_push(self):
+        self.hook()
+        r = self.run_wrapper()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        with open(os.path.join(self.reports, self.date, "slack.txt"), encoding="utf-8") as f:
+            self.assertEqual(self.posted(), [f.read()])
+        args = self.curl_log("args")
+        self.assertNotIn("SECRETPART", args + r.stdout + r.stderr + self.stub_log())
+        for flag in ("--fail", "--silent", "--max-time 20", "--config -"):
+            self.assertIn(flag, args)
+        self.assertEqual(self.curl_log("config"), f'url = "{self.HOOK}"\n')
+
+    def test_a_failed_post_does_not_fail_the_run(self):
+        self.hook()
+        r = self.run_wrapper(FAKE_CURL_EXIT="22")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("slack: post failed", r.stdout)
+        self.assertEqual(self.pushed(), f"report {self.date}")
+        self.assertEqual(self.issues(), [f"ADW analysis {self.date}"])
+
+    def test_no_webhook_file_logs_one_line_and_succeeds(self):
+        r = self.run_wrapper()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.stdout.count("slack:"), 1)
+        self.assertEqual(self.curl_log("args"), "")
+
+    def test_a_dry_run_posts_nothing(self):
+        self.hook()
+        self.assertEqual(self.run_wrapper("--dry-run").returncode, 0)
+        self.assertEqual(self.curl_log("args"), "")
+
+    def test_a_failed_run_posts_date_and_step_only(self):
+        self.hook()
+        r = self.run_wrapper(FAKE_READER_EXIT="1")
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(self.posted(), [f"ADW analysis {self.date} failed at reader"])
+
+    def test_a_failed_failure_post_keeps_the_exit_code(self):
+        self.hook()
+        r = self.run_wrapper(FAKE_READER_EXIT="3", FAKE_CURL_EXIT="28")
+        self.assertEqual(r.returncode, 3)
+
     @unittest.skipUnless(shutil.which("plutil"), "the launchd plist is checked with plutil, which only macOS has")
     def test_install_and_uninstall(self):
         r = self.run_wrapper("--install")
@@ -278,6 +351,7 @@ class Weekly(TmpCase):
         with open(plist) as f:
             text = f.read()
         self.assertIn("<key>Weekday</key>\n\t\t<integer>1</integer>", text)
+        self.assertIn("<key>ADW_SLACK_WEBHOOK_FILE</key>\n\t\t<string>" + os.path.join(self.tmp, "slack hook"), text)
         self.assertIn(os.path.join(self.tmp, "adw weekly", "scripts", "adw-analyze-weekly.sh"), text)
         self.assertEqual(subprocess.run(["plutil", "-lint", plist], capture_output=True).returncode, 0)
         r = self.run_wrapper("--uninstall")

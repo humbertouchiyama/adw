@@ -85,6 +85,17 @@ class Parse(TmpCase):
         self.assertEqual(s.human_prompts, [("2026-10-01T10:05:00Z", "2026-10-01T10:00:00Z")])
         self.assertEqual(s.interrupts, ["2026-10-01T10:07:00Z"])
 
+    def test_dispatch_typed_lines_are_marked(self):
+        import importlib.util, os
+        spec = importlib.util.spec_from_file_location("d", os.path.join(os.path.dirname(os.path.abspath(__file__)), "adw-dispatch.py"))
+        dispatch = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(dispatch)
+        s = self.session([user_prompt("2026-10-01T10:00:00Z", "Read /tmp/x/brief.md in full, then execute it."),
+                          user_prompt("2026-10-01T10:01:00Z", dispatch.REPLY_MARK + "done"),
+                          user_prompt("2026-10-01T10:02:00Z", "please read the file in full, then execute it.")])
+        self.assertEqual(len(s.human_prompts), 3)    # v1 keeps counting them
+        self.assertEqual([t for t, _ in s.dispatched_prompts], ["2026-10-01T10:00:00Z", "2026-10-01T10:01:00Z"])
+
     def test_denial_sources(self):
         msgs = ["The user doesn't want to proceed with this tool use.",
                 "Permission for this action has been denied by the Claude Code auto mode classifier.",
@@ -101,6 +112,46 @@ class Parse(TmpCase):
                                            "builtin_safety": 1, "hook_block": 1, "permissionDecision:config": 1})
         self.assertEqual(s.tool_errors["Bash"], 5)
         self.assertEqual(sum(s.tool_calls.values()), 5)
+
+    def test_hook_rewrite_denials_are_split_from_no_verdict(self):
+        lead = "The server-side auto mode classifier gave no verdict for Bash: "
+        msgs = [lead + "a hook changed this call's input after the model wrote it, so the review was of different input.",
+                lead + "another call in this response was changed by a hook after auto mode reviewed it.",
+                lead + "another call in this response was changed after auto mode reviewed it, or could not be confirmed unchanged.",
+                lead + "the request failed."]
+        recs = []
+        for i, m in enumerate(msgs):
+            recs.append(assistant(f"2026-10-01T10:00:0{i}Z", f"m{i}", tools=[tool_use(f"t{i}", "Bash", command="x")]))
+            recs.append(tool_result(f"2026-10-01T10:00:0{i}Z", f"t{i}", m, is_error=True))
+        s = self.session(recs)
+        self.assertEqual(dict(s.denials), {"hook_rewrite": 1, "hook_rewrite_collateral": 2, "classifier_no_verdict": 1})
+        self.assertEqual(dict(s.tool_errors_only), {})
+
+    def test_denials_are_not_tool_errors_in_v2(self):
+        s = self.session([
+            assistant("2026-10-01T10:00:00Z", "m1", tools=[tool_use("t1", "Bash", command="x"),
+                      tool_use("t2", "Edit"), tool_use("t3", "Read")]),
+            tool_result("2026-10-01T10:00:01Z", "t1", "The user doesn't want to proceed", is_error=True),
+            tool_result("2026-10-01T10:00:02Z", "t2", "no marker", is_error=True,
+                        permissionDecision={"decision": "reject", "source": "config"}),
+            tool_result("2026-10-01T10:00:03Z", "t3", "boom", is_error=True)])
+        self.assertEqual(dict(s.tool_errors_only), {"Read": 1})
+        self.assertEqual(sum(s.tool_errors.values()), 3)
+
+    def test_new_record_types_are_known(self):
+        names = ("call-started", "session-owner", "data-flow-records", "data-flow-incomplete", "api-request-route",
+                 "derived-from", "frame-link", "continued-in")
+        self.assertEqual(dict(self.session([{"type": n} for n in names]).unknown_types), {})
+
+    def test_an_unknown_type_with_usage_is_marked(self):
+        s = self.session([{"type": "new-turn", "message": {}}, {"type": "new-bill", "usage": {}}, {"type": "new-note"}])
+        self.assertEqual(dict(s.unknown_types), {"new-turn-with-usage": 1, "new-bill-with-usage": 1, "new-note": 1})
+
+    def test_records_with_missing_fields_are_counted_not_crashed_on(self):
+        s = self.session([{"type": "assistant", "timestamp": "2026-10-01T10:00:00Z"},
+                          {"type": "user", "timestamp": "2026-10-01T10:00:01Z"},
+                          {"type": "user", "timestamp": "2026-10-01T10:00:02Z", "permissionDecision": None, "message": None}])
+        self.assertEqual(len(s.turn_ts), 3)
 
     def test_permission_decision_and_marker_count_once(self):
         s = self.session([
@@ -126,8 +177,16 @@ class Parse(TmpCase):
             tool_result("2026-10-01T10:01:30Z", "t1", "BUILD SUCCESSFUL"),
             assistant("2026-10-01T10:02:00Z", "m2", tools=[tool_use("t2", "Bash", command="./gradlew allTests", run_in_background=True)]),
             tool_result("2026-10-01T10:02:01Z", "t2", "started")])
-        self.assertEqual(s.gate_calls, [("gate 4", "2026-10-01T10:00:00Z", 90.0)])
+        self.assertEqual(s.gate_calls, [("gate 4", "2026-10-01T10:00:00Z", 90.0, False)])
         self.assertEqual(s.background_gate_calls, 1)
+
+    def test_a_failed_gate_run_is_marked_and_a_denied_one_is_not(self):
+        s = self.session([
+            assistant("2026-10-01T10:00:00Z", "m1", tools=[tool_use("t1", "Bash", command="./gradlew allTests"),
+                      tool_use("t2", "Bash", command="./gradlew allTests")]),
+            tool_result("2026-10-01T10:00:10Z", "t1", "Exit code 1", is_error=True),
+            tool_result("2026-10-01T10:00:20Z", "t2", "The user doesn't want to proceed", is_error=True)])
+        self.assertEqual([failed for *_, failed in s.gate_calls], [True, False])
 
     def test_bad_lines(self):
         s = self.session([user_prompt("2026-10-01T10:00:00Z"), assistant("2026-10-01T10:00:01Z", "m1"),

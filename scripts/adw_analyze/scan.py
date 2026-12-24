@@ -20,7 +20,11 @@ SECRETS = [re.compile(p) for p in (
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----", r'"private_key"\s*:', r"AKIA[0-9A-Z]{16}", r"gh[pousr]_[A-Za-z0-9]{36,}",
     r"github_pat_[A-Za-z0-9_]{40,}", r"AIza[0-9A-Za-z_-]{35}", r"xox[abprs]-[A-Za-z0-9-]{10,}",
     r"sk-ant-[A-Za-z0-9_-]{20,}", r"sk-[A-Za-z0-9]{32,}", r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}",
+    r"hooks\.slack(?:-gov)?\.com/services/",
 )]
+# slack.txt's own link line: the reader builds it from the reports remote, and a session that printed an
+# older report's link would otherwise match it and drop the whole report.
+REPORT_LINK = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/blob/HEAD/\d{4}-\d{2}-\d{2}/report\.md")
 PREDICTS = re.compile(r"\bpredicts\s")
 ANALYZER = ("adw-analyze.py", '"/adw-analyze')
 
@@ -71,6 +75,8 @@ def scan(out_dir: str, transcript_paths_: list[str]) -> list[Hit]:
             for i, line in enumerate(f, 1):
                 if any(rx.search(line) for rx in SECRETS):
                     hits.append(Hit(name, i, "secret"))
+                if name == "slack.txt" and REPORT_LINK.fullmatch(line.strip()):
+                    continue
                 t = norm(line)
                 for j in range(0, len(t) - WINDOW + 1):
                     index.setdefault(t[j:j + WINDOW], (name, i))

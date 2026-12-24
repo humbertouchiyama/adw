@@ -3,6 +3,10 @@
 Status: design, approved by the owner on 2026-10-27 after one critical review; §5.6 decided
 2026-10-28. Date: 2026-10-27.
 
+*Added 2026-12-24:* `2026-12-24-adw-loop-proposes-design.md` replaces §5.3's **confounded** verdict
+(a verdict is now worked or failed with its confounders listed) and adds a Slack message after the
+push of §5.5.
+
 ## 1. Problem
 
 The owner improves the ADW contract from periodic run analyses. Three read-only recon passes

@@ -43,8 +43,8 @@ class Base(TmpCase):
         return out
 
     def prediction(self, direction="down", amount=30.0, unit="pct", by=BY, key="12:aaaa", metric="outcome.fix_cycles_per_pr.v1",
-                   merged=MERGE, repo=None):
-        return Prediction(pr=12, key=key, line="predicts  …", metric=metric, direction=direction, amount=amount, unit=unit,
+                   merged=MERGE, repo=None, pr=12):
+        return Prediction(pr=pr, key=key, line="predicts  …", metric=metric, direction=direction, amount=amount, unit=unit,
                           by=by, for_path="commands/adw-build.md", section=None, repo=repo, merged=merged,
                           merge_sha=self.sha["B"])
 
@@ -109,16 +109,39 @@ class Judge(Base):
         self.assertEqual(self.judge(self.prediction(), prs).verdict, "no data")
 
     def test_confounded_by_overlap(self):
-        other = self.prediction(key="13:bbbb", merged="2026-10-20T00:00:00Z", by="2026-11-05")
+        other = self.prediction(key="13:bbbb", pr=13, merged="2026-10-20T00:00:00Z", by="2026-11-05")
         v = self.judge(self.prediction(), self.sample(), others=[other])
-        self.assertEqual(v.verdict, "confounded")
-        self.assertEqual(v.cause, "overlaps #12")
-        other_metric = self.prediction(key="13:cccc", metric="outcome.ever_blocked_rate.v1")
-        self.assertEqual(self.judge(self.prediction(), self.sample(), others=[other_metric]).verdict, "worked")
+        self.assertEqual((v.verdict, v.confounders), ("worked", ["overlaps #13"]))
+        self.assertEqual(self.judge(self.prediction(amount=50.0), self.sample(), others=[other]).verdict, "failed")
+        other_metric = self.prediction(key="13:cccc", pr=13, metric="outcome.ever_blocked_rate.v1")
+        v = self.judge(self.prediction(), self.sample(), others=[other_metric])
+        self.assertEqual((v.verdict, v.confounders), ("worked", []))
+
+    def test_lines_of_one_pr_do_not_confound(self):
+        other = self.prediction(key="12:bbbb")
+        v = self.judge(self.prediction(), self.sample(), others=[other])
+        self.assertEqual((v.verdict, v.confounders), ("worked", []))
 
     def test_confounded_by_watch_path(self):
-        v = self.judge(self.prediction(), self.sample(), watch=lambda repo, start, end: "watch path changed in app")
-        self.assertEqual((v.verdict, v.cause), ("confounded", "watch path changed in app"))
+        watch = lambda repo, start, end: "watch path changed in app"  # noqa: E731
+        v = self.judge(self.prediction(amount=50.0), self.sample(), watch=watch)
+        self.assertEqual((v.verdict, v.confounders), ("failed", ["watch path changed in app"]))
+        self.assertEqual(V.record_entry(v, {})["confounders"], ["watch path changed in app"])
+
+    def test_every_confounder_is_listed(self):
+        others = [self.prediction(key=f"{n}:bbbb", pr=n) for n in (13, 14)]
+        v = self.judge(self.prediction(), self.sample(), others=others, watch=lambda *a: "watch path changed in app")
+        self.assertEqual(v.confounders, ["overlaps #13", "overlaps #14", "watch path changed in app"])
+
+    def test_an_old_record_has_no_confounders(self):
+        old = {"12:aaaa": {"verdict": "confounded", "date": "2026-11-02"}}
+        e = V.record_entry(self.judge(self.prediction(), self.sample()), old)
+        self.assertEqual((e["verdict"], e["confounders"], e["restated"]), ("confounded", [], "worked"))
+
+    def test_a_verdict_on_a_replaced_id_is_marked_biased(self):
+        p = self.prediction(metric="owner.prompts_per_intent_median.v1")
+        self.assertIn("v1 definition is biased", self.judge(p, self.sample()).confounders)
+        self.assertNotIn("v1 definition is biased", self.judge(self.prediction(), self.sample()).confounders)
 
     def test_met_exactly_is_worked(self):
         prs = self.prs(5, self.sha["A"], 1, "10-01") + self.prs(15, self.sha["A"], 0, "10-01")
@@ -134,6 +157,51 @@ class Judge(Base):
 
     def test_baseline_start(self):
         self.assertEqual(V.baseline_start(self.prediction()), "2026-09-19T00:00:00Z")
+
+
+class Cohort(Base):
+    MID = "outcome.intents_finished_share.v1"
+
+    def test_too_early_until_the_cohort_has_aged_past_the_deadline(self):
+        p = self.prediction(metric=self.MID)
+        self.assertEqual(self.judge(p, self.sample(), until="2026-11-13T00:00:00Z").verdict, "too early")
+        self.assertNotEqual(self.judge(p, self.sample(), until="2026-11-14T00:00:00Z").verdict, "too early")
+        self.assertEqual(self.judge(self.prediction(), self.sample(), until="2026-11-01T00:00:00Z").verdict, "worked")
+
+    def test_the_after_span_still_ends_at_the_deadline(self):
+        p = self.prediction(metric=self.MID)
+        self.assertEqual(V.spans(p, self.facts(self.sample(), until="2026-11-20T00:00:00Z"))[1], "2026-10-31T00:00:00Z")
+
+
+class Environment(Base):
+    def facts_with(self, before, after):
+        from adw_analyze.pricing import Usage
+        from adw_analyze.transcripts import SessionFacts
+        sessions = []
+        for i, (ts, model) in enumerate([(day("10-01"), m) for m in before] + [(day("10-20"), m) for m in after]):
+            s = SessionFacts(path=f"/p/{i}.jsonl", project_dir="-app", session_id=str(i), first_ts=ts, last_ts=ts)
+            s.usage = {"m": Usage(model=model, ts=ts)}
+            sessions.append(s)
+        return F.assemble([APP, ADW], {"app": sessions}, self.sample(), [], until="2026-11-01T00:00:00Z")
+
+    def confounders(self, before, after, **kw):
+        p = self.prediction()
+        return V.judge(p, self.facts_with(before, after), [p], self.is_after, NEVER, **kw).confounders
+
+    def test_models_that_differ_between_the_spans(self):
+        self.assertEqual(self.confounders(["claude-opus-5-5"], ["claude-sonnet-5-5"]), ["environment changed: models"])
+        self.assertEqual(self.confounders(["claude-opus-5-5"], ["claude-opus-5-5"]), [])
+        self.assertEqual(self.confounders([], ["claude-opus-5-5"]), [])   # nothing to compare with
+
+    def test_a_settings_hash_that_differs_from_the_previous_report(self):
+        self.assertEqual(self.confounders([], [], settings_changed=True), ["environment changed: settings"])
+
+    def test_a_record_keeps_its_confounders_and_gains_only_the_bias_mark(self):
+        v = V.Verdict("k", "worked", None, None, confounders=["v1 definition is biased", "environment changed: settings"])
+        rec = {"verdict": "failed", "date": "2026-11-02", "confounders": ["overlaps #8"]}
+        self.assertEqual(V.record_entry(v, {"k": rec})["confounders"], ["overlaps #8", "v1 definition is biased"])
+        del rec["confounders"]
+        self.assertEqual(V.record_entry(v, {"k": rec})["confounders"], ["v1 definition is biased"])
 
 
 class Records(Base):

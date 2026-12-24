@@ -19,6 +19,7 @@ matches nothing and reads like "none fired".
 from __future__ import annotations
 
 import collections
+import hashlib
 import json
 import os
 import re
@@ -32,7 +33,8 @@ KNOWN_TYPES = {
     "api-request-shape", "bridge-session", "last-prompt", "atis-latch", "mode", "permission-mode", "ai-title",
     "custom-title", "agent-name", "agent-color", "pr-link", "file-history-snapshot", "file-history-delta",
     "history-suppression", "relocated", "worktree-state", "tools-used", "cost-state", "summary", "progress",
-    "fork-context-ref", "artifact-autoreact-ledger", "artifact-comment-monitor",
+    "fork-context-ref", "artifact-autoreact-ledger", "artifact-comment-monitor", "call-started", "session-owner",
+    "data-flow-records", "data-flow-incomplete", "api-request-route", "derived-from", "frame-link", "continued-in",
 }
 CAPTURES = [
     re.compile(r"\.claude/worktrees/([A-Za-z0-9._+-]+)"),
@@ -43,9 +45,14 @@ CAPTURES = [
 DENIALS = [
     ("doesn't want to proceed", "user_rejected"),
     ("denied by the Claude Code auto mode", "auto_mode_classifier"),
+    # the two hook causes also say "no verdict", so they come first
+    ("a hook changed this call's input", "hook_rewrite"),
+    ("another call in this response was changed", "hook_rewrite_collateral"),   # with or without "by a hook"
     ("classifier gave no verdict", "classifier_no_verdict"),
     ("built-in Claude Code safety", "builtin_safety"),
 ]
+# What scripts/adw-dispatch.py types into a pane: a child's report line (its REPLY_MARK) and the launch prompt.
+DISPATCHED = re.compile(r"\[adw-dispatch child report|Read \S+ in full, then execute it\.\s*$")
 IDLE_NOTICE = "Compacted while idle"
 SOURCE = re.compile(r"^[a-z_]{1,32}$")
 TYPE = re.compile(r"^[a-z][a-z-]{0,39}$")
@@ -64,6 +71,10 @@ def safe(value, rx: re.Pattern) -> str:
     """Values that become output keys come from transcripts: keep only enum-shaped ones."""
     return value if isinstance(value, str) and rx.match(value) else "other"
 INTERRUPT = "[Request interrupted by user"
+VERSION = re.compile(r"\d+\.\d+\.\d+")
+MODEL = re.compile(r"^[a-z][a-z0-9.\[\]-]{0,63}$")
+SETTINGS_KEYS = ("autoCompactWindow", "model", "hooks", "modelOverrides")
+SETTINGS_ENV = re.compile(r"COMPACT|MODEL")
 
 
 @dataclass
@@ -83,8 +94,10 @@ class SessionFacts:
     compactions: list = field(default_factory=list)
     tool_calls: collections.Counter = field(default_factory=collections.Counter)
     tool_errors: collections.Counter = field(default_factory=collections.Counter)
+    tool_errors_only: collections.Counter = field(default_factory=collections.Counter)   # errors that are not denials
     denials: collections.Counter = field(default_factory=collections.Counter)
     human_prompts: list = field(default_factory=list)
+    dispatched_prompts: list = field(default_factory=list)   # those of them a script typed, not the owner
     interrupts: list = field(default_factory=list)
     pr_links: list = field(default_factory=list)
     captures: collections.Counter = field(default_factory=collections.Counter)
@@ -95,6 +108,7 @@ class SessionFacts:
     peak_context: int = 0
     unknown_types: collections.Counter = field(default_factory=collections.Counter)
     unknown_models: int = 0
+    cc_versions: set = field(default_factory=set)
     bad_lines: int = 0
 
     @property
@@ -108,6 +122,31 @@ class SessionFacts:
 
 def ts_seconds(ts: str) -> float:
     return datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+
+
+def settings_hash(path: str) -> str | None:
+    """A hash of the compaction, model and hook settings only, so a change shows without a value leaving
+    the machine. None when the file cannot be read."""
+    try:
+        with open(os.path.expanduser(path)) as f:
+            data = json.load(f)
+        kept = {k: data[k] for k in SETTINGS_KEYS if k in data}
+        kept["env"] = {k: v for k, v in (data.get("env") or {}).items() if SETTINGS_ENV.search(k)}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return None
+    return hashlib.sha256(json.dumps(kept, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def models_of(sessions: list) -> set:
+    return {safe(u.model, MODEL) for s in sessions for u in s.usage.values()}
+
+
+def environment(sessions: list, settings_path: str) -> dict:
+    """What can move a number besides the contract: harness versions, models, settings."""
+    versions = {v for s in sessions for v in s.cc_versions}
+    models = models_of(sessions)
+    return {"cc_versions": sorted(versions, key=lambda v: tuple(map(int, v.split(".")))), "models": sorted(models),
+            "settings_hash": settings_hash(settings_path)}
 
 
 def capture(text: str, into: collections.Counter) -> None:
@@ -186,11 +225,15 @@ def read_session(path: str, gates: dict[str, str]) -> SessionFacts:
             t = o.get("type")
             ts = o.get("timestamp")
             if t not in KNOWN_TYPES:
-                s.unknown_types[safe(t, TYPE)] += 1
+                # one that carries a message or usage may hold spend the totals miss: it is named apart
+                s.unknown_types[safe(t, TYPE) + ("-with-usage" if "message" in o or "usage" in o else "")] += 1
                 continue
             if o.get("gitBranch"):
                 s.branches[o["gitBranch"]] += 1
                 capture(o["gitBranch"], s.captures)
+            version = o.get("version")
+            if isinstance(version, str) and VERSION.fullmatch(version):
+                s.cc_versions.add(version)
             if o.get("cwd"):
                 cwds[o["cwd"]] += 1
                 capture(o["cwd"], s.captures)
@@ -282,15 +325,19 @@ def read_user(s, o, ts, last_assistant, pending, tool_names) -> None:
                 continue
             has_result = True
             tid = b.get("tool_use_id")
+            src = denial_source(result_text(b)) if b.get("is_error") else None
             if tid in pending and ts:
                 gate, start = pending.pop(tid)
-                s.gate_calls.append((gate, start, ts_seconds(ts) - ts_seconds(start)))
+                # a denied call never ran, so it is not a failed run
+                failed = bool(b.get("is_error")) and not src and pdc.get("decision") != "reject"
+                s.gate_calls.append((gate, start, ts_seconds(ts) - ts_seconds(start), failed))
             if b.get("is_error"):
                 s.tool_errors[tool_key(tool_names.get(tid))] += 1
-                src = denial_source(result_text(b))
                 if src:
                     s.denials[src] += 1
                     marked += 1
+                elif pdc.get("decision") != "reject":
+                    s.tool_errors_only[tool_key(tool_names.get(tid))] += 1
     if pdc.get("decision") == "reject" and not marked:
         # a rejected call usually also carries a marker in its error text; count the denial once
         s.denials["permissionDecision:" + safe(pdc.get("source"), SOURCE)] += 1
@@ -300,6 +347,8 @@ def read_user(s, o, ts, last_assistant, pending, tool_names) -> None:
     human = (o.get("origin") or {}).get("kind") == "human" or o.get("promptSource") == "typed"
     if human and not o.get("isMeta") and not has_result:
         s.human_prompts.append((ts, last_assistant))
+        if DISPATCHED.match(text.lstrip()):
+            s.dispatched_prompts.append((ts, last_assistant))
         capture(text, s.captures)
         if text.lstrip().startswith("/adw-analyze"):
             s.ran_analyzer = True

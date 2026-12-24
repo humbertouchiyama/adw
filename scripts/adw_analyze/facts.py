@@ -12,11 +12,18 @@ from .github import PR, SourceError, fetch_open_prs, fetch_prs
 from .transcripts import SessionFacts, read_session, ts_seconds
 
 WAIT_CAP_H = 12.0
+COHORT_AGE_DAYS = 14
 
 
-def wait_h(s: SessionFacts) -> float:
+def wait_h(s: SessionFacts, prompts: list | None = None) -> float:
     """Σ min(gap, cap) over human prompts, gap = prompt − the assistant record before it."""
-    return sum(min(max(ts_seconds(t) - ts_seconds(prev), 0) / 3600, WAIT_CAP_H) for t, prev in s.human_prompts if t and prev)
+    return sum(min(max(ts_seconds(t) - ts_seconds(prev), 0) / 3600, WAIT_CAP_H)
+               for t, prev in (s.human_prompts if prompts is None else prompts) if t and prev)
+
+
+def owner_prompts(s: SessionFacts) -> list:
+    """Human prompts without the lines dispatch typed."""
+    return [p for p in s.human_prompts if p not in s.dispatched_prompts]
 
 
 def run_h(s: SessionFacts) -> float:
@@ -66,6 +73,26 @@ class Intent:
         return sum(wait_h(s) for s in self.mains)
 
     @property
+    def owner_prompts(self) -> int:
+        return sum(len(owner_prompts(s)) for s in self.mains)
+
+    @property
+    def owner_wait_h_v2(self) -> float:
+        return sum(wait_h(s, owner_prompts(s)) for s in self.mains)
+
+    @property
+    def start(self) -> str | None:
+        """When the first main session opened; None for an intent with no main session."""
+        ts = [s.first_ts for s in self.mains if s.first_ts]
+        return min(ts, key=ts_seconds) if ts else None
+
+    def finished(self, base: str, age_days: int = COHORT_AGE_DAYS) -> str | None:
+        """The last merge to the base branch within age_days of the start; None when there is none."""
+        limit = ts_seconds(self.start) + age_days * 86400
+        ts = [p.merged for p in self.prs if p.merged and p.base == base and ts_seconds(p.merged) <= limit]
+        return max(ts, key=ts_seconds) if ts else None
+
+    @property
     def run_h(self) -> float:
         return sum(run_h(s) for s in self.mains)
 
@@ -89,6 +116,9 @@ class Facts:
     predict_lines: dict = field(default_factory=dict)
     since: str | None = None
     transcripts_since: str | None = None
+
+    def base_of(self, repo_name: str) -> str | None:
+        return next((r.base for r in self.repos if r.name == repo_name), None)
 
     def role_of(self, repo_name: str) -> str:
         return next((r.role for r in self.repos if r.name == repo_name), "app")
@@ -233,3 +263,16 @@ class Slice:
         """Intents with at least one attributed session: every intent metric reads transcripts."""
         return [i for i in self.facts.intents if i.sessions and self.in_repo(i.repo) and self.inside(getattr(i, anchor))
                 and self.side_ok(i.contract_sha, getattr(i, anchor))]
+
+    def cohort(self, age_days: int = COHORT_AGE_DAYS) -> list[Intent]:
+        """Intents that started in the slice at least age_days before the run, finished or not."""
+        return [i for i in self.facts.intents if i.start and self._aged(i, i.start, age_days)]
+
+    def without_session(self, age_days: int = COHORT_AGE_DAYS) -> list[Intent]:
+        """Those the cohort cannot hold, dated by their first PR."""
+        return [i for i in self.facts.intents
+                if not i.start and self._aged(i, min((p.created for p in i.prs), key=ts_seconds), age_days)]
+
+    def _aged(self, i: Intent, start: str, age_days: int) -> bool:
+        return (self.in_repo(i.repo) and self.inside(start) and self.side_ok(i.contract_sha, start)
+                and ts_seconds(start) <= ts_seconds(self.facts.until) - age_days * 86400)

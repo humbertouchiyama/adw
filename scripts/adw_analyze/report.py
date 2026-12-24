@@ -1,4 +1,4 @@
-"""report.md, metrics.json and issue.md. Aggregates, metric ids, PR numbers and predicts lines only:
+"""report.md, metrics.json, issue.md and slack.txt. Aggregates, metric ids, PR numbers and predicts lines only:
 no transcript, prompt, command or file text ever reaches these files (spec §5.1)."""
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import os
 from dataclasses import dataclass, field
 
 from .facts import WAIT_CAP_H, Facts, Slice
-from .metrics import REGISTRY, TRANSCRIPT_GROUPS, MetricValue, holds, uncovered
+from .metrics import HOLD_CONDITIONS, REGISTRY, MetricValue, from_transcripts, holds, uncovered, waste
 from .pricing import PRICES, PRICES_AS_OF
 from .verdicts import record_entry
 
@@ -18,9 +18,6 @@ NOT_MEASURED = [
     "base-red truth on a repo with no CI",
     "transcript metrics in any window before complete transcripts (complete transcripts start {complete}; earliest transcript read: {earliest})",
 ]
-HOLD_CONDITIONS = (("0", "gate error"), ("1", "flag"), ("2", "base"), ("3", "verified head"), ("4", "paths"),
-                   ("5", "GitHub"), ("6", "base trial"), ("7", "walk"), ("8", "screenshots"),
-                   ("9", "no Smoke or Screens"), ("10", "design sign-off"), ("call", "merge call"))
 SELF_REPORT = "evidence"
 LOOP = "loop"
 
@@ -39,6 +36,9 @@ class Run:
     rejected: list = field(default_factory=list)
     legacy: list = field(default_factory=list)
     sources_hash: str = ""
+    environment: dict = field(default_factory=dict)
+    previous_environment: tuple | None = None
+    report_url: str = ""
 
     @property
     def date(self) -> str:
@@ -63,8 +63,9 @@ def fmt(metric_id: str, v: float | None) -> str:
 def cell(metric_id: str, mv: MetricValue) -> str:
     if mv.status == "no data":
         return "no data"
-    s = fmt(metric_id, mv.value)
-    return s + f" (n {mv.n} < {REGISTRY[metric_id].min_n})" if mv.status == "below minimum" else s
+    if mv.status == "below minimum":   # not printed beside a baseline; metrics.json keeps the value
+        return f"no data (n {mv.n} < {REGISTRY[metric_id].min_n})"
+    return fmt(metric_id, mv.value)
 
 
 def change(a: MetricValue, b: MetricValue) -> float | None:
@@ -115,7 +116,7 @@ def metrics_json(run: Run, verdicts: dict, t: dict) -> dict:
         ms[mid] = {"window": w.value, "prior": p.value, "n_window": w.n, "n_prior": p.n, "status_window": w.status,
                    "status_prior": p.status, "breakdown": w.breakdown, "definition": REGISTRY[mid].definition,
                    "kind": REGISTRY[mid].kind, "min_n": REGISTRY[mid].min_n,
-                   "source": "transcripts" if REGISTRY[mid].group in TRANSCRIPT_GROUPS else "github"}
+                   "source": "transcripts" if from_transcripts(REGISTRY[mid]) else "github"}
     return {
         "schema": 1, "until": run.until, "window": list(run.window), "prior": list(run.prior),
         "prices": {"as_of": PRICES_AS_OF, "per_mtok_in_out_cacheread": PRICES, "cache_write_5m_x_in": 1.25,
@@ -127,14 +128,18 @@ def metrics_json(run: Run, verdicts: dict, t: dict) -> dict:
         "not_measured": [x.format(bg=t["background_gate_calls"], earliest=t["earliest_transcript"],
                                   complete=(run.facts.transcripts_since or "?")[:10]) for x in NOT_MEASURED],
         "transcripts_since": run.facts.transcripts_since,
+        "environment": run.environment,
+        "waste": waste(Slice(run.facts, *run.window)),
         **t,
     }
 
 
 def delete_candidates(run: Run, verdicts: dict) -> list:
-    """(pr, for_path, section, metric) of every failed verdict of record, live or orphaned."""
-    out = [(p.pr, p.for_path, p.section, p.metric) for p in run.predictions if verdicts.get(p.key, {}).get("verdict") == "failed"]
-    out += [(r.get("pr"), r.get("for_path"), r.get("section"), r.get("metric")) for r in orphans(run) if r.get("verdict") == "failed"]
+    """(pr, for_path, section, metric, confounders) of every failed verdict of record, live or orphaned."""
+    out = [(p.pr, p.for_path, p.section, p.metric, verdicts[p.key]["confounders"])
+           for p in run.predictions if verdicts.get(p.key, {}).get("verdict") == "failed"]
+    out += [(r.get("pr"), r.get("for_path"), r.get("section"), r.get("metric"), r.get("confounders") or [])
+            for r in orphans(run) if r.get("verdict") == "failed"]
     return out
 
 
@@ -148,15 +153,19 @@ def report_md(run: Run, verdicts: dict, t: dict) -> str:
            f"{t['bad_lines']} · unknown record types {sum(t['unknown_types'].values())} · unpriced model messages {t['unknown_models']} (counted as $0).",
            "", "## Verdicts", ""]
     if run.predictions:
-        out += ["| PR | metric | predicts | baseline | after | verdict | note |", "|---|---|---|---|---|---|---|"]
+        out += ["| PR | for | metric | predicts | baseline | after | verdict | note |", "|---|---|---|---|---|---|---|---|"]
+        results = {v.key: v for v in run.verdicts}
         for p in run.predictions:
             e = verdicts[p.key]
             note = "; ".join(x for x in [
                 f"record {e['record']} ({e['record_date']})" if e["record"] else "",
-                f"restated {e['restated']}" if e["restated"] else "", e["cause"] or "",
+                f"restated {e['restated']}" if e["restated"] else "", e["cause"] or "", *e["confounders"],
                 f"{e['unknown_shas']} unknown contract shas" if e["unknown_shas"] else ""] if x)
-            out.append(f"| #{p.pr} | `{p.metric}` | {p.direction} {amount_text(p)} by {p.by} | {fmt(p.metric, e['baseline'])} "
-                       f"(n {e['n_baseline']}) | {fmt(p.metric, e['after'])} (n {e['n_after']}) | {e['verdict']} | {note} |")
+            target = f"`{p.for_path}`{' §' + p.section if p.section else ''}"
+            sides = " | ".join(cell(p.metric, mv) + (f" (n {mv.n})" if mv.status == "ok" else "")
+                               for mv in (results[p.key].baseline, results[p.key].after))
+            out.append(f"| #{p.pr} | {target} | `{p.metric}` | {p.direction} {amount_text(p)} by {p.by} | {sides} "
+                       f"| {e['verdict']} | {note} |")
     else:
         out.append("No predicts lines yet.")
     lost = orphans(run)
@@ -165,11 +174,15 @@ def report_md(run: Run, verdicts: dict, t: dict) -> str:
         out += [f"- #{r.get('pr')} `{r.get('metric')}` — {r.get('verdict')} ({r.get('date')}); record stands" for r in lost]
     out += ["", "## Delete candidates", ""]
     cands = delete_candidates(run, verdicts)
-    out += [f"- #{pr} `{path}`{' §' + sec if sec else ''} — `{metric}` failed. The owner decides."
-            for pr, path, sec, metric in cands] or ["None."]
+    out += [f"- #{pr} `{path}`{' §' + sec if sec else ''} — `{metric}` failed"
+            f"{' (confounders: ' + '; '.join(conf) + ')' if conf else ''}. The owner decides."
+            for pr, path, sec, metric, conf in cands] or ["None."]
+    out += environment_md(run)
+    out += waste_md(run)
     out += ["", "## Metrics", "", "| id | window | prior | change | n |", "|---|---|---|---|---|"]
     out += metric_rows(run, lambda m: m.group not in (SELF_REPORT, LOOP))
-    bds = [(mid, run.win[mid].breakdown) for mid in REGISTRY if run.win[mid].breakdown]
+    bds = [(mid, run.win[mid].breakdown) for mid in REGISTRY
+           if run.win[mid].breakdown and run.win[mid].status != "below minimum"]
     if bds:
         out += ["", "Breakdowns (window):", ""]
         for mid, bd in bds:
@@ -195,6 +208,35 @@ def report_md(run: Run, verdicts: dict, t: dict) -> str:
     return "\n".join(out)
 
 
+def environment_md(run: Run) -> list:
+    out = ["", "## Environment changes", ""]
+    if not run.previous_environment:
+        return out + ["None."]
+    date, old = run.previous_environment
+    new, lines = run.environment, []
+    for key, label in (("cc_versions", "Claude Code versions"), ("models", "models")):
+        for word, items in (("added", [x for x in new.get(key, []) if x not in old.get(key, [])]),
+                            ("gone", [x for x in old.get(key, []) if x not in new.get(key, [])])):
+            if items:
+                lines.append(f"- {label} {word}: {', '.join(items)}")
+    a, b = old.get("settings_hash"), new.get("settings_hash")
+    if a and b and a != b:
+        lines.append("- compaction, model or hook settings changed")
+    if not lines:
+        return out + ["None."]
+    return out + [f"Since the {date} report; each may move a number on its own:", ""] + lines
+
+
+def waste_md(run: Run) -> list:
+    out = ["", "## Waste, ranked", ""]
+    rows = waste(Slice(run.facts, *run.window))
+    if not rows:
+        return out + ["None."]
+    out += ["| cause | events | hours | owner action |", "|---|---|---|---|"]
+    return out + [f"| {r['cause']} | {r['events']} | {'—' if r['hours'] is None else format(r['hours'], '.1f')} | "
+                  f"{'yes' if r['owner_action'] else ''} |" for r in rows]
+
+
 def holds_md(run: Run) -> list:
     """Holds per gate condition, most held first: what to fix next (auto-merge design §7)."""
     hw, hp = holds(Slice(run.facts, *run.window)), holds(Slice(run.facts, *run.prior))
@@ -213,8 +255,10 @@ def metric_rows(run: Run, keep) -> list:
         if not keep(m):
             continue
         w, p = run.win[mid], run.pri[mid]
-        c = change(w, p)
-        rows.append(f"| `{mid}` | {cell(mid, w)} | {cell(mid, p)} | {'—' if c is None else f'{c:+.0f}%'} | {w.n} |")
+        c = None if "below minimum" in (w.status, p.status) else change(w, p)
+        name, _, version = mid.rpartition(".v")
+        old = " (superseded, do not predict)" if f"{name}.v{int(version) + 1}" in REGISTRY else ""
+        rows.append(f"| `{mid}`{old} | {cell(mid, w)} | {cell(mid, p)} | {'—' if c is None else f'{c:+.0f}%'} | {w.n} |")
     return rows
 
 
@@ -256,9 +300,29 @@ def issue_md(run: Run, verdicts: dict) -> str:
         rows.append(f"- {small} more left out: under {MIN_MOVE_EVENTS} events in both windows (see report.md)")
     out += rows or ["- none"]
     out += ["", "Delete candidates:"]
-    out += [f"- #{pr} `{path}` — `{metric}`" for pr, path, _, metric in delete_candidates(run, verdicts)] or ["- none"]
+    out += [f"- #{pr} `{path}` — `{metric}`" + (f" (confounders: {'; '.join(conf)})" if conf else "")
+            for pr, path, _, metric, conf in delete_candidates(run, verdicts)] or ["- none"]
     out += ["", "critical pass: pending", "leak scan: pending", "", f"Report: `{run.date}/report.md`", ""]
     return "\n".join(out)
+
+
+def first_few(items: list, n: int = 3) -> str:
+    if not items:
+        return "none"
+    return ", ".join(items[:n]) + (f", +{len(items) - n} more" if len(items) > n else "")
+
+
+def slack_txt(run: Run, verdicts: dict, rows: list) -> str:
+    """Five lines: top waste, the first owner action, verdicts reached, delete candidates, report link."""
+    def named(r):
+        return f"{r['cause']} ({r['events']} events)" if r else "none"
+
+    reached = [f"#{p.pr} {verdicts[p.key]['verdict']}" for p in run.predictions if verdicts[p.key]["of_record"]]
+    drop = [f"#{pr} {path}" + (f" ({'; '.join(conf)})" if conf else "")
+            for pr, path, _, _, conf in delete_candidates(run, verdicts)]
+    return "\n".join([f"ADW analysis {run.date}. Top waste: {named(rows[0] if rows else None)}",
+                      f"Owner action: {named(next((r for r in rows if r['owner_action']), None))}",
+                      f"Verdicts: {first_few(reached)}", f"Delete candidates: {first_few(drop)}", run.report_url, ""])
 
 
 def write_outputs(out_dir: str, run: Run) -> None:
@@ -272,3 +336,5 @@ def write_outputs(out_dir: str, run: Run) -> None:
         f.write(report_md(run, verdicts, t))
     with open(os.path.join(out_dir, "issue.md"), "w") as f:
         f.write(issue_md(run, verdicts))
+    with open(os.path.join(out_dir, "slack.txt"), "w", encoding="utf-8") as f:
+        f.write(slack_txt(run, verdicts, waste(Slice(run.facts, *run.window))))

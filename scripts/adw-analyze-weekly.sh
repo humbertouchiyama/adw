@@ -6,8 +6,9 @@
 # that must happen is done here. Any failed step opens an issue in the reports repo naming the step.
 #
 # Usage: adw-analyze-weekly.sh [run | --dry-run | --install | --uninstall]
-#   run         refresh the adw worktree, analyze, critical pass, leak scan, commit, push, open the issue
-#   --dry-run   the same without commit, push or issue (prints them); the dated folder stays to read
+#   run         refresh the adw worktree, analyze, critical pass, leak scan, commit, push, post to Slack,
+#               open the issue
+#   --dry-run   the same without commit, push, post or issue (prints them); the dated folder stays to read
 #               until the next run on that UTC date replaces it
 #   --install   write the launchd agent (Mondays 07:00 local) and load it; --uninstall removes it
 set -euo pipefail
@@ -18,7 +19,8 @@ ADW_WEEKLY_WORKTREE="${ADW_WEEKLY_WORKTREE:-$HOME/dev/Projects/adw-weekly}"
 ADW_WEEKLY_PATH="${ADW_WEEKLY_PATH:-$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin}"
 ADW_WEEKLY_REF="${ADW_WEEKLY_REF:-origin/main}"          # another ref dry-runs a branch before it merges
 ADW_CRITICAL_TIMEOUT="${ADW_CRITICAL_TIMEOUT:-1800}"     # seconds; a hung pass must not block every later run
-export PATH="$ADW_WEEKLY_PATH" ADW_ANALYSIS_DIR ADW_REPO ADW_WEEKLY_WORKTREE ADW_WEEKLY_PATH ADW_WEEKLY_REF
+ADW_SLACK_WEBHOOK_FILE="${ADW_SLACK_WEBHOOK_FILE:-$HOME/.config/adw/slack-webhook}"   # holds the webhook URL, mode 600
+export PATH="$ADW_WEEKLY_PATH" ADW_ANALYSIS_DIR ADW_REPO ADW_WEEKLY_WORKTREE ADW_WEEKLY_PATH ADW_WEEKLY_REF ADW_SLACK_WEBHOOK_FILE
 
 LABEL=dev.adw.analyze-weekly
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
@@ -40,6 +42,22 @@ drop_uncommitted() {
   git -C "$R" ls-files --error-unmatch -- "$D/report.md" >/dev/null 2>&1 || rm -rf "${R:?}/$D"
 }
 
+# Post the file $1 as it is. The URL reaches curl on stdin, never in its arguments, and no failure here
+# fails the run.
+slack_post() {
+  local body url
+  if [ ! -s "$ADW_SLACK_WEBHOOK_FILE" ]; then
+    echo "slack: no webhook file, nothing posted"
+    return 0
+  fi
+  url="$(tr -d '[:space:]' < "$ADW_SLACK_WEBHOOK_FILE")" &&
+    body="$(python3 -c 'import json, sys; print(json.dumps({"text": open(sys.argv[1], encoding="utf-8", newline="").read()}))' "$1")" &&
+    printf 'url = "%s"\n' "$url" | curl --fail --silent --max-time 20 --config - \
+      -H 'Content-Type: application/json' --data-binary "$body" >/dev/null 2>&1 ||
+    echo "slack: post failed"
+  return 0
+}
+
 on_exit() {
   local code=$?
   [ "$STEP" = done ] && return
@@ -50,6 +68,12 @@ on_exit() {
   if [ "$DRY" = 1 ]; then
     echo "would open issue: $title"
   else
+    local note
+    if note="$(mktemp)"; then
+      printf '%s' "$title" > "$note"
+      slack_post "$note"
+      rm -f "$note"
+    fi
     gh issue create -R "$(slug)" --title "$title" --body "exit $code; the log is $LOG on the analysis machine." >/dev/null || true
   fi
   exit "$code"
@@ -182,6 +206,7 @@ run() {
   if [ "$DRY" = 1 ]; then
     echo "dry run: $R/$D written, not committed (the next run on this UTC date replaces it)"
     echo "would commit and push $D"
+    echo "would post $D/slack.txt to Slack"
     echo "would open issue: ADW analysis $D"
     STEP=done
     return
@@ -191,6 +216,7 @@ run() {
   git -C "$R" commit -q -m "report $D"
   STEP=push
   git -C "$R" push -q origin HEAD
+  slack_post "$R/$D/slack.txt"
   STEP=issue
   gh issue create -R "$(slug)" --title "ADW analysis $D" --body-file "$R/$D/issue.md"
   STEP=done
@@ -235,6 +261,8 @@ install() {
 		<string>$ADW_WEEKLY_WORKTREE</string>
 		<key>ADW_WEEKLY_PATH</key>
 		<string>$ADW_WEEKLY_PATH</string>
+		<key>ADW_SLACK_WEBHOOK_FILE</key>
+		<string>$ADW_SLACK_WEBHOOK_FILE</string>
 	</dict>
 </dict>
 </plist>
