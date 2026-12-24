@@ -480,9 +480,12 @@ Never wait with `echo`, `true`, a bare `sleep` or `Monitor`.
 
 Every brief a session or a subagent writes for another agent ends with the lines below, pasted as
 they are. A dispatched agent has only its brief: each line is a rule that subagents broke in the
-2,686 subagent transcripts of 2026-09-20 to 10-01, and none of them was in a brief.
+2,686 subagent transcripts of 2026-09-20 to 10-01 (the denial line: of 2026-12-24), and none of them was
+in a brief.
 
 > - Never `git stash`. It is shared by every worktree of this repo.
+> - A denied command ends that step. Never get the same result with another command, tool or agent,
+>   except the one the denial itself names. Report the command and the denial to your caller.
 > - Never print, echo or paste a credential: an API key, a token, a password, a value from an env
 >   file. Not in a command, not in a report, not in a PR. Name the variable.
 > - Wait only with `review-core.md` §10's one blocking call. Never `sleep <n>; cat <file>`. Never
@@ -494,7 +497,8 @@ they are. A dispatched agent has only its brief: each line is a rule that subage
 > - Output that ends in a truncation notice (`+N more`, `see remaining`) is incomplete. Get the
 >   rest the way the notice says before you conclude anything from it.
 
-Counts behind each line: 11 `git stash` commands in 7 sessions; a tracker key and part of a service
+Counts behind each line: 11 `git stash` commands in 7 sessions; four walk relays that answered a denied
+`herdr pane run` with `herdr agent start` on 2026-12-24; a tracker key and part of a service
 key printed in two transcripts; 30 blocked `sleep N; cat` polls; 581 commands on hand-written gate
 locks, which cost one run four permission denials and another a three-hour stall; about 250 shell
 errors of the four kinds named; 1,211 truncated results.

@@ -2646,3 +2646,19 @@ The owner decided: close a finished pane, and reopen the session when it is need
   `resume` runs `claude --resume` in a new `runs` pane from the repo path, sends nothing, and writes the row only
   after the agent is up.
 - This replaces 2.11.0's "the orchestrator runs `close` only on the owner's word" for a finished child.
+
+### 2026-12-24 — a denial ends the step, and a walk has one launch route (plugin version 2.14.0)
+
+A new entry; nothing above is rewritten. On 2026-12-24 `adw-guard` denied `herdr pane run` to four walk relays,
+and each then started the same walker with `herdr agent start`. The command came from the consuming repos' own
+sweep instructions, which launch the walker by typing into a new pane. The other route passed because the guard
+denies typing into a pane, and `agent start` types nothing to a running agent. The denial's text spoke only of
+sending a line to a child, so it gave a walk no route and did not say to stop.
+
+- **One route.** `adw-e2e-pane.py start` opens the pane and starts the walker with its brief as an argument.
+  §3.8's relay runs it in place of the runner's own `herdr` lines, so a repo whose instructions still say
+  `pane run` walks correctly. It also handles herdr 0.9.5's start timeout, which each relay had to find out alone.
+- **A denial ends the step.** The brief floor (review-core §11), §3.8 step 3 and the guard's own `herdr` text say
+  so. A walk that meets one returns `smoke not run — denied: …`, a reported gap that holds the merge.
+- **What the guard denies did not change.** `herdr agent start` stays allowed: a denial of it would stop
+  launches that are not a way round anything. So an agent that ignores the text can still use it; the rule is prose.
