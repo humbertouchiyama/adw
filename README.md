@@ -227,8 +227,7 @@ delete candidates, report link) to Slack; a failed run posts its date and step n
    `ADW_SLACK_WEBHOOK_FILE` names another file; set it before `--install`, which writes it into the
    launchd agent.
 
-With no file the job logs one line and carries on. Run `bash scripts/adw-analyze-weekly.sh --install`
-again after upgrading from a version without this.
+With no file the job logs one line and carries on.
 
 ## Changing the contract
 
