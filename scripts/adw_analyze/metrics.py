@@ -250,6 +250,9 @@ def _(sl):
 # --- auto-merge: the merge row adw-build §3.7's gate writes on independent and final PRs -----------
 
 MERGE_ROW = re.compile(r"(merged)\b|hold (\d+|call)\b")
+HOLD_CONDITIONS = (("0", "gate error"), ("1", "flag"), ("2", "base"), ("3", "verified head"), ("4", "paths"),
+                   ("5", "GitHub"), ("6", "base trial"), ("7", "walk"), ("8", "screenshots"),
+                   ("9", "no Smoke or Screens"), ("10", "design sign-off"), ("call", "merge call"))
 AUTO_LABEL = "adw:auto-merged"
 FALSE_PASS_DAYS = 7
 
@@ -499,6 +502,36 @@ def _(sl):
     its = sl.cohort()
     done = sum(1 for i in its if i.finished(sl.facts.base_of(i.repo)))
     return ratio(done, len(its)), len(its), {"no_session": len(sl.without_session())}
+
+
+# --- waste, ranked: what a fix could remove -------------------------------------------------------------
+
+def waste(sl) -> list[dict]:
+    """One row per cause with events, most events first. hours only where the time is measured;
+    owner_action where the fix is on the owner's machine or settings, not in a PR."""
+    events, hours, owner = {}, {}, set()
+
+    def add(cause, n, owner_action=False):
+        if n:
+            events[cause] = events.get(cause, 0) + n
+            if owner_action:
+                owner.add(cause)
+
+    for s in sl.sessions():
+        for source, n in s.denials.items():
+            add(f"denial: {source}", n, source.startswith("hook_rewrite") or source == "classifier_no_verdict")
+        for tool, n in s.tool_errors_only.items():
+            add(f"tool error: {tool}", n)
+        if s.is_main:
+            add("limit compaction", sum(1 for _, k in s.compactions if k == "limit"), True)
+        for gate, _, sec in s.gate_calls:
+            add(f"gate: {gate}", 1)
+            hours[f"gate: {gate}"] = hours.get(f"gate: {gate}", 0.0) + sec / 3600
+    names = dict(HOLD_CONDITIONS)
+    for n, count in holds(sl).items():
+        add(f"auto-merge hold: {n} · {names.get(n, 'other')}", count)
+    return [{"cause": c, "events": n, "hours": hours.get(c), "owner_action": c in owner}
+            for c, n in sorted(events.items(), key=lambda x: (-x[1], x[0]))]
 
 
 # --- design §8 and §9 inputs -----------------------------------------------------------------------

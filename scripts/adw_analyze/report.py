@@ -7,7 +7,7 @@ import os
 from dataclasses import dataclass, field
 
 from .facts import WAIT_CAP_H, Facts, Slice
-from .metrics import REGISTRY, MetricValue, from_transcripts, holds, uncovered
+from .metrics import HOLD_CONDITIONS, REGISTRY, MetricValue, from_transcripts, holds, uncovered, waste
 from .pricing import PRICES, PRICES_AS_OF
 from .verdicts import record_entry
 
@@ -18,9 +18,6 @@ NOT_MEASURED = [
     "base-red truth on a repo with no CI",
     "transcript metrics in any window before complete transcripts (complete transcripts start {complete}; earliest transcript read: {earliest})",
 ]
-HOLD_CONDITIONS = (("0", "gate error"), ("1", "flag"), ("2", "base"), ("3", "verified head"), ("4", "paths"),
-                   ("5", "GitHub"), ("6", "base trial"), ("7", "walk"), ("8", "screenshots"),
-                   ("9", "no Smoke or Screens"), ("10", "design sign-off"), ("call", "merge call"))
 SELF_REPORT = "evidence"
 LOOP = "loop"
 
@@ -130,6 +127,7 @@ def metrics_json(run: Run, verdicts: dict, t: dict) -> dict:
                                   complete=(run.facts.transcripts_since or "?")[:10]) for x in NOT_MEASURED],
         "transcripts_since": run.facts.transcripts_since,
         "environment": run.environment,
+        "waste": waste(Slice(run.facts, *run.window)),
         **t,
     }
 
@@ -174,6 +172,7 @@ def report_md(run: Run, verdicts: dict, t: dict) -> str:
             f"{' (confounders: ' + '; '.join(conf) + ')' if conf else ''}. The owner decides."
             for pr, path, sec, metric, conf in cands] or ["None."]
     out += environment_md(run)
+    out += waste_md(run)
     out += ["", "## Metrics", "", "| id | window | prior | change | n |", "|---|---|---|---|---|"]
     out += metric_rows(run, lambda m: m.group not in (SELF_REPORT, LOOP))
     bds = [(mid, run.win[mid].breakdown) for mid in REGISTRY if run.win[mid].breakdown]
@@ -219,6 +218,16 @@ def environment_md(run: Run) -> list:
     if not lines:
         return out + ["None."]
     return out + [f"Since the {date} report; each may move a number on its own:", ""] + lines
+
+
+def waste_md(run: Run) -> list:
+    out = ["", "## Waste, ranked", ""]
+    rows = waste(Slice(run.facts, *run.window))
+    if not rows:
+        return out + ["None."]
+    out += ["| cause | events | hours | owner action |", "|---|---|---|---|"]
+    return out + [f"| {r['cause']} | {r['events']} | {'—' if r['hours'] is None else format(r['hours'], '.1f')} | "
+                  f"{'yes' if r['owner_action'] else ''} |" for r in rows]
 
 
 def holds_md(run: Run) -> list:

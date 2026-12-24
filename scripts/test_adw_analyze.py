@@ -10,7 +10,8 @@ from adw_analyze.testkit import (TmpCase, assistant, pr_node, tool_result, tool_
                                  write_subagent)
 
 UNTIL = "2026-10-29"
-HEADINGS = ["## Verdicts", "## Delete candidates", "## Environment changes", "## Metrics", "## Self-report trust", "## The loop",
+HEADINGS = ["## Verdicts", "## Delete candidates", "## Environment changes", "## Waste, ranked",
+            "## Metrics", "## Self-report trust", "## The loop",
             "## Legacy verdicts (information only)", "## Rejected predicts lines", "## NOT MEASURED", "## Critical pass"]
 KEY = "-----BEGIN PRIVATE KEY-----MIIEvQIBADANBgkqhkiG9w0BAQEFAASC"
 MARKER = "the owner said the staging password lives in the shared drive under ops"
@@ -106,6 +107,14 @@ class E2E(Fixture):
         deletes = self.out("report.md").split("## Delete candidates")[1].split("\n## ")[0]
         self.assertIn("overlaps #8", deletes)
 
+    def test_waste_is_above_the_metrics(self):
+        self.assertEqual(self.run_reader().returncode, 0)
+        report = self.out("report.md")
+        self.assertLess(report.index("## Waste, ranked"), report.index("## Metrics"))
+        rows = json.loads(self.out("metrics.json"))["waste"]
+        self.assertIn("gate: gate 4", [r["cause"] for r in rows])
+        self.assertIn(rows[0]["cause"], report.split("## Waste, ranked")[1].split("## Metrics")[0])
+
     def test_a_contract_pr_without_predicts_is_named(self):
         prs = self.gh.data["prs"]
         prs["o/adw"].append(pr_node(11, "adw-init: y", created="2026-10-12T10:00:00Z", merge_oid=self.merge,
@@ -159,6 +168,45 @@ class E2E(Fixture):
         self.assertEqual((m["window"], m["status_window"]), (None, "no data"))
         row = next(line for line in self.out("report.md").splitlines() if "evidence.review0_with_fixreview_rate.v1" in line)
         self.assertIn("no data", row)
+
+
+class Waste(unittest.TestCase):
+    def slice(self, sessions, prs=()):
+        from adw_analyze import facts as F
+        from adw_analyze.config import Repo
+        facts = F.assemble([Repo(name="app", slug="o/app", base="develop")], {"app": sessions}, list(prs), [],
+                           until="2026-10-29T00:00:00Z")
+        return F.Slice(facts, "2026-10-01T00:00:00Z", "2026-10-29T00:00:00Z")
+
+    def session(self):
+        from collections import Counter
+        from adw_analyze.transcripts import SessionFacts
+        ts = "2026-10-05T08:00:00Z"
+        return SessionFacts(path="/p/a.jsonl", project_dir="-app", session_id="a", first_ts=ts, last_ts=ts,
+                            denials=Counter({"hook_rewrite": 2, "classifier_no_verdict": 3, "user_rejected": 1,
+                                             "hook_rewrite_collateral": 7}),
+                            tool_errors_only=Counter({"Bash": 5}), tool_errors=Counter({"Bash": 18}),
+                            compactions=[(ts, "limit"), (ts, "limit"), (ts, "idle")],
+                            gate_calls=[("gate 4", ts, 1800.0), ("gate 4", ts, 1800.0), ("gate 4", ts, 1800.0),
+                                        ("gate 4", ts, 1800.0)])
+
+    def test_ranked_by_events(self):
+        from adw_analyze.metrics import waste
+        from adw_analyze.testkit import make_pr
+        held = make_pr(1, "[adw a] x", "2026-10-05T10:00:00Z", block="contract   abcdef1\nmerge      hold 5")
+        rows = waste(self.slice([self.session()], [held]))
+        self.assertEqual([(r["cause"], r["events"]) for r in rows], [
+            ("denial: hook_rewrite_collateral", 7), ("tool error: Bash", 5), ("gate: gate 4", 4),
+            ("denial: classifier_no_verdict", 3), ("denial: hook_rewrite", 2), ("limit compaction", 2),
+            ("auto-merge hold: 5 · GitHub", 1), ("denial: user_rejected", 1)])
+        self.assertEqual({r["cause"] for r in rows if r["owner_action"]},
+                         {"denial: hook_rewrite_collateral", "denial: classifier_no_verdict", "denial: hook_rewrite",
+                          "limit compaction"})
+        self.assertEqual({r["cause"]: r["hours"] for r in rows if r["hours"] is not None}, {"gate: gate 4": 2.0})
+
+    def test_no_events(self):
+        from adw_analyze.metrics import waste
+        self.assertEqual(waste(self.slice([])), [])
 
 
 class Environment(Fixture):
