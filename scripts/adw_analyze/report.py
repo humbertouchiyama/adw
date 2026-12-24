@@ -132,9 +132,11 @@ def metrics_json(run: Run, verdicts: dict, t: dict) -> dict:
 
 
 def delete_candidates(run: Run, verdicts: dict) -> list:
-    """(pr, for_path, section, metric) of every failed verdict of record, live or orphaned."""
-    out = [(p.pr, p.for_path, p.section, p.metric) for p in run.predictions if verdicts.get(p.key, {}).get("verdict") == "failed"]
-    out += [(r.get("pr"), r.get("for_path"), r.get("section"), r.get("metric")) for r in orphans(run) if r.get("verdict") == "failed"]
+    """(pr, for_path, section, metric, confounders) of every failed verdict of record, live or orphaned."""
+    out = [(p.pr, p.for_path, p.section, p.metric, verdicts[p.key]["confounders"])
+           for p in run.predictions if verdicts.get(p.key, {}).get("verdict") == "failed"]
+    out += [(r.get("pr"), r.get("for_path"), r.get("section"), r.get("metric"), r.get("confounders") or [])
+            for r in orphans(run) if r.get("verdict") == "failed"]
     return out
 
 
@@ -153,7 +155,7 @@ def report_md(run: Run, verdicts: dict, t: dict) -> str:
             e = verdicts[p.key]
             note = "; ".join(x for x in [
                 f"record {e['record']} ({e['record_date']})" if e["record"] else "",
-                f"restated {e['restated']}" if e["restated"] else "", e["cause"] or "",
+                f"restated {e['restated']}" if e["restated"] else "", e["cause"] or "", *e["confounders"],
                 f"{e['unknown_shas']} unknown contract shas" if e["unknown_shas"] else ""] if x)
             out.append(f"| #{p.pr} | `{p.metric}` | {p.direction} {amount_text(p)} by {p.by} | {fmt(p.metric, e['baseline'])} "
                        f"(n {e['n_baseline']}) | {fmt(p.metric, e['after'])} (n {e['n_after']}) | {e['verdict']} | {note} |")
@@ -165,8 +167,9 @@ def report_md(run: Run, verdicts: dict, t: dict) -> str:
         out += [f"- #{r.get('pr')} `{r.get('metric')}` — {r.get('verdict')} ({r.get('date')}); record stands" for r in lost]
     out += ["", "## Delete candidates", ""]
     cands = delete_candidates(run, verdicts)
-    out += [f"- #{pr} `{path}`{' §' + sec if sec else ''} — `{metric}` failed. The owner decides."
-            for pr, path, sec, metric in cands] or ["None."]
+    out += [f"- #{pr} `{path}`{' §' + sec if sec else ''} — `{metric}` failed"
+            f"{' (confounders: ' + '; '.join(conf) + ')' if conf else ''}. The owner decides."
+            for pr, path, sec, metric, conf in cands] or ["None."]
     out += ["", "## Metrics", "", "| id | window | prior | change | n |", "|---|---|---|---|---|"]
     out += metric_rows(run, lambda m: m.group not in (SELF_REPORT, LOOP))
     bds = [(mid, run.win[mid].breakdown) for mid in REGISTRY if run.win[mid].breakdown]
@@ -256,7 +259,7 @@ def issue_md(run: Run, verdicts: dict) -> str:
         rows.append(f"- {small} more left out: under {MIN_MOVE_EVENTS} events in both windows (see report.md)")
     out += rows or ["- none"]
     out += ["", "Delete candidates:"]
-    out += [f"- #{pr} `{path}` — `{metric}`" for pr, path, _, metric in delete_candidates(run, verdicts)] or ["- none"]
+    out += [f"- #{pr} `{path}` — `{metric}`" for pr, path, _, metric, _ in delete_candidates(run, verdicts)] or ["- none"]
     out += ["", "critical pass: pending", "leak scan: pending", "", f"Report: `{run.date}/report.md`", ""]
     return "\n".join(out)
 

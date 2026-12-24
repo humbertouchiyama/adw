@@ -43,8 +43,8 @@ class Base(TmpCase):
         return out
 
     def prediction(self, direction="down", amount=30.0, unit="pct", by=BY, key="12:aaaa", metric="outcome.fix_cycles_per_pr.v1",
-                   merged=MERGE, repo=None):
-        return Prediction(pr=12, key=key, line="predicts  …", metric=metric, direction=direction, amount=amount, unit=unit,
+                   merged=MERGE, repo=None, pr=12):
+        return Prediction(pr=pr, key=key, line="predicts  …", metric=metric, direction=direction, amount=amount, unit=unit,
                           by=by, for_path="commands/adw-build.md", section=None, repo=repo, merged=merged,
                           merge_sha=self.sha["B"])
 
@@ -109,16 +109,34 @@ class Judge(Base):
         self.assertEqual(self.judge(self.prediction(), prs).verdict, "no data")
 
     def test_confounded_by_overlap(self):
-        other = self.prediction(key="13:bbbb", merged="2026-10-20T00:00:00Z", by="2026-11-05")
+        other = self.prediction(key="13:bbbb", pr=13, merged="2026-10-20T00:00:00Z", by="2026-11-05")
         v = self.judge(self.prediction(), self.sample(), others=[other])
-        self.assertEqual(v.verdict, "confounded")
-        self.assertEqual(v.cause, "overlaps #12")
-        other_metric = self.prediction(key="13:cccc", metric="outcome.ever_blocked_rate.v1")
-        self.assertEqual(self.judge(self.prediction(), self.sample(), others=[other_metric]).verdict, "worked")
+        self.assertEqual((v.verdict, v.confounders), ("worked", ["overlaps #13"]))
+        self.assertEqual(self.judge(self.prediction(amount=50.0), self.sample(), others=[other]).verdict, "failed")
+        other_metric = self.prediction(key="13:cccc", pr=13, metric="outcome.ever_blocked_rate.v1")
+        v = self.judge(self.prediction(), self.sample(), others=[other_metric])
+        self.assertEqual((v.verdict, v.confounders), ("worked", []))
+
+    def test_lines_of_one_pr_do_not_confound(self):
+        other = self.prediction(key="12:bbbb")
+        v = self.judge(self.prediction(), self.sample(), others=[other])
+        self.assertEqual((v.verdict, v.confounders), ("worked", []))
 
     def test_confounded_by_watch_path(self):
-        v = self.judge(self.prediction(), self.sample(), watch=lambda repo, start, end: "watch path changed in app")
-        self.assertEqual((v.verdict, v.cause), ("confounded", "watch path changed in app"))
+        watch = lambda repo, start, end: "watch path changed in app"  # noqa: E731
+        v = self.judge(self.prediction(amount=50.0), self.sample(), watch=watch)
+        self.assertEqual((v.verdict, v.confounders), ("failed", ["watch path changed in app"]))
+        self.assertEqual(V.record_entry(v, {})["confounders"], ["watch path changed in app"])
+
+    def test_every_confounder_is_listed(self):
+        others = [self.prediction(key=f"{n}:bbbb", pr=n) for n in (13, 14)]
+        v = self.judge(self.prediction(), self.sample(), others=others, watch=lambda *a: "watch path changed in app")
+        self.assertEqual(v.confounders, ["overlaps #13", "overlaps #14", "watch path changed in app"])
+
+    def test_an_old_record_has_no_confounders(self):
+        old = {"12:aaaa": {"verdict": "confounded", "date": "2026-11-02"}}
+        e = V.record_entry(self.judge(self.prediction(), self.sample()), old)
+        self.assertEqual((e["verdict"], e["confounders"], e["restated"]), ("confounded", [], "worked"))
 
     def test_met_exactly_is_worked(self):
         prs = self.prs(5, self.sha["A"], 1, "10-01") + self.prs(15, self.sha["A"], 0, "10-01")

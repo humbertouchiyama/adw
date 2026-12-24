@@ -94,6 +94,16 @@ class E2E(Fixture):
         self.assertIn("#7 `commands/adw-init.md` §4", deletes)
         self.assertIn("critical pass: pending", self.out("issue.md"))
 
+    def test_delete_candidates_list_their_confounders(self):
+        self.write_json(os.path.join(self.reports, "2026-10-20", "metrics.json"), {"verdicts": {"7:deadbeef": {
+            "verdict": "failed", "of_record": True, "pr": 7, "metric": "outcome.fix_cycles_per_pr.v1",
+            "for_path": "commands/adw-init.md", "section": "4", "confounders": ["overlaps #8"]}}})
+        self.git("add", ".", cwd=self.reports)
+        self.git("commit", "-q", "-m", "old report", cwd=self.reports)
+        self.assertEqual(self.run_reader().returncode, 0)
+        deletes = self.out("report.md").split("## Delete candidates")[1].split("\n## ")[0]
+        self.assertIn("overlaps #8", deletes)
+
     def test_a_contract_pr_without_predicts_is_named(self):
         prs = self.gh.data["prs"]
         prs["o/adw"].append(pr_node(11, "adw-init: y", created="2026-10-12T10:00:00Z", merge_oid=self.merge,
