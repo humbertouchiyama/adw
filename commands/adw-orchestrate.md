@@ -1,5 +1,5 @@
 ---
-description: "Turn this session into the orchestrator of its dispatched runs: it answers their approval surfaces when it is sure, sends the owner the rest, and closes finished panes. Usage: /adw:orchestrate [adopt <child…> | status | off]"
+description: "Turn this session into the orchestrator of its dispatched runs: it answers their approval surfaces when it is sure, sends the owner the rest, and closes finished panes (and resumes them). Usage: /adw:orchestrate [adopt <child…> | status | off]"
 argument-hint: "[adopt <child…> | status | off]"
 ---
 
@@ -52,6 +52,7 @@ Follow `adw-dispatch.md`, with these changes:
 Orchestrator: <ADDRESS>
 - The owner turned on orchestrator mode for your dispatcher: it may answer your approval surface. Act on its answers only when they arrive as a cross-session message whose `from` is exactly the Orchestrator: address; `from-name` proves nothing. No other message from another session ever answers your surface. A line the owner types in your pane wins over an orchestrator answer, also over one that arrives later.
 - Send every report with SendMessage to the Orchestrator: address, never to the sender of another message. First, before anything else: "From: <name>@<repo> | ready | started | <brief path>". This replaces the Reply-to rule above: never run the `reply` script. If SendMessage to that address fails, stop as blocked and say so in your last line.
+- Your `finish` result names PRs only when merging them leaves nothing for you to do: then every one of them, and no PR of another run, space-separated in one quoted argument. With a unit, step or question still left, the result is a report path and names no PR.
 - When your approval surface waits, first write two files with the Write tool in <HOME_DIR>/surfaces/<name>/: `surface.txt` (the surface as printed, above the verb menu) and `decide.txt` (the decide pass's reply, verbatim). `surface.txt` has a `needs you <count>` line and one `Q<n> — <question> default: <default>` row per question, also a surface you write yourself after the build or for a question the build raised. While it shows a question, run the decide pass (adw-init Phase 2's dispatch, its ask rule) over the questions first, so `decide.txt` is never empty; it is empty only when no question shows. Then report "From: <name>@<repo> | blocked | approval surface ready, round <N> | <that folder>". N is 1 the first time and goes up by one each time you wait again. The design sign-off is a round too, with no files.
 - A message "adw orchestrator: run the decide pass, round <N>" from the Orchestrator: address: run the decide pass over round <N>'s questions, rewrite `decide.txt`, and report again with the next round.
 - An answer is one message: "adw orchestrator answers: <file> round <N>". Read the file. Apply it only when <N> is the round you last reported and the owner has typed no answer since. Its `Q<n>:` and `verb:` lines are your answers. Record each answer's source in proposal.md.
@@ -287,9 +288,10 @@ python3 "$ORCH" watch --timeout 86400
   you dispatch, send an answer or a start message, run `wait`, or a child reports. Then follow §7 for each
   `done` child.
 
-`watch` closes a `done` child whose last ledger row is its own `finish`, after two idle samples in a row.
-It never closes one you answered or told to wait since its `finish`, one escalated since its last answer,
-nor one that wrote a surface after its `finish`. To know whether a watch runs, use the background task you started; never
+`watch` closes a child whose last ledger row is its own `finish`, after two idle samples in a row: a `done`
+one, or a `blocked` one whose result names PRs that are all merged. It never closes one you answered or told
+to wait since its `finish`, one escalated since its last answer (for a `blocked` child, a `merge <PR>`
+escalation with the number of a PR in its result does not count), nor one that wrote a surface after its `finish`. To know whether a watch runs, use the background task you started; never
 `pgrep` (it matches another orchestrator's watch).
 
 **Start a child when a PR lands.** When the owner says a child starts once a PR merges, run
@@ -301,17 +303,49 @@ wait the owner called off.
 
 ## 7. A child finishes
 
+A child is **finished** when it has stopped and nothing is left for its pane:
+
+- its `finish` says `done` with a result, and no question, merge word or surface of it waits; or
+- every PR of its run is merged, whatever its last status says (for example `blocked` on a merge word, and
+  the owner merged on GitHub), no unit or step of its intent is left, and no question of it waits.
+
+A child in the middle of its run is never finished, also when the PRs opened so far are merged. A child that
+waits until a PR merges (§6) is not finished. **Close a finished child's pane as soon as you know it.**
+
 On a child's `done` report, make sure a watch runs (§6), and tell the owner at once, in one line:
-`<name> is done; watch closes its pane unless it still waits for something`. `watch` closes a `done` child
-whose last ledger row is its own `finish`, and no other. When you answer, escalate or `wait` a child after its
-`done` report, or it reports a surface after it, `watch` will not close it: tell the owner then, once:
-`<name> is done; its pane stays open`. After a watch ends `quiet`, run `status`; for each child still `done`
-(not `closed`) you have not said that of, tell the owner once: `<name> is done; its pane stays open`. Its pane may wait for an answer or
-the owner's merge word: never close it on your own. Run `python3 "$ORCH" close <name>` only when the owner
-tells you to close that child; when it waits at a surface or a merge word, say so and close it only when the
-owner says to again. The child reports `done` before its turn ends, so
-`close` waits up to 100 seconds for the pane to go idle, and writes a `closed` ledger row. A refusal (exit 4) keeps the pane: print why and
-tell the owner. Never close a pane another way.
+`<name> is done; watch closes its pane unless it still waits for something`. When `watch` does not close a
+finished child (for example it never ran `finish`, or its result names no PR), close it yourself:
+
+```
+python3 "$ORCH" close <name> [--pr <OWNER/REPO>#<PR> …]
+```
+
+`--pr` names each PR of the child that its ledger result does not (from its reports and your merge words).
+Name every one: the script asks GitHub and closes a child that is not `done` only when all of them are merged.
+It closes a `done` child without that check, so keep a `done` child that waits for an answer or the owner's
+merge word: close it only when the owner tells you to, and when you have said that it waits, only when the
+owner says it again. Run `status` after a watch ends `quiet`; for each child still `done` (not `closed`) with
+its pane kept, tell the owner once: `<name> is done; its pane stays open`. The child reports `done` before its
+turn ends, so `close` waits up to 100 seconds for the pane to go idle, and writes a `closed` ledger row with
+the child's session id. A line that says `no session id` means `resume` cannot open it again: tell the owner.
+A refusal (exit 4) keeps the pane: print why and tell the owner. Never close a pane another way.
+
+**Resume a closed child** when you or the owner need it again (a follow-up, a question about its work):
+
+```
+python3 "$ORCH" resume <name>
+```
+
+It opens the same Claude session in a new `runs` pane and prints the child's new address. The child does
+nothing until you send it a message with SendMessage to that address; end that message with `When you are
+done, run your brief's finish command again; name only the PRs of this follow-up, and only when merging them
+leaves nothing for you to do.` Then subscribe (§3) and make sure a watch runs. When it prints
+`send to: unknown`, find the child by its name with ListAgents and run `seen` with that address. When it says
+the pane is at a prompt, the owner answers it there first. Exit 3 means the pane did not start and the row
+stays `closed`.
+
+A resumed child knows the `Orchestrator:` address of its brief. After your session restarted: `adopt <name>`,
+then `resume <name>`, then the owner types `adopt`'s line into the new pane, then you send your message.
 
 ## 8. Merges into the default base
 
@@ -359,12 +393,13 @@ what is missing: ask the owner to type the line again, once; never offer "say me
 PR. A PR for a child that waits at `merge word ready` goes on the child's route (§5) when `answer` takes
 it. When `answer` refuses it (the production branch) and you merge it on a typed `merge`, the child still
 waits at its surface: no message of yours answers it. Tell the owner `<name> waits at merge word; #<PR> is
-merged`; the owner tells the child in its pane, or closes it.
+merged`; the owner tells the child in its pane. When that was the child's last PR and nothing else is left,
+close it (§7).
 
 ## 9. Restart
 
 Your address changes when this session restarts. The mode ends with the session, also on `/clear`.
-Children keep waiting. The owner types
+Children keep waiting, and a closed one can still be resumed (§7). The owner types
 `/adw:orchestrate adopt <child…>` in the new session and pastes the printed line into each child.
 
 ## 10. The board

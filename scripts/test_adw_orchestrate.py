@@ -40,11 +40,22 @@ if a[:2] == ["agent", "get"]:
         state = state[min(n, len(state) - 1)]
     if state is None:  # a failed call in a sequence
         print(json.dumps({"error": {"message": "socket busy"}})); sys.exit(1)
-    print(json.dumps({"result": {"agent": {"agent_status": state, "pane_id": "w1:" + a[2]}}}))
+    agent = {"agent_status": state, "pane_id": "w1:" + a[2]}
+    if os.environ.get("FAKE_SESSION"):
+        agent["agent_session"] = {"agent": "claude", "kind": "id", "value": os.environ["FAKE_SESSION"]}
+    print(json.dumps({"result": {"agent": agent}}))
 elif a[:2] == ["pane", "close"] and os.environ.get("FAKE_CLOSE_FAIL"):
     print(json.dumps({"error": {"message": "pane busy"}})); sys.exit(1)
 elif a[:2] == ["notification", "show"] and os.environ.get("FAKE_NOTIFY_FAIL"):
     print(json.dumps({"error": {"message": "no notifier"}})); sys.exit(1)
+elif a[:2] == ["pane", "get"]:
+    print(json.dumps({"result": {"pane": {"workspace_id": "w1"}}}))
+elif a[:2] == ["tab", "list"]:
+    print(json.dumps({"result": {"tabs": []}}))
+elif a[:2] == ["tab", "create"]:
+    print(json.dumps({"result": {"root_pane": {"pane_id": "w1:new"}}}))
+elif a[:2] == ["pane", "read"]:
+    print("$ ")
 else:
     print(json.dumps({"result": {"type": "ok"}}))
 '''
@@ -94,7 +105,8 @@ class Base(unittest.TestCase):
         self.me = self.socket(os.getpid())
         self.env = dict(os.environ, ADW_DISPATCH_HOME=self.home, ADW_SOCKS_DIR=self.socks,
                         PATH=bin_dir + os.pathsep + os.environ["PATH"],
-                        FAKE_LOG=os.path.join(self.tmp, "herdr.log"), CLAUDE_CODE_SESSION_ID="sess-1")
+                        FAKE_LOG=os.path.join(self.tmp, "herdr.log"), CLAUDE_CODE_SESSION_ID="sess-1",
+                        FAKE_SESSION="sid-kid")
 
     def grant(self, sid="sess-1"):
         """What hooks/adw-orchestrate-mode.py writes when the owner types /adw:orchestrate."""
@@ -194,6 +206,11 @@ class TestMode(Base):
         self.assertIn("| ready | adopted |", out)  # its first report lets `seen` record its address
         self.assertIn("round <N>", out)  # and the report and answer formats the brief would have given
         self.assertEqual(self.last("kid")["orchestrator"], self.me)
+
+    def test_the_adopt_line_says_which_prs_finish_names(self):
+        self.row("kid")
+        self.turn_on()
+        self.assertIn("names no PR", self.ok("adopt", "kid"))
 
     def test_the_adopt_line_carries_the_whole_merge_word_rule(self):
         self.row("kid")
@@ -865,8 +882,8 @@ class TestPanes(Base):
         self.assertEqual(self.watch(states={"kid": ["idle", "working", "idle", "idle"]}), ["closed kid", "quiet"])
         calls = self.herdr_calls()
         before = calls[:calls.index(["pane", "close", "w1:kid"])]
-        # four samples (idle, working, idle, idle), then the check close_child makes just before it closes
-        self.assertEqual(before.count(["agent", "get", "kid"]), 5)
+        # four samples (idle, working, idle, idle), then close_child's check and its read of the session id
+        self.assertEqual(before.count(["agent", "get", "kid"]), 6)
 
     def assert_kept(self, **row):
         """No pane is closed: many samples, all idle."""
@@ -913,6 +930,150 @@ class TestPanes(Base):
     def test_watch_reports_a_lost_child(self):
         self.row("kid", orchestrator=self.me)
         self.assertEqual(self.ok("watch", "--timeout", "0", states={}), "lost kid")
+
+
+FAKE_PR = r'''#!/usr/bin/env python3
+import json, os, sys
+states = json.loads(os.environ.get("FAKE_PRS", "{}"))
+a = sys.argv[1:]
+key = a[a.index("-R") + 1] + "#" + a[2]
+if key not in states:
+    sys.exit(1)
+print(json.dumps({"state": states[key]}))
+'''
+
+
+class TestFinishedByMerge(Base):
+    """A child whose PRs are all merged is finished, and its session can be opened again."""
+
+    URL = "https://github.com/Org/App/pull/12"
+
+    def setUp(self):
+        super().setUp()
+        self.turn_on()
+        fake = os.path.join(self.tmp, "bin", "gh")
+        with open(fake, "w") as f:
+            f.write(FAKE_PR)
+        os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
+        self.env.update(HERDR_ENV="1", HERDR_PANE_ID="w1:me")
+        self.prs({"Org/App#12": "MERGED"})
+
+    def prs(self, states):
+        self.env["FAKE_PRS"] = json.dumps(states)
+
+    def closes(self):
+        return [c for c in self.herdr_calls() if c[:2] == ["pane", "close"]]
+
+    def kid(self, **extra):
+        self.row("kid", **{"orchestrator": self.me, "status": "blocked", "ref": self.URL, "finished": 1.0, **extra})
+
+    def watch(self, states=None):
+        return self.ok("watch", "--timeout", "3", "--interval", "0", "--confirm", "0",
+                       states=states or {"kid": "idle"}).splitlines()
+
+    def test_close_closes_a_blocked_child_whose_prs_are_merged_and_keeps_its_session_id(self):
+        self.kid()
+        self.ok("close", "kid", states={"kid": "idle"})
+        self.assertEqual(self.closes(), [["pane", "close", "w1:kid"]])
+        self.assertEqual((self.last("kid")["status"], self.last("kid")["session_id"]), ("closed", "sid-kid"))
+
+    def test_close_keeps_a_child_with_an_open_pr(self):
+        self.kid(ref=self.URL + " https://github.com/Org/App/pull/13")
+        self.prs({"Org/App#12": "MERGED", "Org/App#13": "OPEN"})
+        self.refused(4, "has not finished", "close", "kid", states={"kid": "idle"})
+        self.assertEqual(self.closes(), [])
+
+    def test_close_keeps_a_child_when_github_does_not_answer(self):
+        self.kid()
+        self.prs({})
+        self.refused(4, "has not finished", "close", "kid", states={"kid": "idle"})
+
+    def test_close_takes_the_prs_the_orchestrator_names(self):
+        self.kid(status="answered", ref="", finished=None)
+        self.ok("close", "kid", "--pr", "Org/App#12", states={"kid": "idle"})
+        self.assertEqual(self.last("kid")["prs"], ["Org/App#12"])
+
+    def test_close_refuses_a_pr_in_another_form(self):
+        self.kid()
+        self.refused(2, "OWNER/REPO#N", "close", "kid", "--pr", "12", states={"kid": "idle"})
+
+    def test_watch_closes_a_blocked_child_whose_prs_are_merged(self):
+        self.kid()
+        self.signal("merge 12")  # the owner merged it on GitHub instead
+        self.assertEqual(self.watch(), ["closed kid", "quiet"])
+        self.assertEqual(self.last("kid")["session_id"], "sid-kid")
+
+    def test_watch_keeps_a_blocked_child_that_waits_for_more(self):
+        for name, key in (("q", "Q1"), ("other-pr", "merge 13")):
+            self.kid()
+            self.signal(key)
+            self.assertEqual(self.watch(), ["quiet"], name)
+            os.remove(os.path.join(self.home, "signals.jsonl"))
+        self.assertEqual(self.closes(), [])
+
+    def test_watch_keeps_a_blocked_child_with_an_open_pr(self):
+        self.kid()
+        self.prs({"Org/App#12": "OPEN"})
+        self.assertEqual(self.watch(), ["quiet"])
+        self.assertEqual(self.closes(), [])
+
+    def test_resume_opens_the_closed_childs_session_in_a_new_pane(self):
+        repo = os.path.join(self.tmp, "repo")
+        os.mkdir(repo)
+        self.kid(status="closed", repo_path=repo, session_id="sid-kid", model="sonnet",
+                 child_address="uds:/tmp/cc-socks/5.sock")
+        out = self.ok("resume", "kid", states={"w1:new": "idle"})
+        self.assertIn("resumed kid (w1:new)", out)
+        run = [c for c in self.herdr_calls() if c[:2] == ["pane", "run"]]
+        self.assertEqual(run, [["pane", "run", "w1:new", "claude --model sonnet --name kid --resume sid-kid"]])
+        self.assertIn(["agent", "rename", "w1:new", "kid"], self.herdr_calls())
+        row = self.last("kid")
+        self.assertEqual((row["status"], row["child_address"], row.get("finished")), ("dispatched", "", None))
+
+    def test_resume_refuses_a_child_that_is_not_closed_or_has_no_session(self):
+        self.kid(session_id="sid-kid")
+        self.refused(4, "not closed", "resume", "kid")
+        self.kid(status="closed")
+        self.refused(1, "no session id", "resume", "kid")
+
+    def test_resume_that_does_not_start_leaves_the_row_closed(self):
+        repo = os.path.join(self.tmp, "repo")
+        os.mkdir(repo)
+        self.kid(status="closed", repo_path=repo, session_id="sid-kid", model="sonnet")
+        self.refused(3, "no agent", "resume", "kid", "--timeout-ms", "100", states={})
+        self.assertEqual(self.last("kid")["status"], "closed")
+        self.assertEqual(self.closes(), [["pane", "close", "w1:new"]])
+
+
+    def test_a_resumed_child_is_not_closed_again_for_its_old_prs(self):
+        repo = os.path.join(self.tmp, "repo")
+        os.mkdir(repo)
+        self.kid(status="closed", repo_path=repo, session_id="sid-kid", prs=["Org/App#12"])
+        self.ok("resume", "kid", states={"w1:new": "idle"})
+        self.assertEqual((self.last("kid")["ref"], self.last("kid")["prs"]), ("", []))
+        self.refused(4, "has not finished", "close", "kid", states={"kid": "idle"})
+
+    def test_finish_drops_the_prs_of_an_earlier_close(self):
+        self.kid(prs=["Org/App#12"])
+        subprocess.run([sys.executable, os.path.join(HERE, "adw-dispatch.py"), "finish", "kid", "blocked", "/r.md"],
+                       env=self.env, check=True, capture_output=True)
+        self.assertNotIn("prs", self.last("kid"))
+
+    def test_resume_says_when_the_child_sits_at_a_prompt(self):
+        repo = os.path.join(self.tmp, "repo")
+        os.mkdir(repo)
+        self.kid(status="closed", repo_path=repo, session_id="sid-kid")
+        self.assertIn("at a prompt", self.ok("resume", "kid", states={"w1:new": "blocked"}))
+
+    def test_answer_refuses_a_closed_child(self):
+        self.kid(status="closed", child_address="uds:/tmp/cc-socks/5.sock")
+        self.refused(1, "resume", "answer", "kid", "--round", "1", "--answers", "/nowhere")
+        self.assertEqual(self.last("kid")["status"], "closed")
+
+    def test_watch_says_when_a_closed_child_cannot_be_resumed(self):
+        del self.env["FAKE_SESSION"]
+        self.kid()
+        self.assertIn("cannot be resumed", self.watch()[0])
 
 
 class TestSurfaceShapes(Base):

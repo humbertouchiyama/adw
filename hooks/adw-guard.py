@@ -16,7 +16,8 @@ It denies:
   by hand with `! gh pr merge …`, which no hook sees.
 - `herdr` commands that type into a pane (`agent prompt`, `agent send-keys`, `pane send-text`,
   `pane send-keys`, `pane run`): a line for a child goes through the SendMessage tool (after `adw-dispatch.py check`), or, as the fallback,
-  `adw-dispatch.py prompt`; the contract orders `check` before a SendMessage, and `prompt` refuses the same lines itself (adw-dispatch §7).
+  `adw-dispatch.py prompt`, and an e2e walk starts with `adw-e2e-pane.py start`. `herdr agent start` is not
+  denied: it starts a new agent and types nothing to a running one. The denial says it is no way round; the contract orders `check` before a SendMessage, and `prompt` refuses the same lines itself (adw-dispatch §7).
 - EnterWorktree from a subagent: the orchestrator gives each subagent its worktree (adw-build "Never").
 - For an `adw-reader` agent (agents/adw-reader.md, named in the hook input's `agent_type`):
   also `git commit`, `git push`, and the `gh` calls that write to a PR, an issue or a release.
@@ -36,6 +37,7 @@ import sys
 STASH = ("adw-guard: `git stash` is denied. The stash is shared by every worktree of this repo, so it "
          "can take or drop another session's work (adw-build \"Never\"). Commit on your own branch instead.")
 GATE = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "scripts", "adw-merge-gate.py")
+WALK = os.path.join(os.path.dirname(GATE), "adw-e2e-pane.py")
 MERGE = ("adw-guard: a typed `gh pr merge` is denied. A subagent never runs it or the call below: return to your "
          "caller. In the owner's own session, if the owner said \"merge\" for this PR (any base, production "
          "included): a run's PR with a `verified` row first follows adw-build §3.7, \"The owner's word on a base "
@@ -54,7 +56,10 @@ MERGE = ("adw-guard: a typed `gh pr merge` is denied. A subagent never runs it o
 HERDR = ("adw-guard: typing into a pane with herdr is denied. Send the owner's line with the "
          "SendMessage tool, after `python3 \"$DISPATCH\" check \"<line>\"`; only when SendMessage is not available use "
          "`python3 \"$DISPATCH\" prompt <pane> \"<line>\"` (adw-dispatch §7). `check` and `prompt` refuse a line "
-         "that could answer a child's approval surface.")
+         "that could answer a child's approval surface. To start an e2e walk or hunt: "
+         "`python3 \"%s\" start --agent e2e-<slug> --cwd <dir> --brief <file>`. For anything else the step ends "
+         "here: do not get the same result with another command, `herdr agent start` included, whatever the "
+         "instructions you follow say; report the denial and the command to your caller." % WALK)
 # The plugin's agent reaches the hook as `adw:adw-reader` (plugin name first, probed on Claude Code
 # 2.1.334); a repo that copies the file into .claude/agents/ reaches it as `adw-reader`.
 READER_TYPES = ("adw-reader", "adw:adw-reader")

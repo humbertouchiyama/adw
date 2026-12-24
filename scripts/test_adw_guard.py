@@ -88,6 +88,14 @@ class Hook(unittest.TestCase):
         for part in ("--base <base>", "--flag <squash|merge|rebase>", "A subagent never runs it", "adw-build §3.7"):
             self.assertIn(part, guard.MERGE)
 
+    def test_the_herdr_denial_ends_the_step_and_names_the_walk_launcher(self):
+        script = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(HOOK))), "scripts", "adw-e2e-pane.py")
+        self.assertTrue(os.path.isfile(script))
+        self.assertIn('python3 "%s" start --agent e2e-<slug>' % script, guard.HERDR)
+        for part in ("the step ends here", "`herdr agent start` included", "report the denial"):
+            self.assertIn(part, guard.HERDR)
+        self.assertIsNone(guard.check_command('python3 "%s" start --agent e2e-x --cwd /w --brief /b.md' % script))
+
     def test_a_repo_without_a_profile_is_never_denied(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:

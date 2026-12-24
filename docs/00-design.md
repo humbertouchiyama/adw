@@ -2626,7 +2626,44 @@ write `full` or `small` in the argument, and `small` is refused where the paths 
 agent, a gate or other script, a workflow and the anchor checker stay full, because one wrong word there breaks a
 gate for every repo. A small review refutes only its Blocking claims; its Warnings print marked unrefuted.
 
-### 2026-12-22 — the owner's items are numbered and shown on one board (plugin version 2.13.0)
+
+### 2026-12-23 — a finished pane closes, and its session can be resumed (plugin version 2.13.0)
+
+A new entry; nothing above is rewritten. `close` and `watch` took only a `done` last status as finished, so a child
+left `blocked` on a merge word, whose PRs the owner merged on GitHub, kept its pane for good, and panes piled up.
+The owner decided: close a finished pane, and reopen the session when it is needed.
+
+- **All PRs merged is finished.** `close` accepts it from any status; the PRs are those in the ledger result plus
+  `--pr` (and those a `close` recorded), each read from GitHub, and no answer counts as not merged. `watch` does it alone only for a `blocked`
+  child whose last row is its own `finish`; a `merge <PR>` escalation of one of those PRs no longer keeps the pane.
+  A question escalation still does.
+- **The risk taken.** A result that names only some of a child's PRs can close it early. The session stays, so the
+  cost is one `resume`. A child's brief and the `adopt` line say that a `finish`
+  result names PRs only when merging them leaves nothing to do. A child launched before this version, for which herdr reports no session, cannot be
+  resumed; `close` and `watch` say so. A `resume` drops the old result, so merged PRs do not close the
+  follow-up.
+- **The session id.** `launch` records it and `close` reads it again from herdr (`/clear` gives a new one).
+  `resume` runs `claude --resume` in a new `runs` pane from the repo path, sends nothing, and writes the row only
+  after the agent is up.
+- This replaces 2.11.0's "the orchestrator runs `close` only on the owner's word" for a finished child.
+
+### 2026-12-24 — a denial ends the step, and a walk has one launch route (plugin version 2.14.0)
+
+A new entry; nothing above is rewritten. On 2026-12-24 `adw-guard` denied `herdr pane run` to four walk relays,
+and each then started the same walker with `herdr agent start`. The command came from the consuming repos' own
+sweep instructions, which launch the walker by typing into a new pane. The other route passed because the guard
+denies typing into a pane, and `agent start` types nothing to a running agent. The denial's text spoke only of
+sending a line to a child, so it gave a walk no route and did not say to stop.
+
+- **One route.** `adw-e2e-pane.py start` opens the pane and starts the walker with its brief as an argument.
+  §3.8's relay runs it in place of the runner's own `herdr` lines, so a repo whose instructions still say
+  `pane run` walks correctly. It also handles herdr 0.9.5's start timeout, which each relay had to find out alone.
+- **A denial ends the step.** The brief floor (review-core §11), §3.8 step 3 and the guard's own `herdr` text say
+  so. A walk that meets one returns `smoke not run — denied: …`, a reported gap that holds the merge.
+- **What the guard denies did not change.** `herdr agent start` stays allowed: a denial of it would stop
+  launches that are not a way round anything. So an agent that ignores the text can still use it; the rule is prose.
+
+### 2026-12-24 — the owner's items are numbered and shown on one board (plugin version 2.15.0)
 
 A new entry; nothing above is rewritten. Delivery item 2 of
 `docs/specs/2026-12-19-orchestrator-board-design.md`. Questions reached the owner mixed with other messages, and
@@ -2643,7 +2680,7 @@ decide pass classified is `unsorted`, not `knowledge`, so `all defaults` never s
 items of kind `risk`; a kind `contract` covers a public contract or a choice hard to reverse; free text is typed
 `#7: <text>`; an item row has no `paths`; answered money, data, production and risk items stay on the production
 list for 7 days, because nothing yet records which production merge carried them. Old pending questions are not
-moved into the store. The releases the spec called 2.12.0 to 2.14.0 are 2.13.0 to 2.15.0.
+moved into the store. The releases the spec called 2.12.0 to 2.14.0 are 2.15.0 and the two after it.
 
 Whether a queued or Remote Control line reaches the hook is not yet tested. A line that does not leaves the item
 open, and the owner types it again when the session is idle.
