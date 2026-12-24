@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 
@@ -117,7 +118,8 @@ def analyze(reports: str, repos: list, args) -> int:
               records=read_records(reports), rejected=rejected, legacy=load_legacy(reports),
               sources_hash=sources_hash(reports),
               environment=environment(Slice(facts, *window).sessions(), args.settings),
-              previous_environment=previous_environment(reports))
+              previous_environment=previous_environment(reports),
+              report_url=report_url(reports, until[:10]))
     tmp = os.path.join(reports, f".{until[:10]}.tmp")
     shutil.rmtree(tmp, ignore_errors=True)
     try:
@@ -143,6 +145,13 @@ def load_legacy(reports: str) -> list:
         return []
     with open(path) as f:
         return json.load(f)
+
+
+def report_url(reports: str, date: str) -> str:
+    """The report's page on GitHub; its path in the reports repo when there is no GitHub remote."""
+    r = subprocess.run(["git", "-C", reports, "remote", "get-url", "origin"], capture_output=True, text=True)
+    m = config.GITHUB.search(r.stdout.strip()) if r.returncode == 0 else None
+    return f"https://github.com/{m.group(1)}/{m.group(2)}/blob/HEAD/{date}/report.md" if m else f"{date}/report.md"
 
 
 def previous_environment(reports: str) -> tuple[str, dict] | None:

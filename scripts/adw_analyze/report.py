@@ -1,4 +1,4 @@
-"""report.md, metrics.json and issue.md. Aggregates, metric ids, PR numbers and predicts lines only:
+"""report.md, metrics.json, issue.md and slack.txt. Aggregates, metric ids, PR numbers and predicts lines only:
 no transcript, prompt, command or file text ever reaches these files (spec §5.1)."""
 from __future__ import annotations
 
@@ -38,6 +38,7 @@ class Run:
     sources_hash: str = ""
     environment: dict = field(default_factory=dict)
     previous_environment: tuple | None = None
+    report_url: str = ""
 
     @property
     def date(self) -> str:
@@ -301,6 +302,24 @@ def issue_md(run: Run, verdicts: dict) -> str:
     return "\n".join(out)
 
 
+def first_few(items: list, n: int = 3) -> str:
+    if not items:
+        return "none"
+    return ", ".join(items[:n]) + (f", +{len(items) - n} more" if len(items) > n else "")
+
+
+def slack_txt(run: Run, verdicts: dict, rows: list) -> str:
+    """Five lines: top waste, the first owner action, verdicts reached, delete candidates, report link."""
+    def named(r):
+        return f"{r['cause']} ({r['events']} events)" if r else "none"
+
+    reached = [f"#{p.pr} {verdicts[p.key]['verdict']}" for p in run.predictions if verdicts[p.key]["of_record"]]
+    drop = [f"#{pr} {path}" for pr, path, *_ in delete_candidates(run, verdicts)]
+    return "\n".join([f"ADW analysis {run.date}. Top waste: {named(rows[0] if rows else None)}",
+                      f"Owner action: {named(next((r for r in rows if r['owner_action']), None))}",
+                      f"Verdicts: {first_few(reached)}", f"Delete candidates: {first_few(drop)}", run.report_url, ""])
+
+
 def write_outputs(out_dir: str, run: Run) -> None:
     os.makedirs(out_dir)
     verdicts = entries(run)
@@ -312,3 +331,5 @@ def write_outputs(out_dir: str, run: Run) -> None:
         f.write(report_md(run, verdicts, t))
     with open(os.path.join(out_dir, "issue.md"), "w") as f:
         f.write(issue_md(run, verdicts))
+    with open(os.path.join(out_dir, "slack.txt"), "w", encoding="utf-8") as f:
+        f.write(slack_txt(run, verdicts, waste(Slice(run.facts, *run.window))))

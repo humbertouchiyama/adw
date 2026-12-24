@@ -422,6 +422,54 @@ class ReadableTables(Fixture):
         self.assertNotIn("0.00", row)
 
 
+class SlackText(Fixture):
+    def test_at_most_five_lines_ending_in_the_report_url(self):
+        self.assertEqual(self.run_reader().returncode, 0)
+        lines = self.out("slack.txt").splitlines()
+        self.assertEqual(len(lines), 5)
+        self.assertIn("Top waste: ", lines[0])
+        self.assertTrue(lines[1].startswith("Owner action: "))
+        self.assertEqual(lines[2], "Verdicts: none")
+        self.assertEqual(lines[3], "Delete candidates: none")
+        self.assertEqual(lines[4], f"https://github.com/o/adw-analysis/blob/HEAD/{UNTIL}/report.md")
+
+    def test_owner_action_verdicts_and_candidates_are_named(self):
+        from types import SimpleNamespace as N
+        from adw_analyze.report import slack_txt
+        waste = [{"cause": "tool error: Bash", "events": 9, "hours": None, "owner_action": False},
+                 {"cause": "limit compaction", "events": 2, "hours": None, "owner_action": True}]
+        preds = [N(key=str(n), pr=n, metric="outcome.fix_cycles_per_pr.v1", for_path="commands/adw-build.md",
+                   section=None) for n in range(1, 8)]
+        run = N(date=UNTIL, predictions=preds, records={}, report_url="u")
+        verdicts = {p.key: {"of_record": True, "verdict": "failed", "confounders": []} for p in preds}
+        lines = slack_txt(run, verdicts, waste).splitlines()
+        self.assertEqual(len(lines), 5)
+        self.assertEqual(lines[0], f"ADW analysis {UNTIL}. Top waste: tool error: Bash (9 events)")
+        self.assertEqual(lines[1], "Owner action: limit compaction (2 events)")
+        self.assertIn("#1 failed", lines[2])
+        self.assertIn("+4 more", lines[2])
+        self.assertIn("#1 commands/adw-build.md", lines[3])
+
+    def test_no_waste_still_writes_the_message(self):
+        from types import SimpleNamespace as N
+        from adw_analyze.report import slack_txt
+        text = slack_txt(N(date=UNTIL, predictions=[], records={}, report_url="u"), {}, [])
+        self.assertEqual(text.splitlines()[:2], [f"ADW analysis {UNTIL}. Top waste: none", "Owner action: none"])
+
+    def test_scan_flags_a_webhook_url_and_not_the_report_link(self):
+        link = f"https://github.com/o/adw-analysis/blob/HEAD/{UNTIL}/report.md"
+        write_session(self.projects, "-app", "m7", [user_prompt("2026-10-21T08:00:00Z", "see " + link)])
+        self.assertEqual(self.run_reader().returncode, 0)
+        args = ("--reports", self.reports, "--projects", self.projects, "--scan", "--date", UNTIL)
+        r = self.run_cli(*args)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        with open(os.path.join(self.reports, UNTIL, "slack.txt"), "a") as f:
+            f.write("https://hooks.slack.com/" + "services/T000/B000/XXXX\n")
+        r = self.run_cli(*args)
+        self.assertEqual(r.returncode, 4)
+        self.assertRegex(r.stdout, r"slack\.txt:\d+ secret")
+
+
 class MetricsJsonMeaning(Fixture):
     def test_every_metric_has_its_meaning(self):
         r = self.run_reader()

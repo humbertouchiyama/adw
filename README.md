@@ -34,7 +34,7 @@ to no product. Repositories that run ADW enable it as a Claude Code plugin; they
 | `scripts/adw-visual-pack.py` | Builds the design sign-off pack: one HTML page with before, after and goal images for every visual row of a run. Run from `<plugin>/scripts/` at `adw-build` Phase 5. |
 | `scripts/adw-screens.py` | Pushes a walk's screen images to the app repo's `refs/adw-screens` and posts one PR comment with them. Run from `<plugin>/scripts/` at `adw-build` §3.8. |
 | `scripts/adw-analyze.py` | The run analysis: reads PR bodies, session transcripts and `predicts` lines, judges each line against its baseline, and writes a dated report to the owner's private reports repo. Code in `scripts/adw_analyze/`. |
-| `scripts/adw-analyze-weekly.sh` | Runs the analysis every Monday under launchd: critical pass, leak scan, commit, push, and an issue in the reports repo. |
+| `scripts/adw-analyze-weekly.sh` | Runs the analysis every Monday under launchd: critical pass, leak scan, commit, push, a Slack message, and an issue in the reports repo. |
 | `.claude/skills/adw-analyze/` | Runs the weekly analysis by hand. Used in this repo only; it is not a plugin skill. |
 | `docs/00-design.md` | The design, and a frozen archive of every contract change up to the extraction. |
 | `docs/repo-profile-EXAMPLE.md` | A filled-in `repo-profile.md` from a real repository, to copy and edit. |
@@ -215,6 +215,20 @@ sessions, not during one. `hooks/adw-version.py` is the freshness check: when th
 is behind this repo's default branch, or origin does not answer, its one warning line goes on the run
 report. It cannot stop a run, and it is the only check, so the version rule below is what keeps it
 honest.
+
+## The weekly Slack message
+
+After the push, the weekly job posts the report's `slack.txt` (top waste, any owner action, verdicts,
+delete candidates, report link) to Slack; a failed run posts its date and step name. Set it up once:
+
+1. In Slack, create an app with "Incoming Webhooks" on, add a webhook to your own direct messages,
+   and copy its URL.
+2. Put the URL, alone, in `~/.config/adw/slack-webhook` and run `chmod 600` on it.
+   `ADW_SLACK_WEBHOOK_FILE` names another file; set it before `--install`, which writes it into the
+   launchd agent.
+
+With no file the job logs one line and carries on. Run `bash scripts/adw-analyze-weekly.sh --install`
+again after upgrading from a version without this.
 
 ## Changing the contract
 

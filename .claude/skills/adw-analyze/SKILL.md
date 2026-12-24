@@ -12,7 +12,8 @@ The weekly launchd job runs this every Monday. Run it by hand when the owner ask
    than a foreground command may run.
    It refreshes a dedicated adw worktree to `origin/main`, runs `scripts/adw-analyze.py`, the
    critical pass, the leak scan, commits
-   the dated folder to the private reports repo (`$ADW_ANALYSIS_DIR`), pushes, and opens an issue there.
+   the dated folder to the private reports repo (`$ADW_ANALYSIS_DIR`), pushes, posts `slack.txt` to
+   Slack (README, "The weekly Slack message"), and opens an issue there. A dry run posts nothing.
    A second run on the same UTC date stops at the reader step and opens a "failed at reader" issue:
    a dated report is never rewritten. A dry run's folder is not a report: the next run replaces it.
 2. Read the file on the `report:` line that step 1 prints. Show the owner the issue URL, the
