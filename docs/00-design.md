@@ -2715,10 +2715,10 @@ nothing and the PR waited on the owner. One wall-clock number cannot tell a long
   maximum of 240 minutes, and save each case's result as the case ends. Only raising 120 to 240 was the option not taken:
   a stuck walk would then hold its devices for four hours.
 - **Any file counts, not only screenshots.** The build and the stack write logs before the first image.
-  `adw-walk-progress.py` reads the newest file's time; a check that breaks reads as `running`, because Max minutes still ends the walk.
+  `adw-walk-progress.py` reads the newest file's time; a check that breaks, or a folder that does not exist, reads as `running`, because Max minutes still ends the walk.
 - **Three optional §21 rows, no default.** `Stall minutes`, `Progress` and `Cases so far`. A repo without them keeps
   Max minutes alone: a guessed default would stop walks whose runner writes its files only at the end.
 - **A stopped walk stays `not run`.** Its cases so far go in the PR body for the owner to read, and clear nothing:
   no audit read their evidence, and condition 7 still holds the PR. There is still no second walk by itself.
-- **The Build floor wait keeps its old length.** It borrowed Max minutes, so it is now capped at 120.
+- **The Build floor wait does not grow with the maximum.** It borrowed Max minutes, so it is now capped at 120, in every repo.
 - Hunts take the stall check too, and keep their own Hunt max minutes.

@@ -140,15 +140,17 @@ code, commit nothing, push nothing and post nothing on the PR. The relay:
 4. Waits, in one Bash call with `timeout: 600000`, re-issued only while it prints `running`. A call
    that prints anything else but `done`, `DEADLINE` or a `STALLED` line (nothing, an error, a cut at the 600000 ms
    limit) is not re-issued: run §21's Abandon and return `smoke not run — the wait failed: <what it
-   printed>`, with the cases so far (below).
+   printed>`, with the cases so far (below) when it was this step's wait.
    `<test>` is §21's Wait test and `<n>` its Max minutes, both written in:
    ```bash
    lim=$(( <start> + <n> * 60 )); end=$(( $(date +%s) + 270 )); [ "$end" -gt "$lim" ] && end=$lim; until { <test>; } >/dev/null 2>&1 || [ "$(date +%s)" -ge "$end" ]; do sleep 5; done; if { <test>; } >/dev/null 2>&1; then echo done; elif [ "$(date +%s)" -ge "$lim" ]; then echo DEADLINE; else echo running; fi
    ```
    **With a Stall minutes row**, replace the command's last branch, `else echo running; fi`, with this one,
-   `<stall>` being that row's number and `<progress folder>` the Progress row's folder:
+   `<stall>` being that row's number and `<progress folder>` the Progress row's folder as an absolute path, `$HOME`
+   and `~` written out. Before the first wait, `[ -d "<progress folder>" ]` must exit 0; if it does not, keep the
+   command as it is and add `stall check off: no folder <progress folder>` to any return of this step:
    ```bash
-   else python3 "<plugin>/scripts/adw-walk-progress.py" --start <start> --stall <stall> "<progress folder>" || echo running; fi
+   else python3 "<plugin>/scripts/adw-walk-progress.py" --start <start> --stall <stall> "<progress folder>" 2>/dev/null || echo running; fi
    ```
    It prints `running` while any file under that folder is newer than `<stall>` minutes, and `STALLED <m> <the last
    file written>` when none is. It is asked once per call, so a stall shows up to 270 s late. A check that
@@ -161,7 +163,8 @@ code, commit nothing, push nothing and post nothing on the PR. The relay:
    does not reach. Without that clause the wait ends before the runner lets go of its devices. On `DEADLINE`, it
    runs §21's Abandon and returns `smoke not run — exceeded <n> min`, with what Abandon printed. On `STALLED`, it
    does the same and returns `smoke not run — stalled: no new file for <m> min, last <file>`.
-   **The cases so far.** Each of these returns follows a walk that ran and has no result. When §21 has a Cases
+   **The cases so far.** These three returns follow a walk that ran and has no result; the waits of step 3 come before the walk and
+   never run this. When §21 has a Cases
    so far row, run its command once, after Abandon, and add everything it printed to the return, verbatim: which
    cases passed, failed and were not reached. A command that fails adds `cases so far: not read — <its last line>`. It
    changes nothing else: the walk still did not run to its end, so the return stays `smoke not run`.

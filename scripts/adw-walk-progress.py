@@ -9,7 +9,8 @@ when no file under <dir>, at any depth, was written in the last <minutes> minute
 stack that writes its log there is progress before the first screenshot. Folders and `.DS_Store` do not count.
 
 Prints `running`, or `STALLED <minutes since the last write> <that file, or "no file">`, and exits 0. A bad
-argument exits 2 and prints nothing on stdout; the caller then reads the walk as running, and Max minutes ends it.
+argument, or a <dir> that is not an absolute path to a folder that exists, exits 2 and prints nothing on stdout: the
+caller then reads the walk as running, and Max minutes ends it. A wrong path must never read as a stall.
 """
 from __future__ import annotations
 
@@ -44,6 +45,8 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     if a.stall < 1:
         ap.error("--stall must be 1 or more")
+    if not os.path.isabs(a.dir) or not os.path.isdir(a.dir):
+        ap.error("not an absolute path to a folder: %r" % a.dir)
     last = newest(a.dir)
     now = time.time()
     since = max(a.start, last[0]) if last else a.start

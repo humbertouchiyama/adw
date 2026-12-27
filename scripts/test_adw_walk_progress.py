@@ -50,10 +50,14 @@ class Progress(Base):
         self.put("old.md", 200)
         self.assertEqual(self.run_it(10).stdout, "running\n")
 
-    def test_an_empty_or_missing_folder_stalls_only_after_the_window(self):
+    def test_an_empty_folder_stalls_only_after_the_window(self):
         self.assertEqual(self.run_it(19).stdout, "running\n")
         self.assertEqual(self.run_it(21).stdout, "STALLED 21 no file\n")
-        self.assertEqual(self.run_it(21, folder=self.dir + "-none").stdout, "STALLED 21 no file\n")
+
+    def test_a_folder_that_does_not_resolve_is_an_error_not_a_stall(self):
+        for folder in (self.dir + "-none", "~/runs/x", "scripts", " "):
+            p = self.run_it(60, folder=folder)
+            self.assertEqual((p.returncode, p.stdout), (2, ""), folder)
 
     def test_finder_and_a_new_folder_are_not_progress(self):
         self.put("a.png", 25)
@@ -84,7 +88,7 @@ class WaitCommand(Base):
             self.assertTrue(old in cmd or not progress, old)
             cmd = cmd.replace(old, new)
         p = subprocess.run(["bash", "-c", cmd], capture_output=True, text=True, timeout=60)
-        return p.stdout.strip()
+        return (p.stdout + p.stderr).strip()
 
     def test_a_walk_past_two_hours_that_still_writes_goes_on(self):
         self.put("screenshots/a.png", 3)
