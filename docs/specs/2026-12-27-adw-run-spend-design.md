@@ -1,6 +1,6 @@
 # A run knows what it spends: an estimate, a goal and a safe limit
 
-Status: proposed, revised after one critical review. The owner asked for the spec on 2026-12-27; Q1 at the end is open. Not built.
+Status: proposed, revised after a critical review and one follow-up check. The owner asked for the spec on 2026-12-27; Q1 at the end is open. Not built.
 Extends design §4.8, which leaves a token bound out "because nothing produces the number". Something now does.
 
 ## Intent
@@ -44,25 +44,28 @@ says why, when: the file is missing, it holds fewer than 20 intents, it is older
 
 ### 2. The goal: 2× expected, a warning
 
-It fires once per run and changes nothing: the run goes on. A plain run calls PushNotification and prints one `note` line in the run
+It fires once per run and changes nothing: the run goes on. The main session checks it before a unit starts, when a review driver
+returns, and in Phase 5 before the run report. So a one-unit run gets it too, though late. A plain run calls PushNotification and prints one `note` line in the run
 report. A dispatched child prints the `note` line only, so its orchestrator needs no new message type.
 
 ### 3. The safe limit: 4× expected, no new unit
 
-One check, in the main session, at one place: before a unit's build starts. Past the limit, that unit and the ones after it do not
+Only the check before a unit's build starts can hold a run. Past the limit, that unit and the ones after it do not
 start. Nothing already started is cut:
 
 | State when the check says `limit` | What happens |
 |---|---|
 | A unit is being built, verified or reviewed | It finishes by the normal rules, review cycles included |
 | Its sub-PR ends `ready`, or `blocked` and carried | It merges by adw-build §3.7, as today |
-| Units not started | They stay `unbuilt`. The chain halts there, so Phase 4 does not run and no final PR opens |
+| Units not started | They stay `unbuilt`. A chain with such a unit halts there, with no Phase 4 and no final PR. A chain whose units all merged still runs Phase 4. Independent PRs end by §3.7 |
 | Every unit already built | The limit does nothing. Phase 4 runs, final PR included |
 
 The run report's `Next:` asks one numbered question: go on, or stop here? Default: stop here. "Go on" raises the limit by 2× expected
 and continues at the first unbuilt unit. Only the owner answers it.
+When a chain halted, the question says that its finished units are not on the base branch yet, and the last merged sub-PR's body gets the
+unbuilt units and the limit line, so the record outlives the terminal.
 
-**What this does not stop:** a one-unit run, and a last unit that loops. Those get the goal's warning, and design §4.8's progress
+**What this does not stop:** a one-unit run, a last unit that loops, and units already started in parallel. Those get the goal's warning, and design §4.8's progress
 conditions still bound them. A check inside the review driver was considered and left out: it would cut the verify and review of work already
 paid for, which is what the old 45-minute clock did.
 
@@ -73,12 +76,17 @@ Progress conditions, the 4-hour phase clock and the walk's own limits stay the t
 
 ## How spend is read
 
-A new script, `scripts/adw-spend.py`, with three verbs: `estimate --units <n>`, `check --slug <slug> --units <n>` and `base --write`.
+A new script, `scripts/adw-spend.py`, with four verbs: `estimate --units <n>`, `start --slug <slug> --t0 <stamp>`,
+`check --slug <slug> --units <n>` and `base --write`.
 It uses `adw_analyze`'s transcript reader and price table. The weekly report attributes subagents in its own way, so its
 totals can differ a little; the prices cannot.
 
 - **What counts.** The run's main sessions and their subagents, each from the moment that run started in it (its T0), not from the
   start of the session. `base` counts past intents by the same rule, or the ratio means nothing.
+- **`start` records the session and its T0.** `/adw:init` calls it once the slug is settled, with the run's own T0, and a build that starts in
+  a new session calls it again. `check` with no `start` row for this session is `unknown`.
+- **Units.** For `check`, `<n>` is every unit of the intent, merged ones included, because an extended intent keeps its earlier spend. For
+  `estimate`, it is only the units on the surface. `base` counts an intent's distinct unit ids in its PR titles and branches, at least 1.
 - **App walks are left out of both.** They run in their own session, which never calls `/adw:init` or `/adw:build`. The `cost` line says
   `walks not included`. The figures above may include some walks.
 - **Where the state lives.** `~/.claude/adw-dispatch/spend/<repo>-<slug>.json`: session ids with their T0, the raised limit, and whether the goal
@@ -113,12 +121,13 @@ totals can differ a little; the prices cannot.
 
 ## Done when
 
-1. Tests cover: a resumed run, a second run in the same session, an unknown model, each reason for having no base, a raised limit, and each side
+1. Tests cover: a resumed run, an extended intent, a session with no `start` row, a second run in the same session, an unknown model, each reason for having no base, a raised limit, and each side
    of 2× and 4×.
 2. A replay of the sample, with a fixed base over the whole window and walks left out, is recorded in the build PR as ratios. If more than
    1 in 10 pass the goal, or any of the 89 passes the limit, the owner picks the lines again.
 3. The contract text is in `adw-core` (approval surface, run report, and the spend limit among §7's stops that wait for the owner),
-   `adw-init` (estimate), `adw-build-loop` (the check), `adw-build-close` (the `Next:` question) and `adw-orchestrate` §4 (a spend limit is the
+   `adw-init` (estimate, `start`), `adw-build-start` (`start`), `adw-build-loop` (the checks), `adw-build-close` (the last goal check and the
+   `Next:` question) and `adw-orchestrate` §4 (a spend limit is the
    owner's). Design §4.8 and §5.1 change in the same PR, as §4.8 asks.
 4. One real run prints its estimate, and its final cost is compared with it.
 
