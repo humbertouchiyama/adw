@@ -137,7 +137,7 @@ code, commit nothing, push nothing and post nothing on the PR. The relay:
    would find them. §21's Driver probe
    runs on each device at the point §21's Launch row names, before the walk; a non-zero exit →
    run §21's Abandon, return `smoke not runnable: <device> — <the probe's failing line>` and stop.
-4. Waits, in one Bash call with `timeout: 600000`, re-issued only while it prints `running`. A call
+4. Waits, in one Bash call with `timeout: 600000`, re-issued only while it prints `running` (and once after a first `STALLED`, below). A call
    that prints anything else but `done`, `DEADLINE` or a `STALLED` line (nothing, an error, a cut at the 600000 ms
    limit) is not re-issued: run §21's Abandon and return `smoke not run — the wait failed: <what it
    printed>`, with the cases so far (below) when it was this step's wait.
@@ -153,7 +153,9 @@ code, commit nothing, push nothing and post nothing on the PR. The relay:
    else python3 "<plugin>/scripts/adw-walk-progress.py" --start <start> --stall <stall> "<progress folder>" 2>/dev/null || echo running; fi
    ```
    It prints `running` while any file under that folder is newer than `<stall>` minutes, and `STALLED <m> <the last
-   file written>` when none is. It is asked once per call, so a stall shows up to 270 s late. A check that
+   file written>` when none is. It is asked once per call, so a stall shows up to 270 s late.
+   **One `STALLED` never ends a walk:** re-issue the call, and only a second `STALLED` in a row is the stall; any other word in between
+   starts the count again. The ages are wall time, so the first reading after the machine slept finds old files under a healthy walk. A check that
    breaks reads as `running`, and Max minutes still ends the walk.
    This is `review-core.md` §10's wait with §21's test in place of the file count, and the same
    270 s per call. The braces keep a test that holds `&&` or `||` in one piece, and only its exit status counts: a test
@@ -161,7 +163,7 @@ code, commit nothing, push nothing and post nothing on the PR. The relay:
    unchanged, a lock clause included: it reads a lock the runner itself takes and releases, which
    Phase 1's ban on lock files and wait-for-lock loops (locks a run writes to order its own agents)
    does not reach. Without that clause the wait ends before the runner lets go of its devices. On `DEADLINE`, it
-   runs §21's Abandon and returns `smoke not run — exceeded <n> min`, with what Abandon printed. On `STALLED`, it
+   runs §21's Abandon and returns `smoke not run — exceeded <n> min`, with what Abandon printed. On the second `STALLED` in a row, it
    does the same and returns `smoke not run — stalled: no new file for <m> min, last <file>`.
    **The cases so far.** These three returns follow a walk that ran and has no result; the waits of step 3 come before the walk and
    never run this. When §21 has a Cases

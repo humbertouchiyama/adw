@@ -2716,6 +2716,8 @@ nothing and the PR waited on the owner. One wall-clock number cannot tell a long
   a stuck walk would then hold its devices for four hours.
 - **Any file counts, not only screenshots.** The build and the stack write logs before the first image.
   `adw-walk-progress.py` reads the newest file's time; a check that breaks, or a folder that does not exist, reads as `running`, because Max minutes still ends the walk.
+- **Two stalled readings in a row, about five minutes apart, end a walk; one does not.** File ages are wall time, so the first
+  reading after the machine slept would stop a healthy walk, and there is no second walk.
 - **Three optional §21 rows, no default.** `Stall minutes`, `Progress` and `Cases so far`. A repo without them keeps
   Max minutes alone: a guessed default would stop walks whose runner writes its files only at the end.
 - **A stopped walk stays `not run`.** Its cases so far go in the PR body for the owner to read, and clear nothing:
