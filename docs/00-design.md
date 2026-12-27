@@ -2704,3 +2704,21 @@ open, and the owner types it again when the session is idle.
 Cohort metrics (the v2 intent medians and the finished share) take a `predicts` deadline 28 to 35 days after
 the merge and are judged 14 days past it. This narrows the 49-day limit of the 2026-10-27 spec, so the baseline
 stays inside transcript retention even after a late or skipped weekly run.
+
+### 2026-12-27 — a walk ends when it stops working, not when it is long (plugin version 2.17.0)
+
+A new entry; nothing above is rewritten. The walk of AXCMedApp #971 was cut at its 120 Max minutes while it was still
+taking screenshots, on the last of three devices. It had saved no case result, so two hours of walking reported
+nothing and the PR waited on the owner. One wall-clock number cannot tell a long walk from a stuck one.
+
+- **The owner's rule.** Stop a walk after 20 minutes with no new or changed file in its run folder, keep a hard
+  maximum of 240 minutes, and save each case's result as the case ends. Only raising 120 to 240 was the option not taken:
+  a stuck walk would then hold its devices for four hours.
+- **Any file counts, not only screenshots.** The build and the stack write logs before the first image.
+  `adw-walk-progress.py` reads the newest file's time; a check that breaks, or a folder that does not exist, reads as `running`, because Max minutes still ends the walk.
+- **Three optional §21 rows, no default.** `Stall minutes`, `Progress` and `Cases so far`. A repo without them keeps
+  Max minutes alone: a guessed default would stop walks whose runner writes its files only at the end.
+- **A stopped walk stays `not run`.** Its cases so far go in the PR body for the owner to read, and clear nothing:
+  no audit read their evidence, and condition 7 still holds the PR. There is still no second walk by itself.
+- **The Build floor wait does not grow with the maximum.** It borrowed Max minutes, so it is now capped at 120, in every repo.
+- Hunts take the stall check too, and keep their own Hunt max minutes.

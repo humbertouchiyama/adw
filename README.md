@@ -30,6 +30,7 @@ to no product. Repositories that run ADW enable it as a Claude Code plugin; they
 | `scripts/adw-run-clean.py` | Removes what one `/adw:build` run left on disk (its worktrees, and the Xcode DerivedData they left) and nothing else. Run from `<plugin>/scripts/` at `adw-build` Phase 5. |
 | `scripts/adw-merge-gate.py` | The auto-merge gate: `check` reads every merge condition fresh from GitHub and the profile and prints `pass` or `hold <n> <reason>`; `owes` says whether a PR owes a bug hunt, the answer `check` also enforces; `trial` merges a moved base into the head in a throwaway worktree; `discard` removes it; `merge` is the only way a run merges: it runs `check` again (or, with `--sub` and `--owner`, the sub-PR's and the owner's checks; `--owner` refuses a session that was ever an orchestrator unless the owner typed `merge <PR>` there for that one PR, which `hooks/adw-orchestrate-mode.py` records), and then merges. Only `--owner` merges into the production branch. Run from `<plugin>/scripts/` at `adw-build` §3.7 and `code-review` 7a. |
 | `scripts/adw-e2e-pane.py` | `start`: opens a herdr pane and starts one e2e sweep's agent in it, the only route a walk launches by. `close`: closes the herdr pane of one finished e2e sweep, found by its exact agent name `e2e-<slug>`. A pane it cannot close never changes a result. Run from `<plugin>/scripts/` at `adw-build` §3.8 and §3.9. |
+| `scripts/adw-walk-progress.py` | Says whether an app walk still writes files: the stall check of a walk or a hunt. Run from `<plugin>/scripts/` at `adw-build` §3.8 and §3.9. |
 | `scripts/adw-gate.py` | `skip`: adw-init Phase 2's skip test. It reads the decide pass's reply, the approval surface and the profile, and prints `skip` or `wait <n> <reason>`, so the run does not judge the four conditions of the one human gate itself. Run from `<plugin>/scripts/`. |
 | `scripts/adw-visual-pack.py` | Builds the design sign-off pack: one HTML page with before, after and goal images for every visual row of a run. Run from `<plugin>/scripts/` at `adw-build` Phase 5. |
 | `scripts/adw-screens.py` | Pushes a walk's screen images to the app repo's `refs/adw-screens` and posts one PR comment with them. Run from `<plugin>/scripts/` at `adw-build` §3.8. |
@@ -170,6 +171,12 @@ once per PR, and fixes what the PR broke before it can merge.
   run's pane still works.
 - To turn the hunt on in a repo, add a `Hunt` row, a `Hunt max minutes` row and, if you want, a `Hunt paths`
   row to its §21 (`docs/repo-profile-EXAMPLE.md` describes each). Without a `Hunt` row no hunt runs; a walk still closes its pane when its runner prints an `e2e-<slug>` agent name.
+
+### When a walk is stopped
+
+By default a walk ends at §21's `Max minutes`. To let a working walk go on and stop a stuck one early, add
+`Stall minutes` and `Progress` rows to §21, and raise `Max minutes`. With a `Cases so far` row, a stopped walk still
+reports the cases that passed, failed and were not reached (`docs/repo-profile-EXAMPLE.md` describes each row).
 
 ### The profile layout
 
