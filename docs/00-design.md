@@ -780,13 +780,13 @@ its unbuilt units in the halting sub-PR's body (§4.1).
   from a confused implementer; gate cost tracks depth (§4.2 runs api-side gates only on
   `api/`/`packages/` diffs, which is D1's trap list), so a flat budget binds hardest on the
   cheapest units; and the highest-value phases are last, so a time bound eats review and
-  re-verify first. It also silently substituted for the absent token bound below, which is
+  re-verify first. It also silently substituted for the token bound that was then absent, which is
   a different quantity — run 1 spent ~640k subagent tokens, and tokens decouple from
   seconds under a serialized gate.
 
   **The spend bound is per run, not per PR** (2.18.0; until then it was left out, because nothing
-  produced the number). `scripts/adw-spend.py` prices the run's transcripts and compares them with
-  units × the owner's median cost per unit: a warning at 2×, and at 4× no new unit starts (adw-core §7.3). It never
+  produced the number). `scripts/adw-spend.py` prices the run's transcripts and compares them with what the units started so far
+  normally cost the owner: a warning at 2×, and at 4× no new unit starts (adw-core §7.3). It never
   cuts a unit in flight, so it cannot eat the verify and review the clock ate. **Do not let a
   clock stand in for it again** — that substitution is what this bullet's first ten runs
   actually tested.
@@ -852,7 +852,7 @@ now posts five lines to Slack through an incoming webhook (one `curl`, no model,
 | Escalation rate | **`carried #<n>` lines on final PRs** (the `blocked` label is cleared when the owner answers) | free once the final PR body is the store |
 | Failed-exit rate | **the `failed` PR label** | free once the label is the store |
 | Gate red/green | exit codes | free **after** the `audit.sh` exit-0 fix (§2.2) |
-| ~~Apply/escalate ratio~~ | — | **dropped.** `.agent/review-calibration.md` logs *overrides only* — it has no denominator, making the ratio as unmeasurable as token burn. And `review-core.md:171` records this channel silently failing in this repo (a path-with-space parse bug left two lines recorded and unread), so it is also an unreliable store. Bar erosion is detected by the canary in §5.3 instead |
+| ~~Apply/escalate ratio~~ | — | **dropped.** `.agent/review-calibration.md` logs *overrides only* — it has no denominator, making the ratio unmeasurable. And `review-core.md:171` records this channel silently failing in this repo (a path-with-space parse bug left two lines recorded and unread), so it is also an unreliable store. Bar erosion is detected by the canary in §5.3 instead |
 | Escape rate | Sentry release → SHA → PR, plus `Regressed PR #N` grep | free after §2.2(7) |
 | **Run time split** — machine vs human gate | `date +%s` at four stamp points, read back from the session transcript (adw-core §7.1); surfaced on the `⏱ run` line of S2 and S3 | free |
 | **Artifact ratio** — plan lines vs code-diff lines | `git diff --shortstat` excluding both artifact roots at PR open vs `wc -l` of spec+plan (adw-build §3.5); surfaced as `⚠ artifact-heavy` on the PR's S3 line | free |
@@ -865,7 +865,8 @@ Nothing else is stored. No run database, and no per-run artifacts — the prohib
 run state, not on design docs (one disposable exception since 2026-11: `<git-common-dir>/adw-runs/<slug>/`
 holds the frozen proposal and adw-build §3's boundary rows (`scripts/adw-state.py` evaluates the
 progress conditions on them) so they outlive a compaction, outside every worktree, and the run deletes
-it at its end; adw-core §1); the specs and plans §3.4 produces are the latter. The two
+it at its end; adw-core §1; and, since 2.18.0, one small file per intent in `~/.claude/adw-dispatch/spend/`, which must outlive the run
+so its owner can answer the spending question, and which the weekly analysis deletes after 60 days); the specs and plans §3.4 produces are the latter. The two
 rows added in v2.10 keep that property: both are computed inside the run from `date` and
 `git` output already in the transcript, and neither writes a file. A timing or ratio
 *file* would be a run database by another name and is out of bounds.
@@ -2730,10 +2731,15 @@ nothing and the PR waited on the owner. One wall-clock number cannot tell a long
 A new entry; nothing above is rewritten except §4.8's token-bound paragraph and §5.1's token row, which said to change
 together. Spec: `docs/specs/2026-12-27-adw-run-spend-design.md`. The owner asked for a spending goal and a safe limit.
 
-- **Cost follows the number of units**, so the measure is units × the median cost per unit, not one amount. Replayed with the shipped
-  counting rule, 8 of 88 past intents pass 2× and none passes 4×.
-- **The limit is checked only before a unit starts.** A check inside a unit would cut its verify and review, as the 45-minute
-  clock did. So a one-unit run gets the warning only.
-- **It fails open.** A missing baseline, an unpriced model or a lost transcript prints `unknown`, and the run goes on.
+- **Cost follows the number of units**, so the measure is units × the median cost per unit, not one amount. At their end, 8 of 88 past
+  intents pass 2× and none passes 4×.
+- **Spend is compared with the units started so far, not with the whole intent.** The first version compared with the whole: in a two-unit
+  chain the first unit alone had to cost 8× a normal one before the limit could fire. Planning is paid before the units, so 30% of every
+  unit's cost counts as expected from the start. Replayed at each PR of the 52 intents with more than one unit, no healthy run passes 2× early;
+  with 15%, 3 do, and with 0%, 9 do and 5 would have been stopped.
+- **The limit is checked only before a unit starts, and never before the first.** A check inside a unit would cut its verify and review, as
+  the 45-minute clock did. So a one-unit run gets the warning only.
+- **The estimate prints a range.** Cost per unit varies about sevenfold between the 10th and the 90th percentile, and one number hides that.
+- **It fails open.** An old baseline, an unpriced model or a lost transcript prints `unknown`, and the run goes on.
 - **The price table was out of date.** It had no row for the 5.6 models or Fable 5.2, and priced Sonnet 5.5 cache reads at twice the published
   price. A model priced by an older version's row is now counted in the weekly report, so the next gap shows.

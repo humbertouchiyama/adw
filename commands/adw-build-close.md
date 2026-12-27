@@ -191,8 +191,8 @@ run actually shows that shape**, else `note  CI red — verify before merge`. #8
 
 ## Phase 5 — run report
 
-**The spend check, before anything else** (adw-core §7.3), without `--before-unit`: its line is the report's `cost` line. When a check
-before a unit printed `limit` in this run, §7.3's question is the report's `Next:`.
+**The spend check, before anything else:** `python3 "<plugin>/scripts/adw-spend.py" check --slug <slug> --units <n> --started <k> --end`
+(adw-core §7.3). Its line is the report's `cost` line; on `limit`, §7.3's question is the report's `Next:`.
 
 **Then remove what this run left on disk, and nothing else.** A unit worktree holds 1 to 3 GB
 of build output, and an IDE build can leave a cache directory outside the worktree (Xcode does,
@@ -244,11 +244,11 @@ touch, and the report is the owner's longest wait.
 
 **Card first (adw-core §10).** When the headers carry `card:`, run §10's connection read again (do not
 rely on Phase 0's result: the context may have been compacted since). When the tracker is on, move the
-card to `repo-profile §22` `done` when every PR of the run is `merged`, else to `review` if at least one
+card to `repo-profile §22` `done` when every PR of the run is `merged` and the spending limit left no unit unbuilt, else to `review` if at least one
 PR is `ready` or (some PR `merged` and another `blocked`), and post or skip the comment as adw-core
-§10's skip rule says. Blocked-only or failed with nothing merged: comment, no move. Then print the report. A `note card` line goes on the
+§10's skip rule says. Blocked-only or failed with nothing merged, or all merged with units left unbuilt by the limit: comment, no move. Then print the report. A `note card` line goes on the
 report only for an off tracker or a failed call.
 
 Print the **run report exactly** (adw-core §7): one line per PR, merged → ready → blocked → failed →
-unbuilt; `Next:` asks §7.3's spending question when the limit stopped a unit, else the design sign-off when the pack was built (§3.2a), else names the merge order, or, when every PR merged, `Next: when you test, gh pr list
+unbuilt; `Next:` asks §7.3's spending question when Phase 5's check printed `limit`, else the design sign-off when the pack was built (§3.2a), else names the merge order, or, when every PR merged, `Next: when you test, gh pr list
 --state merged --label adw:auto-merged`. The report is the whole message — nothing else is printed, except that second cleanup's `note` lines.

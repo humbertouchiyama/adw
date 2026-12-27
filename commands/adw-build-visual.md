@@ -96,7 +96,7 @@ units have no table does not wait.
   §3.4 verifier of such a PR renders every state that its units' tables name, at the verified head
   and at the fork point, and keeps the images in the pack directory (§3.4). A sub-PR's verifier does
   not: the final PR's renders show what the chain ships.
-- **The pack is built after the last unit**: every unit of the run has reached a §3.7 state, and a
+- **The pack is built after the last unit**: every unit of the run has reached a §3.7 state or stays unbuilt at the spending limit (adw-core §7.3), and a
   chain's final PR has run Phase 4's loop and §3.8. Phase 5 builds it before the run report, and the
   run report asks the one question (adw-core §7). A run with no such PR (a chain that halted before
   its final PR) asks nothing: its report carries `note visual sign-off not asked — <why>`, and the

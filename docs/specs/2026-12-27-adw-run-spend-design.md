@@ -27,6 +27,9 @@ with no main session, 3 with no session, 6 that started earlier and 2 with no me
 | 3× | 2 of 89 | 0.7% |
 | 4× | 0 of 89 | 0% |
 
+This table was made before the build, with an older counting rule and the weekly report's attribution. The shipped rule gives 88 intents, of
+which 20, 8, 2 and 0 end past the four lines.
+
 - **The runs left out matter for the limit.** Three of the six early ones reached 3.5×, 3.9× and 4.0×. The two unmerged ones
   reached 1.6× and 1.7×. So 4× is the edge of what has happened, not far beyond it.
 - **A limit saves little money.** The dearest 9 intents are 54% of the spend, mostly because they are big. The estimate, shown before
@@ -36,22 +39,27 @@ with no main session, 3 with no session, 6 that started earlier and 2 with no me
 
 ### 1. The estimate, on the approval surface
 
-`expected = units × base`. One line above the unit cut: `cost    about $<n> at API prices · <u> units · walks not included`. It prints again
-after a re-cut.
+`expected = units × base`. One line above the unit cut: `cost    about $<n> at API prices (8 of 10 runs: $<lo>–$<hi>) · <u> units · walks not included`. The
+range is the 10th and 90th percentile, about sevenfold apart. It prints again after a re-cut.
 
 `base` is the median cost per unit over the last 8 weeks. The weekly analysis writes it to `~/.claude/adw-dispatch/spend-base.json`, on
-the owner's machine only, with its date, its count and the price table's date. There is no line, no goal and no limit, and one `note` line
-on the run report says why, when: the file is missing, it holds fewer than 20 intents, it is older than 60 days, or its price date differs from the script's.
+the owner's machine only, with its date, its count and the price table's date. There is no line, no goal and no limit when the file is missing or does not cover the repo
+(`off`, and nothing is printed), and the same with one `note` line on the run report that says why (`unknown`), when: it holds fewer than 20 intents, it is older than 60 days, or its price date differs from the script's.
 
-### 2. The goal: 2× expected, a warning
+### 2. The goal: 2× expected by now, a warning
 
-It fires once per run and changes nothing: the run goes on. The main session checks it before a unit starts, when a review driver
+`expected by now = base × (30% of every unit + 70% of the units started)`. When all have started, that is units × base. The first version
+compared with the whole intent, so in a two-unit chain the first unit had to cost 8× a normal one before the limit could fire. The 30% is
+planning, which is paid before the units. Replayed at each PR of the 52 intents with more than one unit: with 30%, no healthy run passes 2×
+early; with 15%, 3 do; with 0%, 9 do, and 5 of them would have been stopped at 4×.
+
+It fires once per intent and changes nothing: the run goes on. The main session checks it before a unit starts, when a review driver
 returns, and in Phase 5 before the run report. So a one-unit run gets it too, though late. A plain run calls PushNotification and prints one `note` line in the run
 report. A dispatched child prints the `note` line only, so its orchestrator needs no new message type.
 
-### 3. The safe limit: 4× expected, no new unit
+### 3. The safe limit: 4× expected by now, no new unit
 
-Only the check before a unit's build starts can hold a run. Past the limit, that unit and the ones after it do not
+Only the check before a unit's build starts can hold a run, and never before the first unit of the intent. Past the limit, that unit and the ones after it do not
 start. Nothing already started is cut:
 
 | State when the check says `limit` | What happens |
@@ -63,7 +71,7 @@ start. Nothing already started is cut:
 
 The run report's `Next:` asks one numbered question: go on, or stop here? Default: stop here. "Go on" allows 2× expected more than is
 spent at that moment (a run stopped at 7× would otherwise stop again at once) and continues at the first unbuilt unit. Only the owner answers it.
-When a chain halted, the question says that its finished units are not on the base branch yet, and the last merged sub-PR's body gets the
+When a chain halted, the question says that its finished units are not on the base branch yet and were not walked, and the last merged sub-PR's body gets the
 unbuilt units and the limit line, so the record outlives the terminal.
 
 **What this does not stop:** a one-unit run, a last unit that loops, and units already started in parallel. Those get the goal's warning, and design §4.8's progress
@@ -77,24 +85,25 @@ Progress conditions, the 4-hour phase clock and the walk's own limits stay the t
 
 ## How spend is read
 
-A new script, `scripts/adw-spend.py`, with five verbs: `estimate --units <n>`, `start --slug <slug> --t0 <stamp>`,
-`check --slug <slug> --units <n> [--before-unit]`, `raise --slug <slug> --units <n>` and `base --reports <dir>`.
+A new script, `scripts/adw-spend.py`, with five verbs: `estimate --units <n>`, `start --slug <slug> --t0 <stamp> --built <n>`,
+`check --slug <slug> --units <n> --started <k> [--before-unit | --end]`, `raise --slug <slug> --units <n> --started <k>` and `base --reports <dir>`.
 It uses `adw_analyze`'s transcript reader and price table. The weekly report attributes subagents in its own way, so its
 totals can differ a little; the prices cannot.
 
 - **What counts.** The run's main sessions and their subagents, each from the moment that run started in it (its T0), not from the
-  start of the session. `base` counts past intents by the same rule, or the ratio means nothing.
+  start of the session. `base` counts past intents from the same point. It cannot see where a past run's report was, so it also counts what followed in that session.
 - **`start` records the session and its T0.** `/adw:init` calls it when the owner's answer freezes the cut, with the run's own T0, and every build calls
-  it again: a session already recorded keeps its first T0. When another intent starts in the same session, the first one's count ends there. `check` with no `start` row for this session is `unknown`.
-- **Units.** For `check`, `<n>` is every unit of the intent, merged ones included, because an extended intent keeps its earlier spend. For
+  it again: a session already recorded keeps its first T0. The count ends at the run's report (`--end`), or when another intent starts in the same session, so later talk in it is not charged to the run. `check` with no `start` row for this session is `unknown`.
+- **Units.** For `check`, `<n>` is every unit of the intent, merged ones included, because an extended intent keeps its earlier spend. Units that already had a PR when
+  the state file is made were never recorded, so `start` stores how many (`--built`) and they are left out. For
   `estimate`, it is only the units on the surface. `base` counts an intent's distinct unit ids in its PR titles and branches, at least 1.
-- **App walks are left out of both.** They run in their own session, which never calls `/adw:init` or `/adw:build`. The `cost` line says
+- **App walks are left out of both.** A walk in its own pane runs in its own session, which never calls `/adw:init` or `/adw:build`. The `cost` line says
   `walks not included`. The figures above may include some walks.
-- **Where the state lives.** `~/.claude/adw-dispatch/spend/<repo>-<slug>.json`: session ids with their T0, the raised limit, and whether the goal
-  fired. Not in `adw-runs/<slug>/`: Phase 5 and init's stopping exit delete that folder before the owner can answer. `base` deletes state
+- **Where the state lives.** `~/.claude/adw-dispatch/spend/<repo>--<slug>.json`: session ids with their T0, the raised limit, the units built before, and whether the goal
+  and the limit fired (a compaction must not lose the question). Not in `adw-runs/<slug>/`: Phase 5 and init's stopping exit delete that folder before the owner can answer. `base` deletes state
   files older than 60 days.
-- **Output.** One line: `ok`, `goal` or `limit`, then the ratio and the amounts; or `unknown — <why>`. `goal` prints once per intent. `limit` prints
-  only with `--before-unit`.
+- **Output.** One line: `ok`, `goal` or `limit`, then the ratio and the amounts; or `off — <why>`, or `unknown — <why>`. `goal` prints once per intent. `limit` prints
+  only with `--before-unit`, and again with `--end` when it stopped a unit.
 - **It fails open.** `unknown` never stops a run. It prints one `note` line, so a broken check is seen.
 - **A model without its own price is `unknown`.** The report's `price_of` matches by prefix, so a new version takes an older
   one's price. The check needs the exact version (a date suffix is allowed).
@@ -127,7 +136,7 @@ All four are in one PR, at the owner's word.
 
 1. Tests cover: a resumed run, an extended intent, a session with no `start` row, a second run in the same session, an unknown model, each reason for having no base, a raised limit, and each side
    of 2× and 4×.
-2. A replay of the sample, with a fixed base over the whole window and walks left out, is recorded in the build PR as ratios (done: of 88 intents, 8 pass 2×, 2 pass 3×, none passes 4×). If more than
+2. A replay of the sample, with a fixed base over the whole window and walks left out, is recorded in the build PR as ratios (done: of 88 intents, 8 pass 2×, 2 pass 3×, none passes 4×; and the mid-run replay in decision 2). If more than
    1 in 10 pass the goal, or any of the 89 passes the limit, the owner picks the lines again.
 3. The contract text is in `adw-core` (approval surface, run report, and the spend limit among §7's stops that wait for the owner),
    `adw-init` (estimate, `start`), `adw-build-start` (`start`), `adw-build-loop` (the checks), `adw-build-close` (the last goal check and the

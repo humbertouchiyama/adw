@@ -2,27 +2,32 @@
 """adw-spend.py: what a run costs, against what it was expected to cost (design §4.8, §5.1).
 
   python3 adw-spend.py estimate --units <n>                       the approval surface's `cost` line
-  python3 adw-spend.py start --slug <slug> --t0 <epoch seconds>   this session works on this intent from T0 on
-  python3 adw-spend.py check --slug <slug> --units <n> [--before-unit]
-  python3 adw-spend.py raise --slug <slug> --units <n>            the owner said go on past the limit
+  python3 adw-spend.py start --slug <slug> --t0 <epoch seconds> --built <n>   this session works on this intent from T0 on
+  python3 adw-spend.py check --slug <slug> --units <n> --started <k> [--before-unit | --end]
+  python3 adw-spend.py raise --slug <slug> --units <n> --started <k>   the owner said go on past the limit
   python3 adw-spend.py base --reports <reports checkout>          the weekly analysis writes the baseline
 
-`--units` is the number of units on the surface for `estimate`, and every unit of the intent, merged ones
-included, for `check` and `raise`: an extended intent keeps its earlier spend.
+For `estimate`, `--units` is the units on the surface. For the others it is every unit of the intent, `--started` how many
+of them had their build started (with --before-unit, not counting the one about to start), and `--built` how many already had
+a PR when this run began. `--built` counts only when it makes the state file: those units were built before anything was
+recorded, so they are taken off both numbers.
 
-expected = units × the owner's median cost per unit. Every verb but `base` prints ONE line and exits 0, whatever
+expected by now = the owner's median cost per unit × (30% of the units, for the planning that comes first, + 70% of the started
+ones). When every unit has started, that is units × the median. Every verb but `base` prints ONE line and exits 0, whatever
 goes wrong: a broken spend check never stops a run.
 
-  estimate  cost    about $<n> at API prices · <u> units · walks not included      | unknown — <why>
-  start     started | unknown — <why>
-  check     ok <x>× expected · $<spent> of about $<n> · walks not included
-            goal <x>× expected · …    the first time spend is at or past 2×; later checks print `ok`
-            limit <x>× expected · …   only with --before-unit, at or past the limit (4×, or what `raise` set)
-            unknown — <why>
-  raise     raised to <x>× expected | unknown — <why>
+  estimate  cost    about $<n> at API prices (8 of 10 runs: $<lo>–$<hi>) · <u> units · walks not included
+  start     started
+  check     ok <x>× expected by now · $<spent> of $<n> · walks not included
+            goal <x>× …   the first time spend is at or past 2×; later checks print `ok`
+            limit <x>× …  with --before-unit, when a unit was started and spend is at or past the limit (4×, or what
+                          `raise` set); and with --end, when that stopped a unit
+  raise     raised to <x>× expected
+  any       off — <why>       no baseline on this machine for this repo: nothing to compare with, nothing to report
+            unknown — <why>   it should have worked and did not
 
-Spend is each recorded session's transcript and its subagents', from the moment the run started in it, until another
-intent started there. A walk runs in a session of its own and is not counted. A model with no price of its own
+Spend is each recorded session's transcript and its subagents', from the moment the run started in it, until the run's
+report (`--end`) or until another intent started there. A walk runs in a session of its own and is not counted. A model with no price of its own
 makes the answer `unknown`: counting it at a guess would hide an overrun. State lives in ~/.claude/adw-dispatch, not in
 adw-runs/<slug>/, because a run deletes that folder before its owner can answer. The amounts are private:
 they never go into a PR, a commit or a card.
@@ -47,6 +52,7 @@ from adw_analyze import pricing  # noqa: E402
 from adw_analyze.transcripts import read_session, ts_seconds  # noqa: E402
 
 GOAL, LIMIT, RAISE = 2.0, 4.0, 2.0
+PLANNING = 0.3   # replayed 2026-12-27: at 0 or 0.15, healthy runs pass 2× early, because planning is paid before the units
 WEEKS, MIN_INTENTS, MAX_AGE_DAYS = 8, 20, 60
 DAY = 86400
 HOME = os.path.expanduser("~/.claude/adw-dispatch")
@@ -59,6 +65,10 @@ UNIT = re.compile(r"\bu\d+\b")
 
 class Unknown(Exception):
     pass
+
+
+class Off(Unknown):
+    """Nothing to compare with here. Not a fault."""
 
 
 class Parser(argparse.ArgumentParser):
@@ -83,34 +93,40 @@ def locked():
         yield
 
 
-def base_per_unit(now: float) -> float:
+def repo_name() -> str:
+    r = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise Unknown("not in a git checkout")
+    return os.path.basename(os.path.dirname(r.stdout.strip()))
+
+
+def read_base(now: float) -> dict:
     try:
         with open(BASE) as f:
             b = json.load(f)
-        per_unit, intents, written, prices = float(b["per_unit"]), int(b["intents"]), float(b["written"]), b["prices_as_of"]
+        b = {**{k: float(b[k]) for k in ("per_unit", "low", "high", "written")}, "intents": int(b["intents"]),
+             "prices_as_of": b["prices_as_of"], "repos": list(b["repos"])}
     except FileNotFoundError:
-        raise Unknown("no baseline yet: the weekly analysis writes it")
+        raise Off("no baseline on this machine")
     except (OSError, ValueError, KeyError, TypeError):
         raise Unknown(f"{BASE} is not readable")
-    if intents < MIN_INTENTS:
-        raise Unknown(f"the baseline holds {intents} intents, and {MIN_INTENTS} are needed")
-    if now - written > MAX_AGE_DAYS * DAY:
+    if repo_name() not in b["repos"]:
+        raise Off("the baseline does not cover this repo")
+    if b["intents"] < MIN_INTENTS:
+        raise Unknown(f"the baseline holds {b['intents']} intents, and {MIN_INTENTS} are needed")
+    if now - b["written"] > MAX_AGE_DAYS * DAY:
         raise Unknown(f"the baseline is older than {MAX_AGE_DAYS} days")
-    if prices != pricing.PRICES_AS_OF:
+    if b["prices_as_of"] != pricing.PRICES_AS_OF:
         raise Unknown("the baseline uses another price table: the next weekly analysis renews it")
-    if per_unit <= 0:
+    if b["per_unit"] <= 0:
         raise Unknown("the baseline is 0")
-    return per_unit
+    return b
 
 
 def state_path(slug: str) -> str:
     if not SLUG.fullmatch(slug):
         raise Unknown(f"bad slug {slug}")
-    r = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True)
-    if r.returncode != 0:
-        raise Unknown("not in a git checkout")
-    repo = os.path.basename(os.path.dirname(r.stdout.strip()))
-    return os.path.join(STATES, f"{re.sub(r'[^A-Za-z0-9._-]+', '-', repo)}--{slug}.json")
+    return os.path.join(STATES, f"{re.sub(r'[^A-Za-z0-9._-]+', '-', repo_name())}--{slug}.json")
 
 
 def read_state(path: str) -> dict:
@@ -118,7 +134,7 @@ def read_state(path: str) -> dict:
         with open(path) as f:
             s = json.load(f)
     except FileNotFoundError:
-        return {"spans": [], "limit": LIMIT, "goal_told": False}
+        return {"spans": [], "limit": LIMIT, "goal_told": False, "limit_hit": False, "prior": None}
     except (OSError, ValueError):
         raise Unknown(f"{path} is not readable")
     if not isinstance(s, dict) or not isinstance(s.get("spans"), list):
@@ -177,22 +193,27 @@ def merged(sessions) -> dict:
     return out
 
 
-def units_arg(a) -> int:
-    if a.units < 1:
-        raise Unknown("--units must be 1 or more")
-    return a.units
+def counts(a, prior: int) -> tuple[int, int]:
+    """(units, started) without the units built before anything was recorded."""
+    if a.units < 1 or not 0 <= a.started <= a.units:
+        raise Unknown("--units must be 1 or more, and --started from 0 to --units")
+    return max(1, a.units - prior), min(max(0, a.started - prior), max(1, a.units - prior))
 
 
 def cmd_estimate(a) -> str:
-    n = units_arg(a)
-    dollars = n * base_per_unit(time.time())
-    return f"cost    about ${dollars:.0f} at API prices · {n} unit{'s' if n > 1 else ''} · walks not included"
+    if a.units < 1:
+        raise Unknown("--units must be 1 or more")
+    b, n = read_base(time.time()), a.units
+    return (f"cost    about ${n * b['per_unit']:.0f} at API prices (8 of 10 runs: ${n * b['low']:.0f}–${n * b['high']:.0f}) · "
+            f"{n} unit{'s' if n > 1 else ''} · walks not included")
 
 
 def cmd_start(a) -> str:
     now = time.time()
     if not now - 30 * DAY < a.t0 <= now + 60:
         raise Unknown(f"--t0 {a.t0:.0f} is not a recent `date +%s` stamp")
+    if a.built < 0:
+        raise Unknown("--built must be 0 or more")
     sid, path = session_id(), state_path(a.slug)
     with locked():
         state = read_state(path)
@@ -210,48 +231,71 @@ def cmd_start(a) -> str:
                 s["end"] = max(a.t0, s["start"])
             if mine:
                 write_json(other, o)
-        state["spans"].append({"session": sid, "start": a.t0, "end": None})
+        if state["prior"] is None:
+            state["prior"] = a.built
+        # never count the same minutes twice: a session that ended its span starts the next one after it
+        start = max([a.t0] + [s["end"] for s in state["spans"] if s["session"] == sid])
+        state["spans"].append({"session": sid, "start": start, "end": None})
         write_json(path, state)
     return "started"
 
 
-def measure(a) -> tuple[str, dict, float, str]:
-    n, sid, path = units_arg(a), session_id(), state_path(a.slug)
-    state = read_state(path)
-    if not any(is_open(s, sid) for s in state["spans"]):
-        raise Unknown("this session has no `start` row for this intent")
-    expected = n * base_per_unit(time.time())
+def measure(a) -> tuple[str, dict, int, float, str]:
+    path = state_path(a.slug)
+    base, state = read_base(time.time()), read_state(path)
+    if not state["spans"]:
+        raise Unknown("no `start` row for this intent")
+    n, k = counts(a, state["prior"] or 0)
+    expected = base["per_unit"] * (PLANNING * n + (1 - PLANNING) * k)
     dollars = spent(state)
     x = dollars / expected
-    return path, state, x, f"{x:.1f}× expected · ${dollars:.0f} of about ${expected:.0f} · walks not included"
+    return path, state, k, x, f"{x:.1f}× expected by now · ${dollars:.0f} of ${expected:.0f} · walks not included"
 
 
 def cmd_check(a) -> str:
-    path, state, x, text = measure(a)
-    if a.before_unit and x >= state["limit"]:
-        word = "limit"
-    elif x >= GOAL and not state["goal_told"]:
-        word = "goal"
-    else:
-        return "ok " + text
+    sid = session_id()
+    try:
+        path, state, k, x, text = measure(a)
+        if not a.end and not any(is_open(s, sid) for s in state["spans"]):
+            raise Unknown("this session has no `start` row for this intent")
+        hit = a.before_unit and k > 0 and x >= state["limit"]
+        if hit or (a.end and state["limit_hit"] and a.started < a.units):
+            word = "limit"
+        else:
+            word = "goal" if x >= GOAL and not state["goal_told"] else "ok"
+        if word != "ok":
+            with locked():
+                state = read_state(path)
+                state["goal_told"], state["limit_hit"] = True, state["limit_hit"] or word == "limit"
+                write_json(path, state)
+        return f"{word} {text}"
+    finally:
+        if a.end:
+            close_span(a.slug, sid)
+
+
+def close_span(slug: str, sid: str) -> None:
+    path = state_path(slug)
     with locked():
         state = read_state(path)
-        state["goal_told"] = True
-        write_json(path, state)
-    return f"{word} {text}"
+        mine = [s for s in state["spans"] if is_open(s, sid)]
+        for s in mine:
+            s["end"] = max(time.time(), s["start"])
+        if mine:
+            write_json(path, state)
 
 
 def cmd_raise(a) -> str:
-    path, _, x, _ = measure(a)
+    path, _, _, x, _ = measure(a)
     with locked():
         state = read_state(path)
-        state["limit"] = round(max(x, state["limit"]) + RAISE, 1)
+        state["limit"], state["limit_hit"] = round(max(x, state["limit"]) + RAISE, 1), False
         write_json(path, state)
     return f"raised to {state['limit']:g}× expected"
 
 
-def baseline(facts, until: float) -> tuple[float, int]:
-    """(median cost per unit, intents) over the intents whose last PR merged in the last WEEKS weeks, counted as `check` counts:
+def baseline(facts, until: float) -> list[float]:
+    """Cost per unit, sorted, of the intents whose last PR merged in the last WEEKS weeks, counted as `check` counts:
     whole sessions from the first /adw:init or /adw:build in them."""
     by_session: dict[str, list] = {}
     for s in facts.sessions:
@@ -270,7 +314,7 @@ def baseline(facts, until: float) -> tuple[float, int]:
         units = {u for p in i.prs for u in UNIT.findall(f"{p.title} {p.head}")}
         if cost > 0:
             ratios.append(cost / max(1, len(units)))
-    return (statistics.median(ratios) if ratios else 0.0), len(ratios)
+    return sorted(ratios)
 
 
 def cmd_base(a) -> str:
@@ -281,9 +325,12 @@ def cmd_base(a) -> str:
     repos = config.load_sources(config.resolve_reports_dir(a.reports))
     # an intent that merged early in the window started before it: read two more weeks of transcripts
     facts = build_facts(repos, PROJECTS, stamp(now), stamp(now - (WEEKS + 2) * 7 * DAY))
-    per_unit, n = baseline(facts, now)
-    write_json(BASE, {"schema": 1, "written": now, "per_unit": per_unit, "intents": n, "weeks": WEEKS,
-                      "prices_as_of": pricing.PRICES_AS_OF})
+    ratios = baseline(facts, now)
+    n = len(ratios)
+    tenths = statistics.quantiles(ratios, n=10) if n > 1 else [0.0] * 9
+    write_json(BASE, {"schema": 1, "written": now, "per_unit": statistics.median(ratios) if n else 0.0, "low": tenths[0],
+                      "high": tenths[8], "intents": n, "weeks": WEEKS, "prices_as_of": pricing.PRICES_AS_OF,
+                      "repos": [os.path.basename(r.checkout.rstrip("/")) for r in repos if r.role == "app" and r.checkout]})
     for p in glob.glob(os.path.join(STATES, "*.json")):
         if now - os.path.getmtime(p) > MAX_AGE_DAYS * DAY:
             os.remove(p)
@@ -298,11 +345,15 @@ def parse(argv):
         s.add_argument("--units", type=int, required=True)
         if verb != "estimate":
             s.add_argument("--slug", required=True)
+            s.add_argument("--started", type=int, required=True)
         if verb == "check":
-            s.add_argument("--before-unit", action="store_true")
+            when = s.add_mutually_exclusive_group()
+            when.add_argument("--before-unit", action="store_true")
+            when.add_argument("--end", action="store_true")
     s = sub.add_parser("start")
     s.add_argument("--slug", required=True)
     s.add_argument("--t0", type=float, required=True)
+    s.add_argument("--built", type=int, required=True)
     sub.add_parser("base").add_argument("--reports")
     return p.parse_args(argv)
 
@@ -315,7 +366,7 @@ def main(argv=None) -> int:
         return 0
     except Exception as e:  # noqa: BLE001 — fail open: the run goes on, and the line says why
         why = " ".join(str(e).split()) if isinstance(e, Unknown) else f"{type(e).__name__}: {' '.join(str(e).split())}"
-        print(f"unknown — {why}")
+        print(f"{'off' if isinstance(e, Off) else 'unknown'} — {why}")
         return 1 if argv[:1] == ["base"] else 0
 
 
