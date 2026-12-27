@@ -191,7 +191,10 @@ run actually shows that shape**, else `note  CI red — verify before merge`. #8
 
 ## Phase 5 — run report
 
-**First, remove what this run left on disk, and nothing else.** A unit worktree holds 1 to 3 GB
+**The spend check, before anything else** (adw-core §7.3), without `--before-unit`: its line is the report's `cost` line. When a check
+before a unit printed `limit` in this run, §7.3's question is the report's `Next:`.
+
+**Then remove what this run left on disk, and nothing else.** A unit worktree holds 1 to 3 GB
 of build output, and an IDE build can leave a cache directory outside the worktree (Xcode does,
 one per worktree). No step of the run removed either, so they stayed until the owner ran `/adw:cleanup`.
 One Bash call with `timeout` 600000 (it deletes several GB), with the slug, one `--pr` per PR this run opened (the final PR included), and one
@@ -247,5 +250,5 @@ PR is `ready` or (some PR `merged` and another `blocked`), and post or skip the 
 report only for an off tracker or a failed call.
 
 Print the **run report exactly** (adw-core §7): one line per PR, merged → ready → blocked → failed →
-unbuilt; `Next:` asks the design sign-off when the pack was built (§3.2a), else names the merge order, or, when every PR merged, `Next: when you test, gh pr list
+unbuilt; `Next:` asks §7.3's spending question when the limit stopped a unit, else the design sign-off when the pack was built (§3.2a), else names the merge order, or, when every PR merged, `Next: when you test, gh pr list
 --state merged --label adw:auto-merged`. The report is the whole message — nothing else is printed, except that second cleanup's `note` lines.

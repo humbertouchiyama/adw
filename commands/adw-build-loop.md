@@ -200,6 +200,11 @@ narrower pin rules had already been written and neither generalised.
 
 ### 3.1 Implement
 
+**First the spend check**, before a unit's first implementer dispatch and never before a fix cycle's:
+`python3 "<plugin>/scripts/adw-spend.py" check --slug <slug> --units <every unit of the intent, merged ones included> --before-unit`. `ok`, `goal` and
+`unknown` → dispatch. `limit` → this unit and every unit not yet started stay `unbuilt`; adw-core §7.3 says what finishes,
+what stops and what the owner is asked. On one chain level, run it before each sibling.
+
 One implementer subagent per PR, working in the provisioned worktree, **pinned by the
 unit's `depth:` per adw-core §8** — `model: opus` at D3, `model: sonnet` at D0–D2. Its brief
 carries the same wait line as 3.6's driver brief ("wait for every agent you dispatch by
@@ -956,6 +961,8 @@ unconverged → not-`ready` rule, the fetched review-evidence gate (with the `su
 UTC-normalisation facts it depends on) and its open-findings grade, the `$VSHA` void rule, and the
 post-review re-pass.
 One copy; do not restate, and do not run any of it here.
+
+**When it returns, run the spend check again**, without `--before-unit` (adw-core §7.3): only `goal` asks anything of you.
 
 **Why a driver.** On the four runs with a per-turn attribution (2026-09-10..12, Plantoes-app
 `docs/adw/run-log.md`) the stretch from the 3.4 dispatch to the verdict was 31–62% of

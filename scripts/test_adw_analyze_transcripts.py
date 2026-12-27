@@ -23,7 +23,7 @@ class Prices(unittest.TestCase):
         self.assertAlmostEqual(cost("claude-opus-5-5", cache_write_5m=M), 5.0)
         self.assertAlmostEqual(cost("claude-opus-5-5", cache_write_1h=M), 8.0)
         self.assertAlmostEqual(cost("claude-sonnet-5-5", output=M), 10.0)
-        self.assertEqual(pricing.PRICES_AS_OF, "2026-10-28")
+        self.assertEqual(pricing.PRICES_AS_OF, "2026-12-27")
 
     def test_prices_by_model_not_family(self):
         self.assertAlmostEqual(cost("claude-opus-5", input=M), 5.0)
@@ -32,7 +32,25 @@ class Prices(unittest.TestCase):
         self.assertAlmostEqual(cost("claude-fable-5-1", output=M), 50.0)
         self.assertAlmostEqual(cost("claude-fable-5-1", cache_read=M), 0.25)
         self.assertAlmostEqual(cost("claude-sonnet-5", output=M), 10.0)
+        self.assertAlmostEqual(cost("claude-opus-5-6", input=M), 4.0)
+        self.assertAlmostEqual(cost("claude-sonnet-5-6", cache_read=M), 0.10)
+        self.assertAlmostEqual(cost("claude-sonnet-5-5", cache_read=M), 0.10)
+        self.assertAlmostEqual(cost("claude-fable-5-2", input=M), 8.0)
+        self.assertAlmostEqual(cost("claude-fable-5", cache_read=M), 1.0)
+        self.assertAlmostEqual(cost("claude-opus-4-8", input=M), 5.0)
+        self.assertAlmostEqual(cost("claude-opus-4-1-20250805", input=M), 15.0)
         self.assertIsNone(pricing.price_of("gpt-9"))
+
+    def test_a_long_haiku_prompt_pays_the_higher_price(self):
+        self.assertAlmostEqual(cost("claude-haiku-5-5", input=100_000), 0.01)
+        self.assertAlmostEqual(cost("claude-haiku-5-5", cache_read=M), 0.05)
+
+    def test_exact(self):
+        for m in ("claude-opus-5-6", "claude-opus-5-6[1m]", "claude-haiku-4-5-20251001", "claude-sonnet-4-6", "claude-opus-5"):
+            self.assertTrue(pricing.is_exact(m), m)
+        for m in ("claude-opus-5-7", "claude-sonnet-6", "gpt-9", "", None):
+            self.assertFalse(pricing.is_exact(m), m)
+        self.assertEqual(pricing.price_of("claude-opus-5-7"), pricing.PRICES["claude-opus-5"])
 
 
 class Parse(TmpCase):

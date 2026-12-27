@@ -26,7 +26,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from .pricing import Usage, message_cost, price_of
+from .pricing import Usage, is_exact, message_cost, price_of
 
 KNOWN_TYPES = {
     "user", "assistant", "system", "attachment", "queue-operation", "api-request", "api-request-blob",
@@ -53,6 +53,8 @@ DENIALS = [
 ]
 # What scripts/adw-dispatch.py types into a pane: a child's report line (its REPLY_MARK) and the launch prompt.
 DISPATCHED = re.compile(r"\[adw-dispatch child report|Read \S+ in full, then execute it\.\s*$")
+RUN_SKILL = re.compile(r"/?adw[:-](?:init|build)")
+RUN_COMMAND = re.compile(r"<command-name>/?adw[:-](?:init|build)</command-name>")
 IDLE_NOTICE = "Compacted while idle"
 SOURCE = re.compile(r"^[a-z_]{1,32}$")
 TYPE = re.compile(r"^[a-z][a-z-]{0,39}$")
@@ -108,6 +110,8 @@ class SessionFacts:
     peak_context: int = 0
     unknown_types: collections.Counter = field(default_factory=collections.Counter)
     unknown_models: int = 0
+    borrowed_prices: int = 0   # messages priced by an older version's row
+    run_starts: list = field(default_factory=list)   # when /adw:init or /adw:build started here
     cc_versions: set = field(default_factory=set)
     bad_lines: int = 0
 
@@ -285,6 +289,8 @@ def read_assistant(s, o, ts, gate_rx, pending, tool_names) -> None:
                 w5 = u.get("cache_creation_input_tokens") or 0
             if prev is None and not price_of(model):
                 s.unknown_models += 1
+            elif prev is None and not is_exact(model):
+                s.borrowed_prices += 1
             s.usage[mid] = Usage(model=model, ts=ts or "", input=u.get("input_tokens") or 0,
                                  output=u.get("output_tokens") or 0, cache_read=u.get("cache_read_input_tokens") or 0,
                                  cache_write_5m=w5, cache_write_1h=w1)
@@ -300,6 +306,9 @@ def read_assistant(s, o, ts, gate_rx, pending, tool_names) -> None:
             caps = collections.Counter()
             capture(str(inp.get("prompt") or "") + " " + str(inp.get("description") or ""), caps)
             s.dispatches[tid] = caps
+        elif name == "Skill":
+            if RUN_SKILL.fullmatch(str(inp.get("skill") or "")) and ts:
+                s.run_starts.append(ts)
         elif name == "Bash":
             cmd = str(inp.get("command") or "")
             capture(cmd, s.captures)
@@ -344,6 +353,8 @@ def read_user(s, o, ts, last_assistant, pending, tool_names) -> None:
     text = text_of(c) if not has_result else ""
     if INTERRUPT in text_of(c):
         s.interrupts.append(ts)
+    if ts and RUN_COMMAND.search(text):
+        s.run_starts.append(ts)
     human = (o.get("origin") or {}).get("kind") == "human" or o.get("promptSource") == "typed"
     if human and not o.get("isMeta") and not has_result:
         s.human_prompts.append((ts, last_assistant))

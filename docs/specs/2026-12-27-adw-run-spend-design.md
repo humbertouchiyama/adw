@@ -1,6 +1,6 @@
 # A run knows what it spends: an estimate, a goal and a safe limit
 
-Status: proposed, revised after a critical review and one follow-up check. The owner asked for the spec on 2026-12-27; Q1 at the end is open. Not built.
+Status: proposed, revised after a critical review and one follow-up check. The owner asked for the spec on 2026-12-27; Built in the same PR as this spec (plugin version 2.18.0).
 Extends design §4.8, which leaves a token bound out "because nothing produces the number". Something now does.
 
 ## Intent
@@ -36,11 +36,12 @@ with no main session, 3 with no session, 6 that started earlier and 2 with no me
 
 ### 1. The estimate, on the approval surface
 
-`expected = units × base`. One line, next to the unit cut: `cost     about $<n> · <u> units`. It prints again after a re-cut.
+`expected = units × base`. One line above the unit cut: `cost    about $<n> at API prices · <u> units · walks not included`. It prints again
+after a re-cut.
 
 `base` is the median cost per unit over the last 8 weeks. The weekly analysis writes it to `~/.claude/adw-dispatch/spend-base.json`, on
 the owner's machine only, with its date, its count and the price table's date. There is no line, no goal and no limit, and one `note` line
-says why, when: the file is missing, it holds fewer than 20 intents, it is older than 60 days, or its price date differs from the script's.
+on the run report says why, when: the file is missing, it holds fewer than 20 intents, it is older than 60 days, or its price date differs from the script's.
 
 ### 2. The goal: 2× expected, a warning
 
@@ -60,8 +61,8 @@ start. Nothing already started is cut:
 | Units not started | They stay `unbuilt`. A chain with such a unit halts there, with no Phase 4 and no final PR. A chain whose units all merged still runs Phase 4. Independent PRs end by §3.7 |
 | Every unit already built | The limit does nothing. Phase 4 runs, final PR included |
 
-The run report's `Next:` asks one numbered question: go on, or stop here? Default: stop here. "Go on" raises the limit by 2× expected
-and continues at the first unbuilt unit. Only the owner answers it.
+The run report's `Next:` asks one numbered question: go on, or stop here? Default: stop here. "Go on" allows 2× expected more than is
+spent at that moment (a run stopped at 7× would otherwise stop again at once) and continues at the first unbuilt unit. Only the owner answers it.
 When a chain halted, the question says that its finished units are not on the base branch yet, and the last merged sub-PR's body gets the
 unbuilt units and the limit line, so the record outlives the terminal.
 
@@ -76,32 +77,35 @@ Progress conditions, the 4-hour phase clock and the walk's own limits stay the t
 
 ## How spend is read
 
-A new script, `scripts/adw-spend.py`, with four verbs: `estimate --units <n>`, `start --slug <slug> --t0 <stamp>`,
-`check --slug <slug> --units <n>` and `base --write`.
+A new script, `scripts/adw-spend.py`, with five verbs: `estimate --units <n>`, `start --slug <slug> --t0 <stamp>`,
+`check --slug <slug> --units <n> [--before-unit]`, `raise --slug <slug> --units <n>` and `base --reports <dir>`.
 It uses `adw_analyze`'s transcript reader and price table. The weekly report attributes subagents in its own way, so its
 totals can differ a little; the prices cannot.
 
 - **What counts.** The run's main sessions and their subagents, each from the moment that run started in it (its T0), not from the
   start of the session. `base` counts past intents by the same rule, or the ratio means nothing.
-- **`start` records the session and its T0.** `/adw:init` calls it once the slug is settled, with the run's own T0, and a build that starts in
-  a new session calls it again. `check` with no `start` row for this session is `unknown`.
+- **`start` records the session and its T0.** `/adw:init` calls it when the owner's answer freezes the cut, with the run's own T0, and every build calls
+  it again: a session already recorded keeps its first T0. When another intent starts in the same session, the first one's count ends there. `check` with no `start` row for this session is `unknown`.
 - **Units.** For `check`, `<n>` is every unit of the intent, merged ones included, because an extended intent keeps its earlier spend. For
   `estimate`, it is only the units on the surface. `base` counts an intent's distinct unit ids in its PR titles and branches, at least 1.
 - **App walks are left out of both.** They run in their own session, which never calls `/adw:init` or `/adw:build`. The `cost` line says
   `walks not included`. The figures above may include some walks.
 - **Where the state lives.** `~/.claude/adw-dispatch/spend/<repo>-<slug>.json`: session ids with their T0, the raised limit, and whether the goal
-  fired. Not in `adw-runs/<slug>/`: Phase 5 and init's stopping exit delete that folder before the owner can answer. `base --write` deletes state
+  fired. Not in `adw-runs/<slug>/`: Phase 5 and init's stopping exit delete that folder before the owner can answer. `base` deletes state
   files older than 60 days.
-- **Output.** One line: `ok <x>× expected`, `goal <x>×`, `limit <x>×`, or `unknown — <why>`.
+- **Output.** One line: `ok`, `goal` or `limit`, then the ratio and the amounts; or `unknown — <why>`. `goal` prints once per intent. `limit` prints
+  only with `--before-unit`.
 - **It fails open.** `unknown` never stops a run. It prints one `note` line, so a broken check is seen.
-- **A model without its own price is `unknown`.** Today `price_of` matches by prefix, so a new version silently takes an older
+- **A model without its own price is `unknown`.** The report's `price_of` matches by prefix, so a new version takes an older
   one's price. The check needs the exact version (a date suffix is allowed).
 
 ## Build order
 
-1. **Fix the price table.** It has no row for the 5.6 models or Fable 5.2, and its Sonnet 5.5 cache-read price is twice the published
-   one. The weekly report is wrong by the same amount today, so this ships first, alone.
-2. The script, its tests, and `base --write` in the weekly analysis.
+All four are in one PR, at the owner's word.
+
+1. **Fix the price table.** It had no row for the 5.6 models or Fable 5.2, and its Sonnet 5.5 cache-read price was twice the published
+   one. The weekly report was wrong by the same amount. It now also counts messages priced by an older version's row.
+2. The script, its tests, and `base` in the weekly analysis.
 3. The estimate line.
 4. The goal and the limit.
 
@@ -123,7 +127,7 @@ totals can differ a little; the prices cannot.
 
 1. Tests cover: a resumed run, an extended intent, a session with no `start` row, a second run in the same session, an unknown model, each reason for having no base, a raised limit, and each side
    of 2× and 4×.
-2. A replay of the sample, with a fixed base over the whole window and walks left out, is recorded in the build PR as ratios. If more than
+2. A replay of the sample, with a fixed base over the whole window and walks left out, is recorded in the build PR as ratios (done: of 88 intents, 8 pass 2×, 2 pass 3×, none passes 4×). If more than
    1 in 10 pass the goal, or any of the 89 passes the limit, the owner picks the lines again.
 3. The contract text is in `adw-core` (approval surface, run report, and the spend limit among §7's stops that wait for the owner),
    `adw-init` (estimate, `start`), `adw-build-start` (`start`), `adw-build-loop` (the checks), `adw-build-close` (the last goal check and the
@@ -134,6 +138,6 @@ totals can differ a little; the prices cannot.
 Judge after 8 weeks: how many runs passed the goal, and in how many the owner did something about it. If the owner never acts on a
 goal, remove the goal and keep the estimate.
 
-## Question for the owner
+## The lines
 
-Q1: goal at 2× and limit at 4× expected? Default: yes.
+Goal at 2× and limit at 4× expected. The owner said to build it on 2026-12-27; both are constants at the top of `scripts/adw-spend.py`.

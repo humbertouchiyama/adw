@@ -185,7 +185,8 @@ only when BOTH hold: (a) the answer needs knowledge only the owner has — goals
 scope, what "done" means — and the repo cannot settle it; (b) a reasonable owner could reject the
 default. **Also `ask`, whatever (a) and (b) say:** the answer changes money, data or a public
 contract, is hard to reverse, is the `base:` branch, reaches production, sends anything to people or
-systems beyond the owner's repos and CI, or spends over $10 or an unknown amount. Everything else is decided, with a reason.
+systems beyond the owner's repos and CI, or spends over $10 or an unknown amount (on a service it buys: the run's own
+model use, the surface's `cost` line, never counts). Everything else is decided, with a reason.
 A question about how to build it is never `ask`: which approach, which file, which library, whether
 a refactor is in scope. Three worked pairs, examples of the rule (not measured cases), pasted with it
 wherever the rule is pasted:
@@ -308,7 +309,9 @@ Input checked that the intent merged there):
 > criterion holds, and never shrink or stretch the cut to reach it.
 
 Run the **decide pass** (first paragraph of Phase 2) on the proposal's questions, then Phase 2's
-**skip test**, THEN render the **approval surface exactly** (adw-core §7) from the proposal. When
+**skip test**, THEN render the **approval surface exactly** (adw-core §7) from the proposal, its `cost` line from
+`python3 "<plugin>/scripts/adw-spend.py" estimate --units <units on the surface>` (adw-core §7.3; again before each re-render
+that changes the number of units). When
 the skip test fails, end the turn on the verb menu and do not proceed without an answer. When it
 passes, the surface ends on the skipped-gate line instead and the run goes on (Phase 2 says how).
 
@@ -417,7 +420,8 @@ call: `D="$(git rev-parse --path-format=absolute --git-common-dir)/adw-runs/<slu
 Phase 3's prompts and Phase 4's checks read that file, never a memory of the surface: a compaction
 between the gate and Phase 4 keeps a summary of the cut, and the summary is not the cut. The file
 ends with one line, `e2e header: hunt | walk | none`, the value the specs will carry: `hunt` when the
-surface's `e2e` line reads `hunt`, `walk` only when the owner typed `e2e walk`, else `none`. A write
+surface's `e2e` line reads `hunt`, `walk` only when the owner typed `e2e walk`, else `none`. In the same step, one Bash
+call records the run for the spend check: `python3 "<plugin>/scripts/adw-spend.py" start --slug <slug> --t0 <T0>` (adw-core §7.3). A write
 that fails → print `⚠ proposal not frozen — <error>` on the surface and go on from the context.
 
 - `approve` → freeze the proposal (units, depths, `shape`, packaging, `after`, `verify`, and every

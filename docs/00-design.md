@@ -784,10 +784,10 @@ its unbuilt units in the halting sub-PR's body (§4.1).
   a different quantity — run 1 spent ~640k subagent tokens, and tokens decouple from
   seconds under a serialized gate.
 
-  **A token bound is still deliberately absent:** §5.1 drops token burn because nothing
-  produces the number, and a ceiling nothing can measure cannot fire, cannot be shown
-  wrong, and is exactly the unfalsifiable bound this bullet exists to avoid. If per-run
-  usage accounting ever becomes available, add it here and to §5.1 together. **Do not let a
+  **The spend bound is per run, not per PR** (2.18.0; until then it was left out, because nothing
+  produced the number). `scripts/adw-spend.py` prices the run's transcripts and compares them with
+  units × the owner's median cost per unit: a warning at 2×, and at 4× no new unit starts (adw-core §7.3). It never
+  cuts a unit in flight, so it cannot eat the verify and review the clock ate. **Do not let a
   clock stand in for it again** — that substitution is what this bullet's first ten runs
   actually tested.
 - **The stop metric must outlive the session.** The 45 was unfalsifiable in practice
@@ -856,7 +856,7 @@ now posts five lines to Slack through an incoming webhook (one `curl`, no model,
 | Escape rate | Sentry release → SHA → PR, plus `Regressed PR #N` grep | free after §2.2(7) |
 | **Run time split** — machine vs human gate | `date +%s` at four stamp points, read back from the session transcript (adw-core §7.1); surfaced on the `⏱ run` line of S2 and S3 | free |
 | **Artifact ratio** — plan lines vs code-diff lines | `git diff --shortstat` excluding both artifact roots at PR open vs `wc -l` of spec+plan (adw-build §3.5); surfaced as `⚠ artifact-heavy` on the PR's S3 line | free |
-| ~~Token burn~~ | — | **dropped.** No source exists; the draft asserted a metric nothing produces |
+| **Spend** — the run against units × the median cost per unit | the session transcripts, priced by `scripts/adw_analyze/pricing.py`; read by `scripts/adw-spend.py` (adw-core §7.3). Its small state (session ids, T0, the raised limit) and the baseline stay in `~/.claude/adw-dispatch/`, and the weekly analysis deletes state older than 60 days | free |
 | **Progress-condition state** — cycle counts (and what they resumed from), gate exit-code vector, boundary count | orchestrator-held during the run; recovered on resume from the `fix-attempt-N` / `fix(review):` commit prefixes (adw-build Phase 0 step 7) | free |
 | **Per-PR evidence block** — contract sha, cycles, phase split, `owner-wait`, gate vector, mutation coverage ratio, artifact ratio, `asks` (adw-core §7) | written into the **PR body** at adw-build §3.4, fetched forever by `gh pr view --json body` (adw-core §7.2) | free |
 | **The reader over all of the above** | `scripts/adw-analyze.py` — reads every `[adw …]` PR body, the session transcripts and the `predicts` lines of contract PRs; writes a dated report and `metrics.json` to the owner's private reports repo every week; closes with an explicit `NOT MEASURED` block (spec `docs/specs/2026-10-27-adw-self-improving-loop-design.md`) | free |
@@ -2722,3 +2722,16 @@ nothing and the PR waited on the owner. One wall-clock number cannot tell a long
   no audit read their evidence, and condition 7 still holds the PR. There is still no second walk by itself.
 - **The Build floor wait does not grow with the maximum.** It borrowed Max minutes, so it is now capped at 120, in every repo.
 - Hunts take the stall check too, and keep their own Hunt max minutes.
+
+### 2026-12-27 — a run estimates its cost, warns at a goal and stops new units at a limit (plugin version 2.18.0)
+
+A new entry; nothing above is rewritten except §4.8's token-bound paragraph and §5.1's token row, which said to change
+together. Spec: `docs/specs/2026-12-27-adw-run-spend-design.md`. The owner asked for a spending goal and a safe limit.
+
+- **Cost follows the number of units**, so the measure is units × the median cost per unit, not one amount. Replayed with the shipped
+  counting rule, 8 of 88 past intents pass 2× and none passes 4×.
+- **The limit is checked only before a unit starts.** A check inside a unit would cut its verify and review, as the 45-minute
+  clock did. So a one-unit run gets the warning only.
+- **It fails open.** A missing baseline, an unpriced model or a lost transcript prints `unknown`, and the run goes on.
+- **The price table was out of date.** It had no row for the 5.6 models or Fable 5.2, and priced Sonnet 5.5 cache reads at twice the published
+  price. A model priced by an older version's row is now counted in the weekly report, so the next gap shows.

@@ -87,6 +87,7 @@ def totals(facts: Facts) -> dict:
             unknown[k] = unknown.get(k, 0) + v
     return {"sessions": len(ss), "excluded_sessions": facts.excluded_sessions, "bad_lines": sum(s.bad_lines for s in ss),
             "unknown_types": unknown, "unknown_models": sum(s.unknown_models for s in ss),
+            "borrowed_prices": sum(s.borrowed_prices for s in ss),
             "background_gate_calls": sum(s.background_gate_calls for s in ss), "earliest_transcript": first}
 
 
@@ -150,7 +151,8 @@ def report_md(run: Run, verdicts: dict, t: dict) -> str:
            f"Window {w0[:10]} → {w1[:10]}; prior {p0[:10]} → {p1[:10]}. Schema 1 · prices as of {PRICES_AS_OF} · "
            f"owner-wait gaps capped at {WAIT_CAP_H:g} h · sources {run.sources_hash}.",
            f"Sessions read {t['sessions']}, excluded {t['excluded_sessions']} (the analyzer's own) · bad lines "
-           f"{t['bad_lines']} · unknown record types {sum(t['unknown_types'].values())} · unpriced model messages {t['unknown_models']} (counted as $0).",
+           f"{t['bad_lines']} · unknown record types {sum(t['unknown_types'].values())} · unpriced model messages {t['unknown_models']} (counted as $0) · "
+           f"messages priced by an older version's row {t['borrowed_prices']}{' (add the model to pricing.py)' if t['borrowed_prices'] else ''}.",
            "", "## Verdicts", ""]
     if run.predictions:
         out += ["| PR | for | metric | predicts | baseline | after | verdict | note |", "|---|---|---|---|---|---|---|---|"]
