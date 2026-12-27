@@ -148,7 +148,7 @@ code, commit nothing, push nothing and post nothing on the PR. The relay:
    **With a Stall minutes row**, replace the command's last branch, `else echo running; fi`, with this one,
    `<stall>` being that row's number and `<progress folder>` the Progress row's folder as an absolute path, `$HOME`
    and `~` written out. Before the first wait, `[ -d "<progress folder>" ]` must exit 0; if it does not, keep the
-   command as it is and add `stall check off: no folder <progress folder>` to any return of this step:
+   command as it is and add `stall check off: no folder <progress folder>` to the return, whichever step returns:
    ```bash
    else python3 "<plugin>/scripts/adw-walk-progress.py" --start <start> --stall <stall> "<progress folder>" 2>/dev/null || echo running; fi
    ```
@@ -173,7 +173,7 @@ code, commit nothing, push nothing and post nothing on the PR. The relay:
    absolute path, or `none`; `<D>`; the devices passed to Launch; its verdict line;
    every row of its table, verbatim; the Audit's exit code and its failing lines; the case count as
    `<passed>/<total>`, `<passed>` counted as §21's Result row says and `<total>` the number of ids
-   step 2's check printed; and the minutes from `<start>` to `done`. When §21's Result row says the
+   step 2's check printed; and the minutes from `<start>` to `done`; and step 4's `stall check off` line when it has one. When §21's Result row says the
    file shows the driver lost mid-walk, the first line of the return is `smoke not runnable: <what
    the file says>`, and the rest follows it.
 6. Closes the sweep's pane. Every return of steps 3 to 5 that follows a Launch (a result, `DEADLINE`, `STALLED`, a
