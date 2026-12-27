@@ -155,7 +155,7 @@ class Spend(TmpCase):
         self.start()
         self.session("s1", dollars(900, 5, "a"))
         self.assertTrue(self.check("--end").startswith("ok 0.5×"))
-        self.session("s1", dollars(900, 5, "a"), dollars(-60, 50, "later talk"))
+        self.session("s1", dollars(900, 5, "a"), dollars(-86400, 50, "later talk"))
         self.assertIn("this session has no `start` row", self.check())
         self.assertTrue(self.check("--end").startswith("ok 0.5×"))
         self.start()   # with the old T0, as a resumed build may pass it
