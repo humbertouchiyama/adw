@@ -32,7 +32,8 @@ many it `refuted`, the measure this step has not had.
   smoke and no flag.
 
 **A walk costs tens of minutes, and past an hour on a long case list:** one app build, then every
-case on every device. `repo-profile §21`'s Max minutes is the ceiling of one walk. A PR walks at
+case on every device. `repo-profile §21`'s Max minutes is the ceiling of one walk; with a Stall minutes
+row, a walk that stops writing files ends sooner (step 4). A PR walks at
 most three times (on a final PR, three per code-changing owner reply: Phase 4): once, then once
 after each of at most two smoke fix cycles, and each cycle also pays
 for a 3.4 verify and a 3.6 review. It is machine time: it counts in the PR's `⏱`, and the run report
@@ -97,20 +98,22 @@ code, commit nothing, push nothing and post nothing on the PR. The relay:
    test, Result, Evidence, Audit, Max minutes, Abandon and Build floor rows (the Lock, Second
    account and Renders rows are optional): a row that is missing or empty →
    return `smoke not run — §21 <row> is empty` and stop; a Max minutes that is not a whole number →
-   return `smoke not run — §21 Max minutes is not a whole number` and stop. Nothing has launched, so
+   return `smoke not run — §21 Max minutes is not a whole number` and stop. The Stall minutes, Progress and Cases so far
+   rows are optional: with no Stall minutes row, step 4 has no stall check. A Stall minutes that is not a whole number of 1 or
+   more, or one with no Progress row → return `smoke not run — §21 Stall minutes is not usable` and stop. Nothing has launched, so
    there is nothing to abandon. Then it compares the case counts:
    `grep -c '^### AC-' "<D>/cases.md"` must equal the same `grep -c` on the whole body
    (`gh pr view <N> --json body --jq .body`); unequal → return `smoke not run — cases: the section
    is cut short` and stop. Then it runs §21's Cases check on `<D>/cases.md`. A non-zero exit →
    return `smoke not run — cases: <the check's message>` and stop.
 3. Runs §21's Build floor, after `date +%s` printed once. Exit 0 → go on. Non-zero → wait as step 4
-   does, with Build floor as `<test>`, `sleep 60` in place of `sleep 5`, that epoch as `<start>`
-   and Max minutes as `<n>`. `DEADLINE` → run Build floor once more and return `smoke not run — build
+   does, without its stall check, with Build floor as `<test>`, `sleep 60` in place of `sleep 5`, that epoch as `<start>`
+   and, as `<n>`, the smaller of 120 and Max minutes. `DEADLINE` → run Build floor once more and return `smoke not run — build
    floor: <what it printed>` and stop; nothing has launched. Two of six walks died of a host that could not
    finish the build. Then it starts §21's Launch with `<N>`, `$VSHA`, `<D>/cases.md`,
    `--screens <D>/screens.md` when that file is not empty, and the walk's devices its brief names (the
-   tokens §21's Devices row maps the cases' `Device` lines to), and keeps every value §21's Wait test, Result, Evidence, Audit and
-   Abandon rows name, as literals. **When that launch starts its walker in a herdr pane, this command
+   tokens §21's Devices row maps the cases' `Device` lines to), and keeps every value §21's Wait test, Result, Evidence, Audit,
+   Abandon, Progress and Cases so far rows name, as literals. **When that launch starts its walker in a herdr pane, this command
    starts it**, in place of the runner's own `herdr` lines (split, rename, `pane run`, `agent start`),
    whatever its instructions say; `<cwd>` and `<brief file>` are the ones the runner gives its walker:
    ```bash
@@ -124,7 +127,7 @@ code, commit nothing, push nothing and post nothing on the PR. The relay:
    that prints no lock line takes `date +%s`, printed once just before Launch. **Queued:** a runner
    that prints `adw-lock: held by <s> since <e>` has not started its walk. Run §21's Abandon (it
    releases what this launch took; a lock this walk does not hold stays). With a §21 Lock row, wait
-   as step 4 does, with `[ ! -e <the Lock row's file> ]` as `<test>`, `sleep 30`, `<e>` as `<start>`
+   as step 4 does, without its stall check, with `[ ! -e <the Lock row's file> ]` as `<test>`, `sleep 30`, `<e>` as `<start>`
    and Max minutes as `<n>`; on `done`, Launch once more. Held again, or `DEADLINE` → return
    `smoke not run — queued behind <s>` and stop. Without a Lock row → return `smoke not run — lock
    held` and stop. Any other launch that stops before the runner runs (its stack will not come up,
@@ -134,30 +137,48 @@ code, commit nothing, push nothing and post nothing on the PR. The relay:
    would find them. §21's Driver probe
    runs on each device at the point §21's Launch row names, before the walk; a non-zero exit →
    run §21's Abandon, return `smoke not runnable: <device> — <the probe's failing line>` and stop.
-4. Waits, in one Bash call with `timeout: 600000`, re-issued only while it prints `running`. A call
-   that prints anything else but `done` or `DEADLINE` (nothing, an error, a cut at the 600000 ms
+4. Waits, in one Bash call with `timeout: 600000`, re-issued only while it prints `running` (and once after a first `STALLED`, below). A call
+   that prints anything else but `done`, `DEADLINE` or a `STALLED` line (nothing, an error, a cut at the 600000 ms
    limit) is not re-issued: run §21's Abandon and return `smoke not run — the wait failed: <what it
-   printed>`.
+   printed>`, with the cases so far (below) when it was this step's wait.
    `<test>` is §21's Wait test and `<n>` its Max minutes, both written in:
    ```bash
    lim=$(( <start> + <n> * 60 )); end=$(( $(date +%s) + 270 )); [ "$end" -gt "$lim" ] && end=$lim; until { <test>; } >/dev/null 2>&1 || [ "$(date +%s)" -ge "$end" ]; do sleep 5; done; if { <test>; } >/dev/null 2>&1; then echo done; elif [ "$(date +%s)" -ge "$lim" ]; then echo DEADLINE; else echo running; fi
    ```
+   **With a Stall minutes row**, replace the command's last branch, `else echo running; fi`, with this one,
+   `<stall>` being that row's number and `<progress folder>` the Progress row's folder as an absolute path, `$HOME`
+   and `~` written out. Before the first wait, `[ -d "<progress folder>" ]` must exit 0; if it does not, keep the
+   command as it is and add `stall check off: no folder <progress folder>` to the return, whichever step returns:
+   ```bash
+   else python3 "<plugin>/scripts/adw-walk-progress.py" --start <start> --stall <stall> "<progress folder>" 2>/dev/null || echo running; fi
+   ```
+   It prints `running` while any file under that folder is newer than `<stall>` minutes, and `STALLED <m> <the last
+   file written>` when none is. It is asked once per call, so a stall ends the walk up to about 540 s late (two calls).
+   **One `STALLED` never ends a walk:** re-issue the call, and only a second `STALLED` in a row is the stall; any other word in between
+   starts the count again. The ages are wall time, so the first reading after the machine slept finds old files under a healthy walk. A check that
+   breaks reads as `running`, and Max minutes still ends the walk.
    This is `review-core.md` §10's wait with §21's test in place of the file count, and the same
    270 s per call. The braces keep a test that holds `&&` or `||` in one piece, and only its exit status counts: a test
    that prints would otherwise turn `running` into another word and Abandon a healthy walk. Paste §21's test
    unchanged, a lock clause included: it reads a lock the runner itself takes and releases, which
    Phase 1's ban on lock files and wait-for-lock loops (locks a run writes to order its own agents)
    does not reach. Without that clause the wait ends before the runner lets go of its devices. On `DEADLINE`, it
-   runs §21's Abandon and returns `smoke not run — exceeded <n> min`, with what Abandon printed.
+   runs §21's Abandon and returns `smoke not run — exceeded <n> min`, with what Abandon printed. On the second `STALLED` in a row, it
+   does the same and returns `smoke not run — stalled: no new file for <m> min, last <file>`.
+   **The cases so far.** These three returns follow a walk that ran and has no result; the waits of step 3 come before the walk and
+   never run this. When §21 has a Cases
+   so far row, run its command once, after Abandon, and add everything it printed to the return, verbatim: which
+   cases passed, failed and were not reached. A command that fails adds `cases so far: not read — <its last line>`. It
+   changes nothing else: the walk still did not run to its end, so the return stays `smoke not run`.
 5. Runs §21's Audit, then runs step 6, then returns this and nothing else: the Result file's path; the directory §21's Evidence row's
    image paths are relative to; the `screens/` directory that row names for the listed screens, as an
    absolute path, or `none`; `<D>`; the devices passed to Launch; its verdict line;
    every row of its table, verbatim; the Audit's exit code and its failing lines; the case count as
    `<passed>/<total>`, `<passed>` counted as §21's Result row says and `<total>` the number of ids
-   step 2's check printed; and the minutes from `<start>` to `done`. When §21's Result row says the
+   step 2's check printed; and the minutes from `<start>` to `done`; and step 4's `stall check off` line when it has one. When §21's Result row says the
    file shows the driver lost mid-walk, the first line of the return is `smoke not runnable: <what
    the file says>`, and the rest follows it.
-6. Closes the sweep's pane. Every return of steps 3 to 5 that follows a Launch (a result, `DEADLINE`, a
+6. Closes the sweep's pane. Every return of steps 3 to 5 that follows a Launch (a result, `DEADLINE`, `STALLED`, a
    failed probe, a failed wait, a denial) runs this first: after §21's Abandon when the return runs it, before the
    return itself. One Bash call:
    ```bash
@@ -194,7 +215,8 @@ reported gap, never a pass.
 
 **Which rows can lead to a fix.** Only rows of a walk that ran and passed its audit. A `smoke not
 run` or `smoke not runnable` return, or an Audit exit other than `0`, has no defect anyone can
-check: it fixes nothing and changes no state. In a walk that passed:
+check: it fixes nothing and changes no state. A failed case among the cases so far (step 4) is reported
+only, for the same reason: no audit read its evidence. In a walk that passed:
 
 | row | what happens |
 |---|---|
@@ -266,7 +288,7 @@ section and the evidence row before anything moves the head (smoke fix cycle ste
   runs. Then `evidence: <Result path>, on the machine that ran the build · <the screenshot relay's
   line>`. A
   `smoke not run` or `smoke not runnable` return with no Result writes the section with that one
-  line, plus any `fixed:` lines; one with a Result puts that line first. A later walk of the same
+  line, then the cases so far when the return has them, as they came, plus any `fixed:` lines; one with a Result puts that line first. A later walk of the same
   PR replaces the section, never adds one, and keeps every `fixed:` line.
 - **Evidence block:** the `smoke` row (§3.4), counted from the rows by §21's Result row.
 - **Run-report PR line:** the last walk has no defect rows, no gap rows, Audit `0`, no `not
