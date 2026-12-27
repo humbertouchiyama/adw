@@ -54,7 +54,9 @@ relay and its runner edit no code, commit nothing, push nothing and post nothing
   whole number; otherwise it returns `hunt not run — §21 <row> is empty` and stops.
 - The Hunt row is the launch line, in place of Launch, with `<N>` and `$VSHA`. No cases file, no
   `--screens`, no `--devices`: the runner takes its default lane cut.
-- Hunt max minutes stands in place of Max minutes.
+- Hunt max minutes stands in place of Max minutes. The stall check of step 4 applies as it is: a Stall minutes that is not a
+  whole number of 1 or more, or one with no Progress row, returns `hunt not run — §21 Stall minutes is not usable` before
+  step 3. A hunt has no cases, so it never runs the Cases so far command.
 - Every `smoke not run` and `smoke not runnable` return reads `hunt not run` instead.
 - Step 5 returns the Result file's path, the evidence directory, the verdict line, every `D` and `G`
   row verbatim, the `Lanes:` line, the Audit's exit code and failing lines, and the minutes.

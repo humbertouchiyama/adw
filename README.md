@@ -171,6 +171,12 @@ once per PR, and fixes what the PR broke before it can merge.
 - To turn the hunt on in a repo, add a `Hunt` row, a `Hunt max minutes` row and, if you want, a `Hunt paths`
   row to its §21 (`docs/repo-profile-EXAMPLE.md` describes each). Without a `Hunt` row no hunt runs; a walk still closes its pane when its runner prints an `e2e-<slug>` agent name.
 
+### When a walk is stopped
+
+By default a walk ends at §21's `Max minutes`. To let a working walk go on and stop a stuck one early, add
+`Stall minutes` and `Progress` rows to §21, and raise `Max minutes`. With a `Cases so far` row, a stopped walk still
+reports the cases that passed, failed and were not reached (`docs/repo-profile-EXAMPLE.md` describes each row).
+
 ### The profile layout
 
 The profile is a folder, `.claude/adw/profile/`, plus two rules files. Every file keeps its `## §N` headings, so each
