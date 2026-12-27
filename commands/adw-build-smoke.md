@@ -153,7 +153,7 @@ code, commit nothing, push nothing and post nothing on the PR. The relay:
    else python3 "<plugin>/scripts/adw-walk-progress.py" --start <start> --stall <stall> "<progress folder>" 2>/dev/null || echo running; fi
    ```
    It prints `running` while any file under that folder is newer than `<stall>` minutes, and `STALLED <m> <the last
-   file written>` when none is. It is asked once per call, so a stall shows up to 270 s late.
+   file written>` when none is. It is asked once per call, so a stall ends the walk up to about 540 s late (two calls).
    **One `STALLED` never ends a walk:** re-issue the call, and only a second `STALLED` in a row is the stall; any other word in between
    starts the count again. The ages are wall time, so the first reading after the machine slept finds old files under a healthy walk. A check that
    breaks reads as `running`, and Max minutes still ends the walk.
