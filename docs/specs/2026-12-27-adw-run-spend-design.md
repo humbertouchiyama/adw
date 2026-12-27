@@ -1,6 +1,6 @@
 # A run knows what it spends: an estimate, a goal and a safe limit
 
-Status: proposed, revised after a critical review and one follow-up check. The owner asked for the spec on 2026-12-27; Built in the same PR as this spec (plugin version 2.18.0).
+Status: proposed, revised after a critical review and one follow-up check. The owner asked for the spec on 2026-12-27. Built in the same PR as this spec (plugin version 2.18.0).
 Extends design §4.8, which leaves a token bound out "because nothing produces the number". Something now does.
 
 ## Intent
