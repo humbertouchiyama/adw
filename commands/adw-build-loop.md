@@ -200,6 +200,11 @@ narrower pin rules had already been written and neither generalised.
 
 ### 3.1 Implement
 
+**First the spend check**, before a unit's first implementer dispatch and never before a fix cycle's:
+`python3 "<plugin>/scripts/adw-spend.py" check --slug <slug> --units <every unit of the intent, merged ones included> --started <how many of them were started before this one> --before-unit`. `ok`,
+`goal`, `off` and `unknown` → dispatch. `limit` → this unit and every unit not yet started stay `unbuilt`; adw-core §7.3 says what finishes,
+what stops and what the owner is asked. On one chain level, run it before each sibling.
+
 One implementer subagent per PR, working in the provisioned worktree, **pinned by the
 unit's `depth:` per adw-core §8** — `model: opus` at D3, `model: sonnet` at D0–D2. Its brief
 carries the same wait line as 3.6's driver brief ("wait for every agent you dispatch by
@@ -957,6 +962,8 @@ UTC-normalisation facts it depends on) and its open-findings grade, the `$VSHA` 
 post-review re-pass.
 One copy; do not restate, and do not run any of it here.
 
+**When it returns, run the spend check again**, without `--before-unit` (adw-core §7.3): only `goal` asks anything of you.
+
 **Why a driver.** On the four runs with a per-turn attribution (2026-09-10..12, Plantoes-app
 `docs/adw/run-log.md`) the stretch from the 3.4 dispatch to the verdict was 31–62% of
 orchestrator cost: the session read
@@ -1340,4 +1347,5 @@ read that file in full before §3.9 starts on the first such PR, unless this ses
 has not been compacted since. Otherwise skip §3.9 and read nothing.
 
 **Next.** A chain whose units have all reached a §3.7 state goes to Phase 4; a run with no chain left
-to close goes to Phase 5. Both are in `adw-build-close.md`: read it in full then.
+to close goes to Phase 5, and so does a chain with a unit left unbuilt at the spending limit (adw-core §7.3), once every
+started unit has reached its state. Both are in `adw-build-close.md`: read it in full then.

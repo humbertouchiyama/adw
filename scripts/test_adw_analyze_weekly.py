@@ -36,6 +36,7 @@ case " $* " in
     echo "leak scan: stub"; exit "${FAKE_SCAN_EXIT:-0}";;
   *" --transcript-dirs "*) echo "$FAKE_TDIR"; exit 0;;
 esac
+case "$1" in *adw-spend.py) exit "${FAKE_SPEND_EXIT:-0}";; esac
 [ "${FAKE_READER_EXIT:-0}" = 0 ] || exit "$FAKE_READER_EXIT"
 d="$reports/${FAKE_READER_DATE:-$(date -u +%Y-%m-%d)}"
 [ -e "$d" ] && { echo "$d exists" >&2; exit 2; }
@@ -125,6 +126,19 @@ class Weekly(TmpCase):
     def report(self):
         with open(os.path.join(self.reports, self.date, "report.md")) as f:
             return f.read()
+
+    def test_writes_the_spend_baseline_and_a_failure_does_not_fail_the_report(self):
+        r = self.run_wrapper(FAKE_SPEND_EXIT="1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("spend base: failed", r.stdout)
+        self.assertEqual(self.issues(), [f"ADW analysis {self.date}"])
+        with open(os.path.join(self.tmp, "stub.log")) as f:
+            self.assertIn(f"adw-spend.py base --reports {self.reports}", f.read())
+
+    def test_a_dry_run_writes_no_spend_baseline(self):
+        self.run_wrapper("--dry-run")
+        with open(os.path.join(self.tmp, "stub.log")) as f:
+            self.assertNotIn("adw-spend.py", f.read())
 
     def test_happy_path_commits_pushes_and_opens_issue(self):
         r = self.run_wrapper()

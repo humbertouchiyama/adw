@@ -96,7 +96,7 @@ units have no table does not wait.
   §3.4 verifier of such a PR renders every state that its units' tables name, at the verified head
   and at the fork point, and keeps the images in the pack directory (§3.4). A sub-PR's verifier does
   not: the final PR's renders show what the chain ships.
-- **The pack is built after the last unit**: every unit of the run has reached a §3.7 state, and a
+- **The pack is built after the last unit**: every unit of the run has reached a §3.7 state or stays unbuilt at the spending limit (adw-core §7.3), and a
   chain's final PR has run Phase 4's loop and §3.8. Phase 5 builds it before the run report, and the
   run report asks the one question (adw-core §7). A run with no such PR (a chain that halted before
   its final PR) asks nothing: its report carries `note visual sign-off not asked — <why>`, and the
@@ -139,7 +139,7 @@ that made it`. A pack that does not build is not asked about: the run report car
 line as a `note`, and its sign-off line reads `sign-off pack failed`.
 
 **The question is on the run report** (adw-core §7): its `sign-off` line names the pack and the row
-counts, and its `Next:` asks for the one answer. Stamp `T1` just before the report and `T2` on the
+counts, and its `Next:` asks for the one answer, unless the spending question takes `Next:` (adw-core §7.3): then the `sign-off` line asks for it. Stamp `T1` just before the report and `T2` on the
 answer (adw-core §7.1, run-level). The answer is for the whole run. It is the part of the owner's
 reply about the design: an answer to a carried block (Phase 4) or a merge word in the same reply is
 not a design note, and `ok` beside them is still `ok`:

@@ -45,7 +45,7 @@ the section the list below places.
 | §3.2a (visual verify, the design sign-off pack) | `adw-build-visual.md` | before the brief of a unit whose spec has a `## Visual scope` table, and before Phase 5 builds the pack; only where `repo-profile §23` exists |
 | §3.8 (app smoke) | `adw-build-smoke.md` | before §3.8 runs on a PR; only where `repo-profile §21` exists |
 | §3.9 (bug hunt) | `adw-build-hunt.md` | before §3.9 runs on a PR; only where `repo-profile §21` has a `Hunt` row or a spec says `e2e: hunt` |
-| Phase 4, Phase 5 | `adw-build-close.md` | when every unit has reached a §3.7 state: at Phase 4 for a chain, else at Phase 5 |
+| Phase 4, Phase 5 | `adw-build-close.md` | when every unit has reached a §3.7 state or stays unbuilt at the spending limit (adw-core §7.3): at Phase 4 for a chain, else at Phase 5 |
 
 Each part file says at its end which file comes next. A run that never meets a condition in the
 last column never reads that file.

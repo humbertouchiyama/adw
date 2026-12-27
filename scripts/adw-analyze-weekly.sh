@@ -217,6 +217,8 @@ run() {
   STEP=push
   git -C "$R" push -q origin HEAD
   slack_post "$R/$D/slack.txt"
+  # The baseline a run's cost estimate reads (adw-spend.py). It stays on this machine, and a failure never fails the report.
+  python3 "$WT/scripts/adw-spend.py" base --reports "$R" || echo "spend base: failed, the last one stays"
   STEP=issue
   gh issue create -R "$(slug)" --title "ADW analysis $D" --body-file "$R/$D/issue.md"
   STEP=done

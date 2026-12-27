@@ -510,11 +510,11 @@ Five rules (owner feedback, structural after prose failed twice):
    and in the chat after it. A question that fails the rule is not asked. Decide it, act on it, and
    say what you decided in one line, so the owner can reverse it: a `note` row on the run report, or
    one line in the chat after it. This includes "say `rerun` and I start" and "C1 or C2?" with a
-   recommendation a reasonable owner would not reject. Three things still wait for the owner: a merge
-   (§6), the `base:` branch (adw-init Phase 0.7; a base other than the default keeps adw-init
+   recommendation a reasonable owner would not reject. Four things still wait for the owner: a merge
+   (§6), going on past the spending limit (§7.3), the `base:` branch (adw-init Phase 0.7; a base other than the default keeps adw-init
    Phase 2's gate), and the `default:` printed after a stop: `blocked`,
    `failed`, or an adw-build §3 progress condition or backstop. That default is the owner's to take.
-   A fourth waits only where `repo-profile §23` asks for it: adw-build §3.2a's design sign-off, asked
+   A fifth waits only where `repo-profile §23` asks for it: adw-build §3.2a's design sign-off, asked
    once per run, on the run report, after the last unit is built, and again after each note.
    A run that re-runs itself after its own backstop has defeated the backstop. In 2026-10-02..10-21,
    where the outcome of such a choice was clear, the owner took the recommendation or delegated it 29
@@ -534,6 +534,7 @@ designs <n>                                ← only when the intent has `designs
 base    <branch> — <one clause why>        ← only when not the default base (§2 base:)
 merge   auto → <base>, after a clean walk  ← or: merge   hold — <why>; ALWAYS prints (§2 merge:)
 e2e     walk — <why>                       ← or: e2e     hunt — <why>   (adds about <n>m); only where §21 has a `Hunt` row, or with `--e2e` (§2 e2e:)
+cost    about $<n> at API prices (8 of 10 runs: $<lo>–$<hi>) · <u> units · walks not included   ← `adw-spend.py estimate`'s line, as printed (§7.3); no line when it printed `off` or `unknown`
 extends <slug> · u1–u6: merged u1 u2 u3 u5 · open u4 (#820) · unbuilt u6   ← extend mode (§1.1)
 followup <slug> → <slug>-f<k>              ← `--followup` only (adw-init Input)
 
@@ -725,6 +726,7 @@ Unanswered items ship with the recommended default, recorded in the spec. A sing
 
 ```
 Next: review + preview + merge PR #NNN (<which>)   ← or, nothing left for the owner: Next: when you test, gh pr list --state merged --label adw:auto-merged
+                                                   ← or, past the spending limit: the question of §7.3
                                                    ← or, with a pack: Next: sign off the design — open <pack>, then reply ok, or a note naming the unit
 merged   #NNN  <desc> — <units> · walk clean · screens <url> · polish <p> · refuted <r> · ⏱ <N>m   ← merged by adw-build §3.7's gate
 ready    #NNN  <desc> — <units> · gates green · review clean · ⏱ <N>m   ← a PR the gate held ends · held <n>: <reason>
@@ -733,9 +735,12 @@ failed   none
 unbuilt  none
 sign-off <pack> — <u> units · <r> rows: pass <p> · fail <f> · unscored <s> · no image <i>   ← only while a PR waits at sign-off pending (adw-build §3.2a); the page banner counts screens (one per state), this line counts rows; ends · <m> images missing when the script counted any
 ⏱ run    machine 2h38m · your gate 20h04m   ← unconditional (§7.1)
+cost     <x>× expected by now · $<spent> of $<n> · walks not included   ← Phase 5's spend check, without its first word (§7.3); no line on `off` or `unknown`
 note     contract <short-sha> · adw plugin <version>   ← unconditional, always the first note line
 ⚠ ADW plugin <installed> is behind <latest>: run /plugin marketplace update   ← only when the session context carries that line (the plugin's version hook), or the skill's identity output carries `⚠ ADW plugin: contract sha unknown …`: print it as it is, right after the contract note; the line `could not check for updates` is printed the same way
 note     review #NNN — <what ran instead of /adw:code-review or the §25 command>   ← only when a PR skipped it
+note     spend passed 2× expected                        ← only when a spend check of this run printed `goal` or `limit` (§7.3)
+note     spend unknown — <why>                           ← only when Phase 5's spend check printed `unknown` (§7.3)
 note     window <N>k — compact before resuming             ← only when ≥400k
 note     tier <uNN> <word> author=<tier> impl=<tier>       ← only for units built below opus (§8)
 ⚠ agent type adw-reader missing — enable the plugin or copy agents/ (README)   ← only when a dispatch fell back (§8)
@@ -762,11 +767,11 @@ only PR states — a PR whose `ready` was voided by a post-review amendment (adw
 a PR adw-build §3.7's merge gate merged this run; `screens <url>` links its screenshots
 comment, and `polish <p>` and `refuted <r>` count the walk's rows that print but do not stop a
 merge. A `ready` PR the gate held ends `· held <n>: <reason>`, the evidence block's `merge`
-row: the owner merges it, or clears the reason and re-runs. When every PR line is `merged`,
-`Next:` is `Next: when you test, gh pr list --state merged --label adw:auto-merged`.
+row: the owner merges it, or clears the reason and re-runs. **When the spending limit stopped a unit, `Next:` is §7.3's
+question, before every form below.** When every PR line is `merged` and no unit is unbuilt, `Next:` is `Next: when you test, gh pr list --state merged --label adw:auto-merged`.
 Multiple `ready` PRs → the `Next:` line lists them in merge order. **While a PR of the run waits at
 `sign-off pending` and adw-build §3.2a built the design pack, `Next:` is the sign-off, whatever the
-PR states**: `Next: sign off the design — open
+PR states** (after a spending limit it is asked on the `sign-off` row instead: `ok`, or a note naming the unit): `Next: sign off the design — open
 <pack>, then reply ok, or a note naming the unit`, with `<pack>` the absolute path of its
 `index.html`. The `sign-off` line under the PR lines names the same path and the row counts of the
 whole pack. It is the one design question of the run; the PRs it holds keep their own lines, and a
@@ -886,7 +891,8 @@ the owner experiences as one run reports as one run. A build reached by a fresh
 
 **This stores nothing** — the stamps are `date` output in the session transcript, which
 is where every other free metric already lives (design §5.1's prohibition is on a run
-database, not on reading your own transcript). Do not write a timing file.
+database, not on reading your own transcript). Do not write a timing file. The one stamp a script keeps
+is T0, for the spend check (§7.3).
 
 **If a `T1`/`T2` pair is no longer in context at the run report, recover it before summing `gate` —
 do not treat it as zero.** Compaction evicts stamps from the *window*; it does not delete
@@ -928,6 +934,53 @@ posts a fresh comment, and it is where a human merging three days later looks.
 
 This is **not** a narrowing of design §5.1, whose prohibition is on a run *database* — a
 file or directory a human has to maintain. A PR body is neither. Do not write a timing file.
+
+### 7.3 The spend check — an estimate, a goal, a limit
+
+`<plugin>/scripts/adw-spend.py` compares what a run costs with what its units normally cost this owner. The weekly analysis
+writes that normal cost on the owner's machine, for the repos it reads. Each call is one Bash call that prints one line:
+
+| When | Call |
+|---|---|
+| Before the skip test writes `surface.txt`, and before a re-render that changes the number of units | `estimate --units <units on the surface: new and amended ones>` → its line is the surface's `cost` line |
+| At adw-init's freeze, and at the start of every build | `start --slug <slug> --t0 <the run's T0> --built <b>` (repeated in one session, it changes nothing) |
+| Before a unit's first implementer dispatch (adw-build §3.1) | `check --slug <slug> --units <n> --started <k> --before-unit` |
+| When a §3.6 driver returns | `check --slug <slug> --units <n> --started <k>` |
+| First thing in Phase 5, and at adw-init's stopping exit | `check --slug <slug> --units <n> --started <k> --end` |
+
+`<n>` is every unit of the intent, merged ones included. `<k>` is how many of them had an implementer dispatched, in this run
+or an earlier one; with `--before-unit` it leaves out the unit about to start. `<b>` is how many had a PR, open or merged, before this run
+began (0 for a new intent). Only the main session runs these calls, never a dispatched agent.
+
+- **`ok`** → go on. **`off — <why>`** (this machine has no baseline for this repo) → go on, and print nothing about it.
+- **`goal`** (2× what was expected by now, printed once per intent) → go on, and change nothing in how the run works: no cheaper tier, no
+  skipped gate or review. Call PushNotification with `<slug> passed 2× its expected cost and goes on`, except in a
+  dispatched child. The run report carries its `note` line.
+- **`limit`** (4×; before a unit, and never before the intent's first one) → that unit does not start, and no other unit starts in this
+  run. Everything already started finishes by the normal rules: its gates, verify, review cycles, and its merge by adw-build
+  §3.7. A chain with a unit that did not start ends there: no Phase 4, no final PR. A chain whose units all merged runs Phase 4, and an
+  independent PR ends as it always does. Then Phase 5, whose `--end` check prints `limit` again, so a compaction in between loses nothing.
+  Units that did not start print on the `unbuilt` row as `<units> — spending limit`. When the chain has a merged sub-PR, add one line to
+  the last one's body: `Chain stopped at the spending limit; unbuilt: <units>`.
+- **`unknown — <why>`** → go on. Never retry it and never repair its files.
+
+When Phase 5's check prints `limit`, the run report's first line is this question, whatever the PR states and before a sign-off
+question, and a dispatched child reports `blocked`:
+
+```
+Next: Q<n> go on past the spending limit? Spent <x>× what was expected by now; not built: <units>. default: stop here   ← a chain that stopped adds: The finished units are on adw/<slug>: not on <base> yet, and not walked.
+```
+
+Only the owner answers it: no orchestrator or child does. In a dispatched child the decide pass runs over it as over any question, and
+its line is always `ask owner cost`. On `go on` (or any yes), run
+`raise --slug <slug> --units <n> --started <k>`, which allows 2× more than is spent now, then invoke `/adw:build <slug>` in the same
+turn: its resume skips what is merged. A no, or silence, leaves everything as it is. An answer to the `sign-off` row on the same report
+(`ok`, or a note) is read as adw-build §3.2a says, whatever the answer to this question.
+
+The amounts are for the owner's own screen: the surface, the run report, and a child's `surface.txt`. Never write one in a PR, a
+commit, a card, an issue or a dispatched agent's brief. **The `cost` line is no "paid run":** it is the run's own model use, so adw-init
+Phase 0.7's "spends over $10" and `adw-orchestrate.md` §4's "paid run above $10" do not read it, and it never makes a question
+an `ask` or holds the gate.
 
 ## 8. Dispatch tier (every `Agent` call, no exceptions)
 
@@ -1171,10 +1224,11 @@ stop (Intake, below, is the one exception): no retry, no question, the run goes 
   | When | Move to | Comment |
   |---|---|---|
   | `/adw:build` Phase 0 step 9, after every refusal and halt | `repo-profile §22` `started` | `adw <slug> started: <units>` |
-  | `/adw:build` Phase 5, before the run report prints, when every PR of the run is `merged` (`merge: auto`, §2) | `repo-profile §22` `done` | the PR numbers with their URLs |
+  | `/adw:build` Phase 5, before the run report prints, when every PR of the run is `merged` and the spending limit left no unit unbuilt (`merge: auto`, §2) | `repo-profile §22` `done` | the PR numbers with their URLs |
   | the same point, when at least one PR is `ready`, or some PR is `merged` and another is `blocked` (not every PR `merged`) | `repo-profile §22` `review` | the PR numbers with their URLs and states |
 
-  Blocked-only, or `failed`, with nothing merged: the comment, no move. A run whose final PR the owner merges by hand
+  Blocked-only, or `failed`, with nothing merged: the comment, no move. The same when the spending limit left units unbuilt and
+  every PR is `merged`: the comment names the unbuilt units. A run whose final PR the owner merges by hand
   (`merge: hold`) ends on `review`: the run cannot see that merge, and `done` is the owner's move.
 - **Skip the move when it would not advance the card:** the card already sits in the target, or in
   `done`, or the target is `started` or `review` and the card sits in `done`, or the target is

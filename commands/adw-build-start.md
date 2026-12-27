@@ -166,12 +166,15 @@ description: "Part of /adw:build: Phase 0 to 2. Read when adw-build.md says; not
 
 - **Timing series (adw-core §7.1):** reached via `approve`, or via a gate
   adw-init Phase 2 skipped (both enter through adw-init Phase 5 step 3), continue init's T-series — do NOT restart it. Invoked fresh, stamp T0 here and report `your gate 0m`.
+  Either way, one Bash call before the first unit: `python3 "<plugin>/scripts/adw-spend.py" start --slug <slug> --t0 <T0> --built <units that already have a PR>`
+  (adw-core §7.3). When a compaction dropped T0, pass `$(date +%s)`: a session already recorded keeps its first stamp.
   Any mid-run halt for an owner answer stamps its own T1/T2 pair into the gate total.
 - **Halt only where §6 binds, and batch what you halt for.** The run stops for exactly two
   things: a merge outside adw-core §6's consent carve-out, and an escalation the owner alone
   can settle (§3.6 → `blocked`). **In a chain neither one stops the run before the final PR:**
   a sub-PR merge is inside the carve-out and is never asked about, and a `blocked` sub-PR is
-  merged as a carried block and answered on the final PR (adw-core §6, §3.7). §3.2a's design
+  merged as a carried block and answered on the final PR (adw-core §6, §3.7). The spending limit holds no one either: it lets no new
+  unit start, and the run goes to its report and asks there (adw-core §7.3). §3.2a's design
   sign-off is not a halt either: where `repo-profile §23` asks for it, the owner answers it once, on
   the run report, after the last unit is built. **A progress
   report is not a halt** — print it and keep

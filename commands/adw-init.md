@@ -185,7 +185,8 @@ only when BOTH hold: (a) the answer needs knowledge only the owner has — goals
 scope, what "done" means — and the repo cannot settle it; (b) a reasonable owner could reject the
 default. **Also `ask`, whatever (a) and (b) say:** the answer changes money, data or a public
 contract, is hard to reverse, is the `base:` branch, reaches production, sends anything to people or
-systems beyond the owner's repos and CI, or spends over $10 or an unknown amount. Everything else is decided, with a reason.
+systems beyond the owner's repos and CI, or spends over $10 or an unknown amount (on a service it buys: the surface's
+`cost` line, the run's own model use, never counts). Everything else is decided, with a reason.
 A question about how to build it is never `ask`: which approach, which file, which library, whether
 a refactor is in scope. Three worked pairs, examples of the rule (not measured cases), pasted with it
 wherever the rule is pasted:
@@ -308,7 +309,9 @@ Input checked that the intent merged there):
 > criterion holds, and never shrink or stretch the cut to reach it.
 
 Run the **decide pass** (first paragraph of Phase 2) on the proposal's questions, then Phase 2's
-**skip test**, THEN render the **approval surface exactly** (adw-core §7) from the proposal. When
+**skip test**, THEN render the **approval surface exactly** (adw-core §7) from the proposal, its `cost` line from
+`python3 "<plugin>/scripts/adw-spend.py" estimate --units <units on the surface>` (adw-core §7.3), run before the skip test
+writes `surface.txt` and again before a re-render that changes the number of units. When
 the skip test fails, end the turn on the verb menu and do not proceed without an answer. When it
 passes, the surface ends on the skipped-gate line instead and the run goes on (Phase 2 says how).
 
@@ -350,7 +353,7 @@ The orchestrator composes the pass's prompt from this text:
 > the profile files (`<profile>`: the paths listed here, written out from the `profile` lines you were given). For each question below return one line: `Q<N> | decided: <answer>`,
 > `Q<N> | ask owner <kind>: <reason>` or `Q<N> | ask knowledge`. It is an ask only when <Phase 0.7's ask rule and its three worked pairs, pasted>; a question you cannot judge is `ask owner`.
 > It is `ask owner` when the answer changes money, data or a public contract, is hard to reverse, is the `base:` branch, reaches production,
-> sends anything to people or systems beyond the owner's repos and CI, or spends over $10 or an unknown amount; any other ask is `ask knowledge`. `<kind>` is one of `money`, `data`, `production`, `outside`, `cost`,
+> sends anything to people or systems beyond the owner's repos and CI, or spends over $10 or an unknown amount (on a service it buys, never the run's own model use), or asks to go on past a run's spending limit (always `ask owner cost`); any other ask is `ask knowledge`. `<kind>` is one of `money`, `data`, `production`, `outside`, `cost`,
 > `conflict` (it goes against the owner's earlier words), `base` or `contract` (a public contract, or hard to reverse).
 > `<Q<N> — question — triage's default>`, one per line
 
@@ -417,7 +420,8 @@ call: `D="$(git rev-parse --path-format=absolute --git-common-dir)/adw-runs/<slu
 Phase 3's prompts and Phase 4's checks read that file, never a memory of the surface: a compaction
 between the gate and Phase 4 keeps a summary of the cut, and the summary is not the cut. The file
 ends with one line, `e2e header: hunt | walk | none`, the value the specs will carry: `hunt` when the
-surface's `e2e` line reads `hunt`, `walk` only when the owner typed `e2e walk`, else `none`. A write
+surface's `e2e` line reads `hunt`, `walk` only when the owner typed `e2e walk`, else `none`. In the same step, one Bash
+call records the run for the spend check: `python3 "<plugin>/scripts/adw-spend.py" start --slug <slug> --t0 <T0> --built <units that already have a PR>` (adw-core §7.3). A write
 that fails → print `⚠ proposal not frozen — <error>` on the surface and go on from the context.
 
 - `approve` → freeze the proposal (units, depths, `shape`, packaging, `after`, `verify`, and every
@@ -786,7 +790,8 @@ Three ordered steps, no discretion:
    one. **On the building exit the handoff is not a message of its own:** print it as the text
    of the message whose tool call invokes `/adw:build <slug>` (step 3). A message that holds the
    handoff and no tool call ends the turn, and the run with it. **On the stopping exit**, delete the
-   run's state folder first, in one Bash call: `rm -rf "<the folder Phase 2 printed>"`. A later
+   run's state folder first, in one Bash call: `rm -rf "<the folder Phase 2 printed>"`, and
+   run `python3 "<plugin>/scripts/adw-spend.py" check --slug <slug> --units <n> --started <k> --end` (adw-core §7.3: it stops the count, and prints nothing for the handoff). A later
    `/adw:build` reads the specs, not the proposal, and a folder left behind would tell every later
    compaction in this repo that a run is in progress. Rest of the surface is identical: specs line · plans line · `⏱ run` · `asks` (adw-core §7) · `needs you`
    items aggregated from Phase 3 (or `none`). The report is the whole text of the message: **no text
