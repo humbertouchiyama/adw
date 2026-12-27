@@ -353,7 +353,7 @@ The orchestrator composes the pass's prompt from this text:
 > the profile files (`<profile>`: the paths listed here, written out from the `profile` lines you were given). For each question below return one line: `Q<N> | decided: <answer>`,
 > `Q<N> | ask owner <kind>: <reason>` or `Q<N> | ask knowledge`. It is an ask only when <Phase 0.7's ask rule and its three worked pairs, pasted>; a question you cannot judge is `ask owner`.
 > It is `ask owner` when the answer changes money, data or a public contract, is hard to reverse, is the `base:` branch, reaches production,
-> sends anything to people or systems beyond the owner's repos and CI, or spends over $10 or an unknown amount (on a service it buys, never the run's own model use); any other ask is `ask knowledge`. `<kind>` is one of `money`, `data`, `production`, `outside`, `cost`,
+> sends anything to people or systems beyond the owner's repos and CI, or spends over $10 or an unknown amount (on a service it buys, never the run's own model use), or asks to go on past a run's spending limit (always `ask owner cost`); any other ask is `ask knowledge`. `<kind>` is one of `money`, `data`, `production`, `outside`, `cost`,
 > `conflict` (it goes against the owner's earlier words), `base` or `contract` (a public contract, or hard to reverse).
 > `<Q<N> — question — triage's default>`, one per line
 

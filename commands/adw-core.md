@@ -971,7 +971,8 @@ question, and a dispatched child reports `blocked`:
 Next: Q<n> go on past the spending limit? Spent <x>× what was expected by now; not built: <units>. default: stop here   ← a chain that stopped adds: The finished units are on adw/<slug>: not on <base> yet, and not walked.
 ```
 
-Only the owner answers it: no decide pass runs on it, and no orchestrator or child answers it. On `go on` (or any yes), run
+Only the owner answers it: no orchestrator or child does. In a dispatched child the decide pass runs over it as over any question, and
+its line is always `ask owner cost`. On `go on` (or any yes), run
 `raise --slug <slug> --units <n> --started <k>`, which allows 2× more than is spent now, then invoke `/adw:build <slug>` in the same
 turn: its resume skips what is merged. A no, or silence, leaves everything as it is. An answer to the `sign-off` row on the same report
 (`ok`, or a note) is read as adw-build §3.2a says, whatever the answer to this question.

@@ -233,6 +233,7 @@ def cmd_start(a) -> str:
                 write_json(other, o)
         if state["prior"] is None:
             state["prior"] = a.built
+        state["limit_hit"] = False   # a new run: only its own check before a unit sets it again
         # never count the same minutes twice: a session that ended its span starts the next one after it
         start = max([a.t0] + [s["end"] for s in state["spans"] if s["session"] == sid])
         state["spans"].append({"session": sid, "start": start, "end": None})
@@ -245,7 +246,10 @@ def measure(a) -> tuple[str, dict, int, float, str]:
     base, state = read_base(time.time()), read_state(path)
     if not state["spans"]:
         raise Unknown("no `start` row for this intent")
-    n, k = counts(a, state["prior"] or 0)
+    prior = state["prior"] or 0
+    n, k = counts(a, prior)
+    if prior >= a.units:
+        raise Off("every unit was built before spend was recorded")
     expected = base["per_unit"] * (PLANNING * n + (1 - PLANNING) * k)
     dollars = spent(state)
     x = dollars / expected
@@ -262,7 +266,8 @@ def cmd_check(a) -> str:
         if hit or (a.end and state["limit_hit"] and a.started < a.units):
             word = "limit"
         else:
-            word = "goal" if x >= GOAL and not state["goal_told"] else "ok"
+            # the end of a specs-only run has no report to print a goal on: leave it for the build
+            word = "goal" if x >= GOAL and not state["goal_told"] and (k or not a.end) else "ok"
         if word != "ok":
             with locked():
                 state = read_state(path)

@@ -119,6 +119,26 @@ class Spend(TmpCase):
         self.assertTrue(self.before(1, 0).startswith("goal"))
         self.assertTrue(self.before(3, 0).startswith("ok"))
 
+    def test_an_old_limit_is_not_the_next_runs(self):
+        self.start()
+        self.session("s1", dollars(900, 52, "a"))
+        self.assertTrue(self.before(2, 1).startswith("limit"))
+        self.check("--end", units=2, started=1)
+        self.start(ago=0)
+        self.assertTrue(self.check("--end", units=6, started=5).startswith("ok"))
+
+    def test_a_goal_at_the_end_of_specs_only_is_left_for_the_build(self):
+        self.start()
+        self.session("s1", dollars(900, 30, "a"))
+        self.assertTrue(self.check("--end", units=1, started=0).startswith("ok 10.0×"))
+        self.start(ago=0)
+        self.assertTrue(self.check().startswith("goal 3.0×"))
+
+    def test_nothing_new_to_build_is_off(self):
+        self.session("s1", dollars(900, 50, "a"))
+        self.start(built=5)
+        self.assertTrue(self.check(units=5).startswith("off — every unit was built before"))
+
     def test_planning_for_many_units_is_no_overrun(self):
         self.start()
         self.session("s1", dollars(900, 29, "a"))   # ten specs written, nothing built: $30 expected by now

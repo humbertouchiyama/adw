@@ -139,7 +139,7 @@ that made it`. A pack that does not build is not asked about: the run report car
 line as a `note`, and its sign-off line reads `sign-off pack failed`.
 
 **The question is on the run report** (adw-core §7): its `sign-off` line names the pack and the row
-counts, and its `Next:` asks for the one answer. Stamp `T1` just before the report and `T2` on the
+counts, and its `Next:` asks for the one answer, unless the spending question takes `Next:` (adw-core §7.3): then the `sign-off` line asks for it. Stamp `T1` just before the report and `T2` on the
 answer (adw-core §7.1, run-level). The answer is for the whole run. It is the part of the owner's
 reply about the design: an answer to a carried block (Phase 4) or a merge word in the same reply is
 not a design note, and `ok` beside them is still `ok`:
