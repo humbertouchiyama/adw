@@ -173,7 +173,7 @@ question the decide reply marks `decided` and items 1 to 7 do not cover, or `is 
 After `is not this question of`, run `ingest` again and cite the number it prints for that question.
 
 **Exit 4 that says `does not answer the question`, or `is open, not answered`**: do not run `signal`. Tell the
-owner, now, the question and that they type `#<id> <yes|no|default>` or `#<id>: <text>`; then §5 "By number".
+owner, now, the question and that they type `#<id> <answer>`; then §5 "By number".
 
 **Any other exit 4**: the message names what is the owner's. Escalate it (§5). Send nothing for that surface until
 every owner item has the owner's words: a surface is answered once, whole.
@@ -207,7 +207,7 @@ above; a text in another form prints `recorded no key`, and no owner quote can a
 they type it later, `resolve` records it and nothing else: write no answers file for that round. When their words
 differ from what you sent, tell them what the child already has and ask what to do.
 
-**By number.** When the owner types `#<id> yes|no|default`, `#<id>: <text>` or `all defaults`, run
+**By number.** When the owner types `#<id> <answer>` (a colon after the number is optional) or `all defaults`, run
 `python3 "$ORCH" resolve` first. It settles only what the owner typed, for your own children and orphaned ones
 (`all defaults` settles `knowledge` items with a default only; an orphaned child is yours to answer only after `adopt`) and prints `answered #<id>
 <name> Q<n>: <answer>`. Answer that question in the answers file with `Q<n>: <answer> | item #<id>`; the script
@@ -216,7 +216,7 @@ a verb: `approve`, `merge <PR>`, `signoff` and the e2e levels keep their owner q
 `Q<n>`: after `resolve`, its `#<id> yes` line is the owner's words for the `approve` you signalled.
 
 An `owner "…"` quote must answer its question: it says `yes`, `no`, `default`, `approve`, `Q<n>` or `#<id>`, or it
-is words of the question's own options. Else the owner types `Q<n>: <answer>` or `#<id>: <answer>`. An owner
+is words of the question's own options. Else the owner types `Q<n>: <answer>` or `#<id> <answer>`. An owner
 quote resolves the item of a `knowledge` question only; every other item is answered by its number, so name `#<id>`
 on its `needs you:` line.
 
