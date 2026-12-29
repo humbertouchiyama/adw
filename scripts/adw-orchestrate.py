@@ -593,7 +593,7 @@ def cmd_answer(a):
                    and (r["text"], r["default"]) == question_parts(row_line)}
             if source.startswith("owner") and row_line and not answers_question(source, row_line, ids):
                 die(f"refused: {q}: the quote does not answer the question: the owner types `{q}: <answer>`, or the "
-                    f"item's `#<id> yes|no|default` or `#<id>: <text>`", 4)
+                    f"item's `#<id> <answer>`", 4)
             if source.startswith("item"):
                 value = item_answer(a.name, q, source, lines)
                 text = re.sub(r"(?m)^\s*%s:.*$" % q, lambda _: f"{q}: {value} | {source}", text)
@@ -779,7 +779,7 @@ def cmd_resolve(a):
                 refused.append(f"#{name}: {r['run']} belongs to another orchestrator: type it in that pane")
                 continue
             if is_default and not r["default"]:
-                refused.append(f"#{name}: it has no default: the owner types `#{name}: <answer>`")
+                refused.append(f"#{name}: it has no default: the owner types `#{name} <answer>`")
                 continue
             picked = [(r, r["default"] if is_default else answer)]
         else:
@@ -789,7 +789,7 @@ def cmd_resolve(a):
             done = itemstore.settle(r["id"], "answered", value, "all defaults" if name == "all" else grant["line"])
             print(f"answered #{done['id']} {done['run']} {done['q'].split()[0]}: {value}")
     if not names:
-        print("nothing to resolve: a line `#<id> yes|no|default` or `#<id>: <text>` or `all defaults` that the owner types here")
+        print("nothing to resolve: a line `#<id> <answer>` or `all defaults` that the owner types here")
     if refused:
         die("refused: " + "; ".join(refused), 4)
 

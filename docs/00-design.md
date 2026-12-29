@@ -2686,7 +2686,7 @@ A new entry; nothing above is rewritten. Delivery item 2 of
 `docs/specs/2026-12-19-orchestrator-board-design.md`. Questions reached the owner mixed with other messages, and
 an answer was a quote the model copied, so the owner could not tell what was theirs or what it held up. Now
 `adw-orchestrate.py ingest` writes each owner question and `⚠ owner:` line as a numbered item, `board` shows
-runs and items in one pane, and the owner answers `#<id> yes|no|default` or `#<id>: <text>`: the hook records the typed line and
+runs and items in one pane, and the owner answers `#<id> <answer>` (a colon is optional): the hook records the typed line and
 `resolve` settles it, so the answer's words never come from a file the model wrote. An owner quote must now
 answer its question. A decide reply may name a kind (`ask owner money: <reason>`).
 
@@ -2695,7 +2695,7 @@ yet, so an item's base is `run/<name>`; merge gate holds write no items and no g
 `Blocks:` is a label until the gate changes; `watch` does not run `ingest`, the orchestrator does; a question no
 decide pass classified is `unsorted`, not `knowledge`, so `all defaults` never settles it; `⚠ owner:` lines are
 items of kind `risk`; a kind `contract` covers a public contract or a choice hard to reverse; free text is typed
-`#7: <text>`; an item row has no `paths`; answered money, data, production and risk items stay on the production
+`#7 <text>`; an item row has no `paths`; answered money, data, production and risk items stay on the production
 list for 7 days, because nothing yet records which production merge carried them. Old pending questions are not
 moved into the store. The releases the spec called 2.12.0 to 2.14.0 are 2.15.0 and the two after it.
 

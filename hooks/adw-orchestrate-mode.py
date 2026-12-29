@@ -37,6 +37,8 @@ REF = (r"(?:#?\d+|" + _NUM + "/" + _NUM + r"#\d+|https://github\.com/" + _NUM + 
 SEP = r"(?:[ \t]*[,;&][ \t]*|[ \t]+and[ \t]+|[ \t]+)(?:merge[ \t]+)?"
 # One line of the owner's message: `merge`, then 1 to 12 PR references split by commas, `and`, `&` or spaces
 # (each may repeat `merge`). Other text on the same line, or "merge them all", matches nothing.
+# A typed list marker is not part of the line.
+BULLET = re.compile(r"^(?:[-*+•]|\d{1,2}[.)])[ \t]+")
 MERGE_LINE = re.compile(r"^merge[ \t]+" + REF + "(?:" + SEP + REF + r"){0,11}\.?$", re.I)
 # Qualified forms come before the bare number, and no ref starts inside a name: `12factor/app#5` is one ref.
 REF_ONE = re.compile(r"(?<![A-Za-z0-9_.#/-])(?:(" + _NUM + "/" + _NUM + r")#(\d+)|https://github\.com/(" + _NUM + "/"
@@ -85,14 +87,14 @@ def merge_lines(sid, prompt, cwd):
     if prompt[:1] in ("<", "["):
         return
     for raw in prompt.splitlines():
-        line = raw.strip()
+        line = BULLET.sub("", raw.strip())
         if MERGE_LINE.match(line):
             for m in REF_ONE.finditer(line[len("merge"):]):
                 merge_grant(sid, m, cwd, line)
 
 
-# `#7 yes|no|default`, or `#7: <text>`: a line that only talks about PR #7 answers nothing
-ITEM_LINE = re.compile(r"^#(\d{1,6})(?:[ \t]*:[ \t]*(\S.*)|[ \t]+((?i:yes|no|default)\.?))$")
+# `#7 <answer>`, the colon optional. Without a colon, a line that ends in `?` is a question, not an answer.
+ITEM_LINE = re.compile(r"^#(\d{1,6})(?:[ \t]*:[ \t]*(\S.*)|[ \t]+([^\s:].*(?<!\?)))$")
 
 
 def item_lines(sid, prompt):
@@ -100,9 +102,9 @@ def item_lines(sid, prompt):
     if prompt[:1] in ("<", "[") or "<cross-session-message" in prompt:
         return
     for raw in prompt.splitlines():
-        line = raw.strip()
+        line = BULLET.sub("", raw.strip())
         m = ITEM_LINE.match(line)
-        key, answer = (m.group(1), m.group(2) or m.group(3)) if m else ("all", "") if line.lower() == "all defaults" else (None, "")
+        key, answer = (m.group(1), m.group(2) or m.group(3)) if m else ("all", "") if line.lower().rstrip(".") == "all defaults" else (None, "")
         if key:
             folder = os.path.join(HOME, "item-grants", sid)
             os.makedirs(folder, exist_ok=True)

@@ -159,7 +159,7 @@ def render(name, runs, rows, now):
     if not yours:
         out.append("YOURS  none")
     else:
-        out.append('YOURS   answer one per line: "#7 yes" "#7 no" "#7 default" "#7: <text>" · "all defaults" = knowledge items only')
+        out.append('YOURS   answer one per line: "#7 yes" "#7 no" "#7 default" "#7 <text>" · "all defaults" = knowledge items only')
         for r in yours:
             out.append(_head(r))
             default = f" default: {_one_line(r['default'])}" if r["default"] else ""
