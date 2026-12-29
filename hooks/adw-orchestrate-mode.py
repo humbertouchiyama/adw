@@ -84,16 +84,16 @@ def merge_lines(sid, prompt, cwd):
     """A line of the owner's message that is `merge <PR>[, <PR>…]` writes one grant per PR it names. A prompt
     that starts with `<` or `[` is a wrapped message (another session's, a child's report), never the owner's
     own words: its lines write none."""
-    if prompt[:1] in ("<", "["):
+    if prompt[:1] in ("<", "[") or "<cross-session-message" in prompt:
         return
     for raw in prompt.splitlines():
-        line = BULLET.sub("", raw.strip())
+        line = raw.strip()
         if MERGE_LINE.match(line):
             for m in REF_ONE.finditer(line[len("merge"):]):
                 merge_grant(sid, m, cwd, line)
 
 
-# `#7 <answer>`, the colon optional. Without a colon, a line that ends in `?` is a question, not an answer.
+# `#7 <answer>`, the colon optional. Without a colon, a line that ends in `?` or is indented is not an answer.
 ITEM_LINE = re.compile(r"^#(\d{1,6})(?:[ \t]*:[ \t]*(\S.*)|[ \t]+([^\s:].*(?<!\?)))$")
 
 
@@ -104,6 +104,8 @@ def item_lines(sid, prompt):
     for raw in prompt.splitlines():
         line = BULLET.sub("", raw.strip())
         m = ITEM_LINE.match(line)
+        if m and m.group(3) and raw[:1] in (" ", "\t"):
+            m = None
         key, answer = (m.group(1), m.group(2) or m.group(3)) if m else ("all", "") if line.lower().rstrip(".") == "all defaults" else (None, "")
         if key:
             folder = os.path.join(HOME, "item-grants", sid)
